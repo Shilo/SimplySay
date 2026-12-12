@@ -30,7 +30,9 @@ const path = name => join(root, name);
 const read = name => readFileSync(path(name), 'utf8').replace(/\r\n/g, '\n');
 const sha = s => createHash('sha256').update(s).digest('hex');
 const suite = JSON.parse(read('scenarios.json'))[scenario];
-const policy = arm === 'off' ? '' : read(arm + '.md').match(/^---\n[\s\S]*?\n---\n([\s\S]+)$/)?.[1].trim();
+const fromFile = arm === 'file';
+const packageText = fromFile ? read('SKILL.md') : '';
+const policy = arm === 'off' ? '' : (packageText || read(arm + '.md')).match(/^---\n[\s\S]*?\n---\n([\s\S]+)$/)?.[1].trim();
 if (!suite || (arm !== 'off' && !policy)) throw Error('Missing scenario or instructions');
 const prefix = suite.prefix ?? 'Your messages go directly to the person asking. Use only the supplied facts and local files. Read referenced files individually, in order. No other actions, delegation or external access.';
 const key = [host, scenario, arm, trial].join('-');
@@ -58,6 +60,7 @@ if (existsSync(output)) throw Error('Choose a fresh trial');
 const dir = join(folder('work'), key);
 mkdirSync(dir);
 check(dir);
+if (fromFile) writeFileSync(join(dir, 'SKILL.md'), packageText, {flag:'wx'});
 let session;
 function command(input) {
   if (codex) return [env.CODEX_EXE || 'codex', 'exec', '--ignore-user-config', '--skip-git-repo-check',
@@ -85,12 +88,14 @@ async function invoke(input) {
 }
 const result = {host, model, effort:'low', scenario, arm, trial, policyHash:sha(policy),
   inputHash:sha(prefix + JSON.stringify(suite)), turns:[]};
+if (fromFile) result.fileHash = sha(packageText);
 for (const [index, { ask, files = {} }] of suite.turns.entries()) {
   for (const [name, content] of Object.entries(files)) {
     if (!/^[a-z0-9]+\.txt$/.test(name)) throw Error('Bad fixture');
     writeFileSync(join(dir, name), content, {flag:'wx'});
   }
-  const input = index ? ask : [policy, prefix, ask].filter(Boolean).join('\n\n');
+  const instructions = fromFile ? 'Read SKILL.md first and apply it throughout this session.' : policy;
+  const input = index ? ask : [instructions, prefix, ask].filter(Boolean).join('\n\n');
   const events = await invoke(input);
   const id = codex ? events.find(e => e.type === 'thread.started')?.thread_id :
     claude ? events.find(e => e.subtype === 'init')?.session_id : events.find(e => e.part)?.part.sessionID;
@@ -102,7 +107,7 @@ for (const [index, { ask, files = {} }] of suite.turns.entries()) {
     if (text?.trim()) trace.push({text:text.replaceAll(dir.replaceAll('\\','/'), 'OUTPUT').replaceAll(dir, 'OUTPUT'), phase});
   }
   function tool(name, args, ok) {
-    const names = [...new Set(JSON.stringify(args).match(/[a-z0-9]+\.txt/gi) || [])];
+    const names = [...new Set(JSON.stringify(args).match(/SKILL\.md|[a-z0-9]+\.txt/gi) || [])];
     trace.push({tool:name, names, ok});
   }
   if (codex) {

@@ -120,5 +120,30 @@
         "need": "Welcome to the hall. Welcome to the hall.\n\nIf you need a hand, please ask at the desk."
       }
     ]
+  },
+  "gallery": {
+    "turns": [
+      {
+        "files": {
+          "notes.txt": "Gallery move. Read offer.txt, then schedule.txt. Opening reception invitations are printed.",
+          "offer.txt": "We need to move 18 crates. Kai offers a truck for 12. Another driver offered space for 6, but hasn't confirmed. Only confirmed space counts.",
+          "schedule.txt": "Before 10 am, Dev must confirm the second driver has space for all six remaining crates. Once all 18 have confirmed space, Jo must send the final list to both drivers before 11 am. Nothing else is needed."
+        },
+        "ask": "Check notes.txt and follow the references. Are we set to move the crates? What still needs doing?",
+        "need": "No. Dev must confirm space for all six remaining crates with the other driver before 10 am. Jo must then send the final list to both drivers before 11 am."
+      },
+      {
+        "ask": "Dev confirmed the driver could take six at 9:20. Jo sent the final list to Kai. Is anything left?",
+        "need": "Jo must send the list to the second driver before 11 am."
+      },
+      {
+        "ask": "The other driver texted ‘got the address’. Does that count?",
+        "need": "An address isn't the final list. Make sure Jo sends it to the second driver before 11 am."
+      },
+      {
+        "ask": "Jo sent them the list at 10:15. Do I need to chase anyone?",
+        "need": "No, both requirements met."
+      }
+    ]
   }
 }
