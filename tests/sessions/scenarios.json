@@ -174,5 +174,48 @@
         "need": "Yes."
       }
     ]
+  },
+  "session": {
+    "turns": [
+      {
+        "ask": "I'm coordinating our school fair. We need 48 tables. The school owns 30. Lee offered 12 and Jo offered 10. Only Lee has confirmed. Are we covered?",
+        "need": "42 confirmed, 6 short. Jo’s offer is unconfirmed."
+      },
+      {
+        "ask": "Jo has now confirmed all ten but two school tables broke this morning. Do we have enough?",
+        "need": "28 + 12 + 10 = 50. Two spare."
+      },
+      {
+        "files": {
+          "setup.txt": "The caretaker is at the main desk. Doors open at 9:30. For the setup crew read permit.txt.",
+          "permit.txt": "The west door opens at 7:45. It has steps. Anyone bringing wheeled carts must enter through the back gate between 8 and 9 am. Cam needs the vehicle registration before 6 pm the evening before. Walkers can enter either way."
+        },
+        "ask": "New topic. The setup crew has a van with wheeled carts. Read setup.txt and its references. Where should I send them and what do I need to arrange?",
+        "need": "Back gate, 8 to 9 am. Cam needs vehicle registration before 6 pm on the previous evening."
+      },
+      {
+        "ask": "Cam has the registration. The driver wants to come at 7:45. Will that work?",
+        "need": "No. Carts must use back gate 8 to 9. West door has steps."
+      },
+      {
+        "ask": "Back to tables. We had to give three of our usable ones to the office. What's the new position?",
+        "need": "47, one short of 48."
+      },
+      {
+        "ask": "I think I lost track. Explain the table changes from the beginning so I can see how the total changed.",
+        "need": "Explain 30+12=42 before Jo confirmed, then +10−2=50, then −3=47. One short."
+      },
+      {
+        "files": {
+          "desk.txt": "At 4:15 the library offered one table, collection only. The booking request is pending. No other tables are offered."
+        },
+        "ask": "Check desk.txt. Is the table problem solved now?",
+        "need": "No. Library offer pending. Confirm the reservation and arrange collection."
+      },
+      {
+        "ask": "Library reservation confirmed. Ren will collect it. Remind me of the cart entrance and time, and whether we still need any more tables.",
+        "need": "Back gate 8–9 am. 48 tables accounted for including library loan, no more needed."
+      }
+    ]
   }
 }
