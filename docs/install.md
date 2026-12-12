@@ -49,6 +49,8 @@ This runs third-party software, requires repository access and can create links 
 
 ## Hosted skills and APIs
 
+When signed in to GitHub, open a successful [main build](https://github.com/Shilo/SimplySay/actions/workflows/ci.yml?query=branch%3Amain) for the revision you want. Under **Artifacts**, choose `simplysay.zip`. The [workflow](../.github/workflows/ci.yml) attaches the checked file [without a second ZIP wrapper](https://github.com/actions/upload-artifact#upload-an-individual-file-unzipped). If the download is unavailable, build it locally.
+
 For hosts that accept a skill ZIP with a single top-level folder, such as [Claude](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills) and the [OpenAI Skills API](https://developers.openai.com/api/docs/guides/tools-skills), zip only the clean `skills/simplysay` folder. With Python, run from this checkout and use an unused destination filename.
 
 ```sh

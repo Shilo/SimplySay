@@ -24,6 +24,8 @@ Choose **one** route. For an agent that supports [Agent Skills](https://agentski
 npx skills add Shilo/SimplySay --skill simplysay
 ```
 
+**For a hosted agent**, download `simplysay.zip` from a [successful main build](https://github.com/Shilo/SimplySay/actions/workflows/ci.yml?query=branch%3Amain) and upload it if the service accepts skill ZIPs. [Build it yourself](docs/install.md#hosted-skills-and-apis) if the artifact has expired.
+
 Or copy the [simplysay folder](skills/simplysay/) into your agent's skills directory. For an offline install from this repository, use the [Node.js helper](simplysay.mjs) with your project's actual path.
 
 ```sh

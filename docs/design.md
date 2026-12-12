@@ -1,5 +1,7 @@
 # SimplySay challenged design record
 
+> Historical proposal. Use the [current setup guide](install.md) for the portable skill and [checks](checks.md) for package verification.
+
 Status: research proposal, no production implementation approved. Updated 2026-10-28.
 
 ## Owner outcomes and approval state

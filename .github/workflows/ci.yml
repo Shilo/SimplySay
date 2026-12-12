@@ -72,3 +72,11 @@ jobs:
           python -m pip install --only-binary=:all: tiktoken==0.14.0
           python tests/isolated/report.py
           python tests/sessions/report.py
+
+      - name: Attach the verified skill ZIP
+        if: runner.os == 'Linux' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/simplysay/simplysay.zip
+          archive: false
+          if-no-files-found: error
