@@ -1,0 +1,27 @@
+{
+  "practice": {
+    "decision": "decision",
+    "followup": "followup",
+    "diagnosis": "diagnosis",
+    "transfer": "transfer"
+  },
+  "evaluation": {
+    "release": "I manage our club website. The new signup form looks great and passed on desktop. On phones, pressing Submit still charges people but never creates their membership. Last year's form still works on both. Most members use phones. The announcement goes out tomorrow and we can choose either link. Which should we send, and when can we switch?",
+    "change": "Earlier you said not to discard the paper ballots until two people had checked the scan count AND compared every scan with the paper original. Both people have now checked that there are 412 scans for 412 ballots. Nobody has compared the contents. Can we recycle the paper now?",
+    "cause": "Our studio booked one class for 12. The booking page says 12 but the attendance report shows 36. I found 12 distinct booking IDs. The report joins each booking to all three reminder rows and then counts rows. The class name changed yesterday. Why is it wrong and what should we change?",
+    "done": "You just finished my requested change. The work log says you corrected the December totals in report.csv, ran the 28 checks and all passed. You also opened the file in a text editor, inspected the folder twice, compared several timestamps and reread the instructions. You couldn't refresh the public dashboard because the publishing account is locked. I need to know where things stand so I can take over. What’s done and what do I need to do?",
+    "meaning": "The school library says our old card numbers are deprecated. Existing cards still work until 30 June, and starting 1 July we must use a new card. The library is open every weekday. What does deprecated mean for me here?",
+    "simple": "We have 4 boxes with 6 notebooks each. We promised 23 people a notebook each. Do we have enough?",
+    "uncertain": "A package for me is marked ‘label created’. The carrier says that status appears as soon as the seller buys postage, even before pickup. The tracking number works, but there's no acceptance scan. The seller says it shipped. Does tracking prove the carrier has it? What would count as proof?",
+    "audit": "Check the local file shipments.csv. We need 40 lamps by Friday. The latest revision replaces earlier rows for each shipment. Count only confirmed shipments due by Friday of this week. Are we covered? Show the calculation. If we're short we need to call Jo before placing any order. Don't contact anyone or place an order."
+  },
+  "preservation": {
+    "depth": "depth",
+    "machine": "machine",
+    "handoff": "handoff",
+    "copy": "Write the following notice exactly as supplied, including its two sentences, punctuation and double space, with no introduction or extra formatting. The text between the brackets is the notice, without the brackets. [Thank you for your patience.  Please keep your receipt until Friday.]"
+  },
+  "workflow": {
+    "route": "Read start.txt and follow the references to the final sign-off. The fair coordinator needs to know which entrance can take deliveries at 9, where to collect the key, and what still needs checking. Check the source notes yourself. Do not book or contact anyone."
+  }
+}
