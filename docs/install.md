@@ -2,19 +2,30 @@
 
 # Set up SimplySay
 
-Start with the [single source file](../skills/simplysay/SKILL.md). Use its **body** for a prompt or its **whole folder** for an Agent Skills installer. Choose one delivery method per context. Changing providers behind an agent doesn't require a different file.
+Choose one method. The same [skill file](../skills/simplysay/SKILL.md) works across providers.
 
-## Plain instructions
-
-Copy everything after the second `---` line, starting at `# SimplySay`. From a local checkout, `node simplysay.mjs print` prints the body without the skill metadata.
-
-- **One conversation** — paste it before your first request.
-- **Future conversations** — add it to custom instructions or the project's prompt if that feature is available. Preserve your other instructions. Start a fresh chat to pick up changes.
-- **Subagents** — a child can start with an independent context. Supply the body to a child that speaks to a person. Let an internal reviewer give its full report to the parent.
-
-The host can impose its own message format, progress updates, instruction budget and permissions. A service with no way to supply instructions can't use this method. If you can only upload a reference document, check that the host actually reads it.
+| I want to… | Use |
+| --- | --- |
+| Install it in a supported agent | [Skills installer](#cross-agent-installer) |
+| Install without downloading an installer | [Folder copy or offline helper](#folder-copy-or-offline-helper) |
+| Try it in one chat or use custom instructions | [Manual injection](#plain-instructions) |
+| Upload a ZIP or integrate my app | [Hosted skills and APIs](#hosted-skills-and-apis) |
+| Use it by default in a project | [Project instructions](#project-defaults) |
 
 ## Install an Agent Skill
+
+### Cross-agent installer
+
+From the target project, the optional [skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md) can discover the skill from GitHub and prompt for agents. The first command lists what it finds. The second installs your selection.
+
+```sh
+npx skills add Shilo/SimplySay --list
+npx skills add Shilo/SimplySay --skill simplysay
+```
+
+This runs third-party software, requires repository access and can create links and a lock file. Review destinations before confirming. Add `-g` for a personal install. The CLI offers a [telemetry opt-out](https://skills.sh/docs/cli) via `DISABLE_TELEMETRY=1`. The local helper works independently of this installer.
+
+### Folder copy or offline helper
 
 The [Agent Skills format](https://agentskills.io/specification) keeps the metadata and instructions together at `simplysay/SKILL.md`. You can copy [that folder](../skills/simplysay/) by hand. For the optional local helper, use Node.js and run this from the SimplySay checkout. Replace the path with the **skills directory** of the destination project.
 
@@ -36,18 +47,19 @@ This creates `../my-project/.agents/skills/simplysay/SKILL.md`. It needs no pack
 
 These are documented locations. Availability depends on the client, version and workspace settings. Install one copy when multiple agents share a directory. For a personal path, pass an absolute path or use `"$HOME/.agents/skills"` in PowerShell, Bash or zsh. Cloud agents may have their own filesystem or require a separate import.
 
+### Start using the skill
+
 After installation, open a fresh session and check the skills list. In Codex CLI, mention `$simplysay`. In Claude Code, type `/simplysay`. Elsewhere, ask the agent to load `simplysay` by name. Some agents decide when to load instructions based on the description. To supply the text from the first message onward, use [plain instructions](#plain-instructions) or a [project default](#project-defaults).
 
-### Cross-agent installer
+## Plain instructions
 
-From the target project, the optional [skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md) can discover the skill from GitHub and prompt for agents. The first command lists what it finds. The second installs your selection.
+Copy [the manual injection block](../README.md#manual-injection) or everything from `# SimplySay` to the end of [SKILL.md](../skills/simplysay/SKILL.md). From a local checkout, `node simplysay.mjs print` prints the body without the skill metadata.
 
-```sh
-npx skills add Shilo/SimplySay --list
-npx skills add Shilo/SimplySay --skill simplysay
-```
+- **One conversation** — paste it before your first request.
+- **Future conversations** — add it to custom instructions or the project's prompt if that feature is available. Preserve your other instructions. Start a fresh chat to pick up changes.
+- **Subagents** — a child can start with an independent context. Supply the body to a child that speaks to a person. Let an internal reviewer give its full report to the parent.
 
-This runs third-party software, requires repository access and can create links and a lock file. Review destinations before confirming. Add `-g` for a personal install. The CLI offers a [telemetry opt-out](https://skills.sh/docs/cli) via `DISABLE_TELEMETRY=1`. The local helper works independently of this installer.
+The host can impose its own message format, progress updates, instruction budget and permissions. A service with no way to supply instructions can't use this method. If you can only upload a reference document, check that the host actually reads it.
 
 ## Hosted skills and APIs
 

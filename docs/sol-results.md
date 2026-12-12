@@ -1,6 +1,6 @@
 # SimplySay on GPT‑6.2 Sol
 
-This historical study used the version in commit `1ee3c98`. See [the isolated three-host study](isolated-results.md) for the current skill and measurement method.
+This historical study used the version in commit `1ee3c98`. See the [current five-model results](compression-results.md) and [recorded examples](benchmarks/).
 
 On December 12, 2026, ten matched comparisons in fresh Codex subagents produced **1,004 words without SimplySay and 629 with the project default**. That is 37% less chat, including openings. The 375-word difference came almost entirely from final replies. The effect on usefulness depended on the task.
 
@@ -27,7 +27,7 @@ Two independent GPT‑6.3 Astra High reviewers saw the first nine pairs with ano
 - Both preferred the baseline for the two cutover decisions and the staffing task. A numbered sequence, explicit rechecks or a concrete staffing option helped more than brevity there. One shorter reply omitted ticket readiness and an explicit check of corrected cancellations. Another retained a peripheral sign and training update.
 - The shipment arithmetic helped, though one answer left the 40-lamp target implicit. The separate handoffs retained the target. Both reviewers found no material progress improvement. Each of the three file tasks per condition had one opening and no intermediate update. These runs cannot establish an effect on long-running narration or notifications.
 
-The separate file invocation on the new note-sync task used 99 words plus a 15-word opening to load the skill, versus 100 without it and 81 with the project default. The file read was observed. This is why the README recommends preloading the body for routine use.
+The separate file invocation on the new note-sync task used 99 words plus a 15-word opening to load the skill, versus 100 without it and 81 with the project default. The file read was observed. [Later comparisons](compression-results.md#delivery-matters) examined the cost of that opening across models.
 
 ## What was preserved
 

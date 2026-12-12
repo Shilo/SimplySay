@@ -22,6 +22,7 @@ for folder, expected in (("skills", "simplysay"), ("skills/simplysay", "SKILL.md
 
 # Never include repository instructions, model runners, profiles or live results.
 files = [
+    "README.md",
     "skills/simplysay/SKILL.md",
     "simplysay.mjs",
     "tests/setup.test.mjs",

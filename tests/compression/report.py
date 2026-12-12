@@ -10,7 +10,7 @@ from statistics import median
 base = Path(__file__).resolve().parent
 previous = base.parent / "sessions"
 sys.path.insert(0, str(previous))
-from measure import measure, models, sha
+from measure import measure, models, sha, word_count
 
 chosen = "bare"
 contenders = ("bare", "trim")
@@ -169,10 +169,31 @@ def initial_pairs(arm):
     return original_pairs(arm) + list(product(models, fresh | reserved, ["1", "2"], [arm]))
 
 
+def compare_turns(pairs):
+    def totals(turn):
+        blocks = (word_count(e["text"]) for e in turn["trace"] if "text" in e)
+        return tuple(map(sum, zip(*blocks)))
+
+    changes = Counter()
+    both = 0
+    for k in pairs:
+        run, before = control(*k)
+        both += all(counts[k][field] * 4 <= before[field] for field in ("words", "tokens"))
+        for i, (a, b) in enumerate(zip(run["turns"], rows[k]["turns"], strict=True), 1):
+            left, right = totals(a), totals(b)
+            if right[0] >= left[0]:
+                print("Turn without word savings", k, i, left, "->", right)
+            for name, x, y in zip(("words", "tokens"), left, right, strict=True):
+                changes[name, "shorter" if y < x else "longer" if y > x else "equal"] += 1
+    print("Matched turns", dict(changes))
+    print("Conversations saving at least 75% in both measures:", both)
+
+
 for arm in ("minimal", *contenders):
     report("Original tasks / " + arm, original_pairs(arm))
 for arm in ("package", "loaded"):
     report("File load / " + arm, product(models, fresh, ["1"], [arm]))
+report("Same tasks as file load / " + chosen, product(models, fresh, ["1"], [chosen]))
 for arm in contenders:
     report("Support / " + arm, product(models, fresh, ["1", "2"], [arm]))
 for arm in contenders:
@@ -183,6 +204,9 @@ for arm in contenders:
     report("All initial instructions / " + arm, combined)
     if arm == chosen:
         print("User turns per condition:", sum(len(rows[k]["turns"]) for k in combined))
+        compare_turns(combined)
+        for case in dict.fromkeys(k[1] for k in combined):
+            report("Task / " + case, [k for k in combined if k[1] == case], False)
         for metric in ("words", "tokens"):
             changes = []
             for h, c, t, p in combined:

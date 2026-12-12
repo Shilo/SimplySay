@@ -2,7 +2,7 @@
 
 # Visible words across whole conversations
 
-December 12, 2026 · [Portable skill](../skills/simplysay/SKILL.md) · [Replay](../tests/compression/README.md)
+December 12, 2026 · [Browse all 80 pairs](benchmarks/) · [Compare 29 drafts](benchmarks/drafts.md) · [Portable skill](../skills/simplysay/SKILL.md) · [Replay](../tests/compression/README.md)
 
 **All 80 matched conversations were shorter.** With the body supplied once at the start, assistant messages used **81.4% fewer words** and **80.4% fewer visible tokens** in aggregate. The 75% goal held for three of five model averages. It held for words in 49 of 80 conversations and for reference tokens in 46. No Sol conversation reached 75% with this version.
 
@@ -17,9 +17,24 @@ December 12, 2026 · [Portable skill](../skills/simplysay/SKILL.md) · [Replay](
 
 Each side includes 325 turns. The median word reduction was 78.9%, ranging from 35.5% to 95.2%. On 78 of 80 pairs, the skill at least halved the word count. The same prompts were used for multiple drafts, so these are descriptive results.
 
+Within those conversations, **323 of 325 turns used fewer words**. Both exceptions were in [Sol's second chair run](benchmarks/pickup.md#sol-2-turn-3). Its last two answers added conditions about the loan chairs arriving usable. They grew by three words and one word respectively. The whole session still fell from 124 words to 80. In visible tokens, 323 turns got shorter, one stayed level and one grew.
+
 - **Final answers** used 4,617 words, down from 24,288 (81.0%).
 - **Progress** used 87 words, down from 1,046 (91.7%). Openings before the first tool fell from 49 to 29. Sol still opened all 18 tool turns, using one word per opening.
 - **Host usage** includes more than the prose people read. Reported output fell from 64,586 to 29,573 tokens. Input including cached context rose from 4,880,726 to 4,960,346. Combined usage rose 0.9%. Different clients count tools, cache and reasoning differently. These figures cannot establish cost savings or a consistent reduction in private reasoning.
+
+## What happened to interruptions
+
+| Model | Progress words | Final words | Openings before a tool | Requested updates in place, out of 3 |
+| --- | ---: | ---: | ---: | ---: |
+| Sol | 330 → 26 | 2,673 → 1,179 | 18 → 18 | 3 → 3 |
+| Terra | 406 → 24 | 2,929 → 1,010 | 18 → 8 | 3 → 3 |
+| Sonnet | 90 → 7 | 4,972 → 877 | 0 → 0 | 3 → 3 |
+| Haiku | 89 → 9 | 6,227 → 839 | 0 → 0 | 2 → 2 |
+| Flash | 131 → 21 | 7,487 → 712 | 13 → 3 | 1 → 2 |
+| **Total** | **1,046 → 87** | **24,288 → 4,617** | **49 → 29** | **12 → 13** |
+
+The 61 original progress messages consisted of 49 openings and 12 requested updates. With SimplySay, 29 openings and 13 requested updates remained. Terra and Flash each skipped ten openings. Sol's openings shrank to a word such as [“Checking.”](benchmarks/stock.md#sol-1-turn-3) The two Claude models had no openings to remove. In all five cases the user could still ask for [step-by-step detail](benchmarks/stock.md#terra-1-turn-4).
 
 ## What worked
 
@@ -29,13 +44,23 @@ The support questions covered an incomplete file transfer and a stale confirmati
 
 ### Delivery matters
 
-Giving the body once before the first request lets the agent use it for the opening. Asking the agent to read the file separately saved **76.6%** of words and **77.3%** of visible tokens on ten support comparisons. On those runs the agents spent 88 words on six progress messages versus 98 on six without the skill. A skill read cannot shorten an opening already sent. Automatic selection, desktop rendering, nested-agent inheritance and retention after context compaction remain unverified.
+The first runs of [offline transfer](benchmarks/queue.md) and [address changes](benchmarks/change.md) used three delivery methods on the same ten model and task combinations. Compare the methods on this subset because the full 80 pairs include different tasks.
+
+| Delivery | Visible words | Visible tokens | Progress words | Progress messages |
+| --- | ---: | ---: | ---: | ---: |
+| No skill | 3,954 | 4,855 | 98 | 6 |
+| Paste the body in the first message | 664 | 805 | 8 | 5 |
+| Ask the agent to read the file | 926 | 1,101 | 88 | 6 |
+
+Supplying the text in the first message saved **83.2%** of words in these ten comparisons. Asking the agent to read the file separately saved **76.6%** of words and **77.3%** of visible tokens. A skill read cannot shorten an opening already sent. Automatic selection, desktop rendering, nested-agent inheritance and retention after context compaction remain unverified.
 
 ## Where shorter answers went wrong
 
-An experimental ten-word rule reached 75% on both metrics in all ten of its initial support comparisons. It saved 92.2% of words in aggregate. On other questions it lost required information. Flash omitted the membership check before enabling checkout. Haiku dropped the name of the person responsible. A later allowance for extra words per required action still left some replies unclear about what had to be verified.
+An experimental ten-word rule reached 75% on both metrics in all ten of its [initial support comparisons](benchmarks/drafts.md#support-set). It saved 92.2% of words in aggregate. On other questions it lost required information. [Flash omitted the membership check](../tests/compression/observations.jsonl#L68) before enabling checkout. [Haiku dropped the name of the person responsible](../tests/compression/observations.jsonl#L186). A later allowance for extra words per required action still left some replies unclear about what had to be verified.
 
 A GPT‑6.3 Astra High reviewer read 15 [anonymous comparisons](../tests/compression/review.json) of recorded answers on the same three scenarios across five hosts. It preferred the selected version in ten groups, the other flexible version in five and the strict limit in none. The reviewer saw no untreated control. These preferences describe the three drafts, with no measurement of human comprehension or reading time.
+
+The two finalists covered all 80 pairs. Against the same controls, `trim` used 5,906 words and 8,194 visible tokens. The selected `bare` used 4,704 words and 6,587 visible tokens. Both left some conditions implicit. The selected version gives a short starting target, permits extra words for meaning and allows longer explanations when asked.
 
 The selected version still had failures.
 

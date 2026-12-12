@@ -1,6 +1,6 @@
 # What readers had to read
 
-> This study used the earlier 10–20 word wording in single prompts. See the [current session results](session-results.md).
+> This study used the earlier 10–20 word target in single prompts. See the [current session results](compression-results.md) and [recorded examples](benchmarks/).
 
 December 12, 2026. Across **69 matched pairs**, SimplySay reduced visible chat from **9,229 words to 1,958**. The same text took **12,130 reference tokens without the skill and 2,524 with it**. Of the 69 replies, 68 were shorter and one matched the baseline word count.
 
@@ -56,7 +56,7 @@ The policy costs 206 reference tokens every time it is supplied. Each session be
 
 ## Method and limits
 
-The [test runner](../tests/isolated/run.mjs) started fresh host processes outside the project with project and global instruction sources isolated. Each enabled prompt began with the exact [skill body](../skills/simplysay/SKILL.md). It used the same task text, host, effort and tools as its comparison. There was no extra model to rewrite answers. This measures an explicitly supplied skill. It leaves native discovery, inheritance by actual subagents, resumed conversations and long workflows open. The [earlier 37% result](sol-results.md) used different prompts and a different delivery route, which prevents a direct comparison.
+The [test runner](../tests/isolated/run.mjs) started fresh host processes outside the project with project and global instruction sources isolated. Each enabled prompt in the 69 pairs began with [draft 21](../tests/isolated/development.json). It used the same task text, host, effort and tools as its comparison. There was no extra model to rewrite answers. This measures an explicitly supplied skill. It leaves native discovery, inheritance by actual subagents, resumed conversations and long workflows open. The [earlier 37% result](sol-results.md) used different prompts and a different delivery route, which prevents a direct comparison.
 
 [Development records](../tests/isolated/development.json) retain 22 policy texts, 421 other saved responses and the rejected Sol file attempt. Repeated prompts and reused baselines informed the revisions. [First-round reviewers](../tests/isolated/first-review.json) flagged missing conditions and unsupported assumptions. Draft 19 restored the phone-only constraint on Haiku but failed the exact notice by adding brackets. Draft 21 added literal-output guidance and more precise wording about verification. The four reserved questions were tested on this version. Draft 22 was a subsequent shorter alternative tested only on practice prompts.
 

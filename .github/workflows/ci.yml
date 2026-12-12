@@ -24,6 +24,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.gitattributes
+            /README.md
             /docs/benchmarks/
             /simplysay.mjs
             /skills/

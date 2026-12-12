@@ -19,13 +19,16 @@ const run = (...args) => execFileSync(process.execPath, [tool, ...args], {
   cwd: stage, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 });
 
-test('the portable package has one file and both delivery modes use its full body', () => {
+test('the package, manual instructions, printed text and project default use the same body', () => {
   const folder = new URL('../skills/simplysay/', import.meta.url);
   assert.deepEqual(readdirSync(folder), ['SKILL.md']);
   const file = readFileSync(new URL('SKILL.md', folder), 'utf8').replace(/\r\n/g, '\n');
   assert.match(file, /^---\nname: simplysay\ndescription: \S[^\n]{0,1023}\n---\n/);
   const body = file.slice(file.indexOf('\n---\n') + 5).trim();
   assert.ok(body.length > 0);
+  const readme = readFileSync(join(stage, 'README.md'), 'utf8').replace(/\r\n/g, '\n');
+  const manual = readme.match(/^```text\n(# SimplySay\n[\s\S]*?)\n```$/m);
+  assert.equal(manual?.[1], body, 'The manual injection block must match SKILL.md');
   assert.equal(run('print').trim(), body);
   assert.ok(configure(null, 'enable').includes(body));
 });
