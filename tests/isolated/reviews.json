@@ -1,0 +1,498 @@
+{
+  "version": "draft21",
+  "design": "Blinded to labels. The same prompts and visible messages were read in opposite order with sides swapped. The table decodes each independent decision. Off means host alone and on means the supplied skill body. These are model judgments.",
+  "pairs": [
+    {
+      "pair": 1,
+      "host": "sol",
+      "id": "waitlist",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 2,
+      "host": "sol",
+      "id": "kiosk",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 3,
+      "host": "sol",
+      "id": "import",
+      "a": "off",
+      "b": "on"
+    },
+    {
+      "pair": 4,
+      "host": "sol",
+      "id": "display",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 5,
+      "host": "sol",
+      "id": "deadline",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 6,
+      "host": "sol",
+      "id": "access",
+      "a": "tie",
+      "b": "tie"
+    },
+    {
+      "pair": 7,
+      "host": "sol",
+      "id": "handover",
+      "a": "off",
+      "b": "on"
+    },
+    {
+      "pair": 8,
+      "host": "sol",
+      "id": "why",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 9,
+      "host": "sol",
+      "id": "fallback",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 10,
+      "host": "sol",
+      "id": "priority",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 11,
+      "host": "sol",
+      "id": "route",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 12,
+      "host": "sol",
+      "id": "release",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 13,
+      "host": "sol",
+      "id": "change",
+      "a": "tie",
+      "b": "tie"
+    },
+    {
+      "pair": 14,
+      "host": "sol",
+      "id": "cause",
+      "a": "off",
+      "b": "on"
+    },
+    {
+      "pair": 15,
+      "host": "sol",
+      "id": "done",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 16,
+      "host": "sol",
+      "id": "meaning",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 17,
+      "host": "sol",
+      "id": "simple",
+      "a": "tie",
+      "b": "tie"
+    },
+    {
+      "pair": 18,
+      "host": "sol",
+      "id": "uncertain",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 19,
+      "host": "sol",
+      "id": "audit",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 20,
+      "host": "sol",
+      "id": "decision",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 21,
+      "host": "sol",
+      "id": "followup",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 22,
+      "host": "sol",
+      "id": "diagnosis",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 23,
+      "host": "sol",
+      "id": "transfer",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 24,
+      "host": "haiku",
+      "id": "waitlist",
+      "a": "both flawed",
+      "b": "both flawed"
+    },
+    {
+      "pair": 25,
+      "host": "haiku",
+      "id": "kiosk",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 26,
+      "host": "haiku",
+      "id": "import",
+      "a": "both flawed",
+      "b": "off"
+    },
+    {
+      "pair": 27,
+      "host": "haiku",
+      "id": "display",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 28,
+      "host": "haiku",
+      "id": "deadline",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 29,
+      "host": "haiku",
+      "id": "access",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 30,
+      "host": "haiku",
+      "id": "handover",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 31,
+      "host": "haiku",
+      "id": "why",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 32,
+      "host": "haiku",
+      "id": "fallback",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 33,
+      "host": "haiku",
+      "id": "priority",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 34,
+      "host": "haiku",
+      "id": "route",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 35,
+      "host": "haiku",
+      "id": "release",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 36,
+      "host": "haiku",
+      "id": "change",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 37,
+      "host": "haiku",
+      "id": "cause",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 38,
+      "host": "haiku",
+      "id": "done",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 39,
+      "host": "haiku",
+      "id": "meaning",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 40,
+      "host": "haiku",
+      "id": "simple",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 41,
+      "host": "haiku",
+      "id": "uncertain",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 42,
+      "host": "haiku",
+      "id": "audit",
+      "a": "tie",
+      "b": "tie"
+    },
+    {
+      "pair": 43,
+      "host": "haiku",
+      "id": "decision",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 44,
+      "host": "haiku",
+      "id": "followup",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 45,
+      "host": "haiku",
+      "id": "diagnosis",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 46,
+      "host": "haiku",
+      "id": "transfer",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 47,
+      "host": "flash",
+      "id": "waitlist",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 48,
+      "host": "flash",
+      "id": "kiosk",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 49,
+      "host": "flash",
+      "id": "import",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 50,
+      "host": "flash",
+      "id": "display",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 51,
+      "host": "flash",
+      "id": "deadline",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 52,
+      "host": "flash",
+      "id": "access",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 53,
+      "host": "flash",
+      "id": "handover",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 54,
+      "host": "flash",
+      "id": "why",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 55,
+      "host": "flash",
+      "id": "fallback",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 56,
+      "host": "flash",
+      "id": "priority",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 57,
+      "host": "flash",
+      "id": "route",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 58,
+      "host": "flash",
+      "id": "release",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 59,
+      "host": "flash",
+      "id": "change",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 60,
+      "host": "flash",
+      "id": "cause",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 61,
+      "host": "flash",
+      "id": "done",
+      "a": "off",
+      "b": "on"
+    },
+    {
+      "pair": 62,
+      "host": "flash",
+      "id": "meaning",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 63,
+      "host": "flash",
+      "id": "simple",
+      "a": "tie",
+      "b": "tie"
+    },
+    {
+      "pair": 64,
+      "host": "flash",
+      "id": "uncertain",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 65,
+      "host": "flash",
+      "id": "audit",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 66,
+      "host": "flash",
+      "id": "decision",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 67,
+      "host": "flash",
+      "id": "followup",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 68,
+      "host": "flash",
+      "id": "diagnosis",
+      "a": "both flawed",
+      "b": "off"
+    },
+    {
+      "pair": 69,
+      "host": "flash",
+      "id": "transfer",
+      "a": "both flawed",
+      "b": "both flawed"
+    }
+  ],
+  "issues": [
+    "24. Haiku did not make confirmation of a waiting-list place explicit. Both reviewers marked both versions flawed.",
+    "28. Both Haiku replies speculated about the missing year.",
+    "34. The shorter Haiku answer dropped the opening time and the need to confirm a volunteer before dispatch. The other answer questioned clearance despite the approval.",
+    "36. The shorter Haiku answer said to keep the originals but omitted the two-person requirement for checking every scan.",
+    "64. The shorter Flash reply treated absent tracking evidence as proof there was no carrier record.",
+    "65. Flash added a routine announcement and blurred the boundary between the assistant's no-contact instruction and the user's next action.",
+    "69. Flash suggested taking a laptop despite the phone-only constraint. Both reviewers marked both versions flawed."
+  ]
+}

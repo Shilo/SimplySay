@@ -1,10 +1,18 @@
 # SimplySay
 
-Less to read, everything you need.
-
 SimplySay trims repetition and routine narration from replies to people. It asks the agent to lead with the answer, keep the evidence needed to act, and expand when you ask for detail. It leaves code, files, copy-ready text, machine output and internal handoffs alone.
 
-The [portable skill](skills/simplysay/SKILL.md) is a single Markdown file. It runs no hooks, calls no service and needs no extra model. The host still controls required messages, tool displays and which instructions reach an agent.
+When a gallery owner asked how to avoid confusing visitors with numeric dates, [one test reply](tests/isolated/observations.json) was
+
+> Use October 11. Spelling out the month avoids ambiguity across regional date formats.
+
+The [portable skill](skills/simplysay/SKILL.md) is one Markdown file. Its 10–20 word target is flexible. Required steps, uncertainty, safety and requested explanations take priority. It runs no hooks and calls no service. The host controls mandatory messages, tool displays and which instructions reach an agent.
+
+## Try it without project instructions
+
+Run `node simplysay.mjs print` and put the output in the agent's session instructions. Without Node, copy from the `# SimplySay` heading through the end of the skill. This works with any host that accepts text instructions. Load it once per context and avoid duplicating it in each message.
+
+**Subagents** can start with an independent context. If a child replies to the user, supply the same body with its task. For internal analysis, keep the full handoff and let the parent write the user-facing reply.
 
 ## Use it by default
 
@@ -28,12 +36,10 @@ Copy just the [simplysay folder](skills/simplysay/) into the host's project skil
 | [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/simplysay/SKILL.md` | `/simplysay` |
 | [OpenCode](https://opencode.ai/docs/skills/) | `.opencode/skills/simplysay/SKILL.md` | Ask it to load `simplysay` |
 
-For a DeepSeek-backed agent or any other host with a custom instruction field, paste the output of `node simplysay.mjs print` there. Without Node, copy from the `# SimplySay` heading to the end of the skill. Remove that text to turn it off.
+## What changed in testing
 
-**Subagents** can start with an independent context. If a child writes directly to the user, give it the same project instructions or include the printed body in its task. If it can open the file, you can also say “Read `skills/simplysay/SKILL.md` and use it for your reply to the user.” For internal analysis, keep the full report and let the parent write the user-facing reply.
+Across 69 matched comparisons on GPT‑6.2 Sol, Claude Haiku 5.5 and OpenCode DeepSeek V4.1 Flash, SimplySay cut **78.8% of visible words** and **79.2% of visible tokens**. Each model cleared 50% on both measures. On 12 pairs using questions reserved until the final version, reductions were 82.7% and 82.5%.
 
-## What worked
+Progress text shrank from 40 words to 16 across the file tasks. Both groups still sent three updates. Reviewers sometimes preferred longer responses, particularly for Sol. Fresh sessions also cost extra input tokens. [See the measurements and failures](docs/isolated-results.md) before estimating savings.
 
-In ten matched GPT‑6.2 Sol subagent comparisons, the project default reduced total chat by **37%**. Independent reviewers preferred some longer answers for their practical checklists. Required openings persisted. Explicitly reading the skill added overhead in a separate test. Claude, DeepSeek and other hosts remain untested.
-
-[Results, limitations and reproduction](docs/sol-results.md) · [Earlier experiments](docs/test-coverage-summary.md) · [Original design](docs/design.md)
+[Run the checks](tests/isolated/README.md) · [Previous Sol subagent study](docs/sol-results.md) · [Earlier experiments](docs/test-coverage-summary.md) · [Original design](docs/design.md)

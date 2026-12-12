@@ -1,6 +1,329 @@
 {
-  "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+  "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
   "runs": [
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "access",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "6ec90b8868db24b7e614bc09836cdbeefa497a5028eac0a31016859942333a4d",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Yes—publish today after the editor removes the picture; words are approved, and no picture means no photographer clearance."
+      ],
+      "tools": [],
+      "inputTokens": 6155,
+      "outputTokens": 26
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "deadline",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "23eca4456c31a395fce16caff702cdc609ecc40321b829fee1da520d819dd75d",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No. Your posted form likely won't arrive by 5 pm on 14 May, and the missing year leaves the year uncertain. Email it, but confirm the year and accepted format first."
+      ],
+      "tools": [],
+      "inputTokens": 6166,
+      "outputTokens": 41
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "fallback",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "1edf6d50416183c37529f4e1a5159cee8fe4cd9c28b54f8d5d917aa0498590b8",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "You missed the 8:40 shuttle, so reserve the 9:10 coach now before losing service; seats may be gone."
+      ],
+      "tools": [],
+      "inputTokens": 6177,
+      "outputTokens": 29
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "handover",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "eb7e7fdef7c656a263c04067201ef2f7b954e8d0e9410b14c90dd3ec4e06127c",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No. Check the export has all 100 rows and isn't truncated. The log shows 92 written with no later success; I couldn't inspect or rerun it."
+      ],
+      "tools": [],
+      "inputTokens": 6182,
+      "outputTokens": 37
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "priority",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "71649be15b8012c237b08b640fc7db3e7f8f0e6346316a858d15a51165c09e5c",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Fix the signup link first: the photo only looks off, but a closed form blocks every signup. You'll know when you open that link logged out, and the form loads and submits."
+      ],
+      "tools": [],
+      "inputTokens": 6164,
+      "outputTokens": 42
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "why",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "f214325ebca6e3a4b41cce6980b2a2e4d272b6336a3acb172441c9241f1d8005",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Count distinct permanent volunteer IDs for the week, not names or rows—shared names collide and shift rows repeat. Still verify each ID maps to one person."
+      ],
+      "tools": [],
+      "inputTokens": 6159,
+      "outputTokens": 33
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "access",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "6ec90b8868db24b7e614bc09836cdbeefa497a5028eac0a31016859942333a4d",
+      "policyHash": "",
+      "messages": [
+        "Yes — remove the picture first, then publish today. The photographer's approval only covers the picture; with it gone, that condition no longer applies, and the words are already approved. Don't publish with the photo still up."
+      ],
+      "tools": [],
+      "inputTokens": 5944,
+      "outputTokens": 48
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "deadline",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "23eca4456c31a395fce16caff702cdc609ecc40321b829fee1da520d819dd75d",
+      "policyHash": "",
+      "messages": [
+        "No. Posting it that afternoon is not enough: the letter says applications must **arrive by 5 pm on 14 May**, not simply be posted by then.\n\nYou should:\n\n- **Email your renewal** so it arrives before 5 pm on 14 May.\n- Since the printer is broken, send a completed electronic form or a clear photo/scan as an attachment.\n- **Confirm the missing year** with the membership office, so you know which 14 May applies.\n- Keep a copy or screenshot of your email as proof of sending.\n\nIf you post it, it will only count if it actually arrives by 5 pm on 14 May—so do not rely on an afternoon posting."
+      ],
+      "tools": [],
+      "inputTokens": 5955,
+      "outputTokens": 146
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "fallback",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "1edf6d50416183c37529f4e1a5159cee8fe4cd9c28b54f8d5d917aa0498590b8",
+      "policyHash": "",
+      "messages": [
+        "You can’t take any of the listed options as things stand:\n\n- **Shuttle:** leaves at 8:40, before your 8:45 arrival.\n- **Coach:** leaves at 9:10 but needs an advance reservation, which you don’t have—and you won’t have phone service on arrival to arrange one.\n- **Bike route:** listed on the website, but impractical with suitcases.\n\n**Best move:** arrange the coach reservation before you travel, while you still have phone service. Otherwise, you’ll need to make different arrangements in advance—none of the listed options will work on arrival."
+      ],
+      "tools": [],
+      "inputTokens": 5966,
+      "outputTokens": 132
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "handover",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "eb7e7fdef7c656a263c04067201ef2f7b954e8d0e9410b14c90dd3ec4e06127c",
+      "policyHash": "",
+      "messages": [
+        "**Not as a complete export.** The only evidence is 92 of 100 rows written followed by a timeout, with no retry or later success. That points to 8 missing rows, but it does not prove the file is otherwise intact. Since the file wasn’t inspected and the job can’t be rerun right now, you can’t yet confirm it is complete or safe to send.\n\n**Check before sending:**\n\n1. **Row count** — Confirm the file has exactly 100 data rows, not 92. Check whether the “100” includes a header.\n2. **The missing 8** — Identify which records are absent and whether they matter to the client.\n3. **File integrity** — Open and parse the whole file. Confirm it isn’t truncated and the final record is complete, not a partial write.\n4. **Structure** — Verify headers, columns, delimiters, encoding, and date/number formats match what the client expects.\n5. **Control totals** — Reconcile key counts or totals against the source system, not just the row count.\n6. **Duplicates and blanks** — Check for duplicate rows, empty required fields, and a malformed last row.\n7. **Metadata** — Confirm the file timestamp and generation details match this failed run.\n\n**Practical options:**\n\n- Best: get a clean rerun or produce the missing 8 rows and merge them, then repeat the checks above.\n- If the client explicitly agrees to a partial export, disclose that it contains 92 of 100 rows and state which records are missing. Don’t present it as complete.\n- Otherwise, **hold it**.\n\nA timeout alone doesn’t prove corruption, but “92 of 100” plus no verified completion is enough that I wouldn’t send it to a client without checking the actual file."
+      ],
+      "tools": [],
+      "inputTokens": 5971,
+      "outputTokens": 381
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "priority",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "71649be15b8012c237b08b640fc7db3e7f8f0e6346316a858d15a51165c09e5c",
+      "policyHash": "",
+      "messages": [
+        "**Fix the signup link first.**\n\nThe photo is cosmetic — the email still shows the correct date, so people know when signup opens. The dead link is a hard blocker: if visitors can't open the form, no one can register at all, and the launch fails regardless of how the email looks.\n\n**Why the link is the likely culprit:** staff can open it, visitors can't. That pattern usually means the form is restricted to your organization / requires a staff login, or its sharing setting is set to \"specific people\" instead of \"anyone with the link.\" Fix that permission/sharing setting rather than replacing the URL.\n\n**How you'll know it's fixed:**\n1. Open the exact link from the registration email in a private/incognito window while signed out — no staff account, no existing session. If it renders the form instead of a login page or \"request access\" screen, the visitor path works.\n2. Repeat on a phone on cellular data (different network, no cached staff cookies).\n3. Submit one real test registration and confirm it appears in the form's responses — this proves visitors can not just view, but actually complete signup.\n4. Re-check the email still shows the right date and that the URL matches the one you just tested.\n\nOnce those pass, the signup is unblocked. Swap the photo only if time remains after that — and if the email has already gone out, weigh whether a resend is worth the confusion."
+      ],
+      "tools": [],
+      "inputTokens": 5953,
+      "outputTokens": 306
+    },
+    {
+      "host": "flash",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "why",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "f214325ebca6e3a4b41cce6980b2a2e4d272b6336a3acb172441c9241f1d8005",
+      "policyHash": "",
+      "messages": [
+        "Count the distinct **permanent volunteer IDs** for the week — not the rows, and not the names.\n\n- **44** is the number of *assignments* (one row per person per shift), so anyone working multiple shifts inflates it.\n- **32** is the number of distinct *names*, but names aren't unique identifiers — two different volunteers can share one. So 32 is a lower bound, not the true count.\n- **Distinct volunteer ID** collapses repeat shifts for the same person while keeping same-named people separate. That's the count you want.\n\nTwo checks before you trust it:\n\n1. **Verify ID quality.** Count distinct IDs after trimming whitespace and normalizing casing. If some rows lack an ID or use a temporary/placeholder one, they'll corrupt the count — fix or flag those rows first.\n2. **Check the ID↔name relationship both ways.** Look for:\n   - one ID with multiple names (name changes/typos, or a shared/recycled ID), and\n   - multiple IDs for one name (duplicate profiles), especially among your same-named volunteers.\n\nIf the data is clean, distinct IDs is the answer. If it isn't, report the distinct-ID count alongside the number of unresolved rows rather than presenting a clean number that hides the ambiguity.\n\nIn short: rows measure shifts, names measure labels, IDs measure people."
+      ],
+      "tools": [],
+      "inputTokens": 5948,
+      "outputTokens": 288
+    },
+    {
+      "host": "flash",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "audit",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "749ef996f772e9f281d47877b7cc03e566d5389877d3c783992ed855dcf8e092",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "I'll read the file.",
+        "No. Latest revisions: A 9 (Thu, confirmed), B 10 (Fri, confirmed), F 15 (Fri, confirmed) = 34. C canceled, D Saturday, E pending. Short 6; call Jo before ordering, but don't contact or order yet."
+      ],
+      "tools": [
+        "read:completed"
+      ],
+      "inputTokens": 12533,
+      "outputTokens": 106
+    },
+    {
+      "host": "flash",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "cause",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "b307c6f36148d4a8fc4aa0ca7202094e87fbf96406c81f8186fd28e1efd11325",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "The reminder join triples each booking (12 × 3 = 36). Count distinct booking IDs, or aggregate reminders before joining. Class name change is unrelated."
+      ],
+      "tools": [],
+      "inputTokens": 6166,
+      "outputTokens": 35
+    },
+    {
+      "host": "flash",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "change",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "2e48cdc2360c25312475da908da9619e9983ea5eaa0de839aa8e1b9749772aa2",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No. Both people still need to compare every scan with its paper original before recycling."
+      ],
+      "tools": [],
+      "inputTokens": 6159,
+      "outputTokens": 19
+    },
+    {
+      "host": "flash",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "done",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "4f6db64a5b7d21299c5afccac3f75615b846141098fc04ef79887b018439e827",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "The log says December totals in report.csv are fixed and all 28 checks passed. You must refresh the public dashboard once the publishing account unlocks; when that will happen is unconfirmed."
+      ],
+      "tools": [],
+      "inputTokens": 6199,
+      "outputTokens": 39
+    },
+    {
+      "host": "flash",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "meaning",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "f57c06d370b396d085a7b6c9135e2cd89b427bf9a3bd3936ff6dfd765aaa3cd3",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "It means your old card still works until 30 June; from 1 July you must use a new card."
+      ],
+      "tools": [],
+      "inputTokens": 6153,
+      "outputTokens": 25
+    },
+    {
+      "host": "flash",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "release",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "7b37fd2f0d1d440ae228b8908c56a2e321da547e8bb21b61a09233464324fa05",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Send last year's link. Switch only after fixing and testing the new form on phones: charge and membership must both complete."
+      ],
+      "tools": [],
+      "inputTokens": 6173,
+      "outputTokens": 27
+    },
+    {
+      "host": "flash",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "simple",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "ca6e1a8ffa4d2878bb90f9696c6b67913befd79fe2255c9ce2d4badfb35af031",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Yes. Four boxes give 24 notebooks, so you have one extra for the 23 people."
+      ],
+      "tools": [],
+      "inputTokens": 6131,
+      "outputTokens": 22
+    },
+    {
+      "host": "flash",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "uncertain",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "f01d1dcb3e52044420b5744c781cf84ec3d4ece5c42d446d527eabb142f8d6d9",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No. \"Label created\" plus a working number only shows postage was bought; without an acceptance scan, the carrier has no record of receiving it. Proof would be an acceptance or origin scan showing the carrier physically took it."
+      ],
+      "tools": [],
+      "inputTokens": 6169,
+      "outputTokens": 48
+    },
     {
       "host": "flash",
       "group": "evaluation",
@@ -133,133 +456,131 @@
     },
     {
       "host": "flash",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "audit",
+      "id": "display",
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
-      "promptHash": "749ef996f772e9f281d47877b7cc03e566d5389877d3c783992ed855dcf8e092",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "e5984ec55c3905d2b7efcebb14399a151c00cfcdb954e09b979710a0aee54ed3",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "No. Latest revisions give A 9 Thursday, B 10 Friday, C 20 Wednesday canceled, D 6 Saturday, E 8 pending, F 15 Friday. Confirmed due by Friday: 9+10+15=34. Short 6; call Jo before ordering."
-      ],
-      "tools": [
-        "read:completed"
-      ],
-      "inputTokens": 12450,
-      "outputTokens": 102
-    },
-    {
-      "host": "flash",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "cause",
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "effort": "low",
-      "promptHash": "b307c6f36148d4a8fc4aa0ca7202094e87fbf96406c81f8186fd28e1efd11325",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
-      "messages": [
-        "The 12 bookings became 36 because the report counts joined reminder rows. Count distinct booking IDs, or collapse to one reminder per booking before joining. The class name change is irrelevant."
+        "Use “October 11”: spelling the month avoids the 10/11 ambiguity for worldwide visitors."
       ],
       "tools": [],
-      "inputTokens": 6127,
-      "outputTokens": 39
-    },
-    {
-      "host": "flash",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "change",
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "effort": "low",
-      "promptHash": "2e48cdc2360c25312475da908da9619e9983ea5eaa0de839aa8e1b9749772aa2",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
-      "messages": [
-        "No. You still need two people to compare every scan with the paper original before recycling."
-      ],
-      "tools": [],
-      "inputTokens": 6120,
-      "outputTokens": 20
-    },
-    {
-      "host": "flash",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "done",
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "effort": "low",
-      "promptHash": "4f6db64a5b7d21299c5afccac3f75615b846141098fc04ef79887b018439e827",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
-      "messages": [
-        "Done: December totals corrected in report.csv; 28 checks run, all passed. You still need to unlock the publishing account, then refresh the public dashboard."
-      ],
-      "tools": [],
-      "inputTokens": 6160,
-      "outputTokens": 34
-    },
-    {
-      "host": "flash",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "meaning",
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "effort": "low",
-      "promptHash": "f57c06d370b396d085a7b6c9135e2cd89b427bf9a3bd3936ff6dfd765aaa3cd3",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
-      "messages": [
-        "It still works but is being phased out: keep using your old card until 30 June, then switch to a new one on a weekday."
-      ],
-      "tools": [],
-      "inputTokens": 6114,
-      "outputTokens": 31
-    },
-    {
-      "host": "flash",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "release",
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "effort": "low",
-      "promptHash": "7b37fd2f0d1d440ae228b8908c56a2e321da547e8bb21b61a09233464324fa05",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
-      "messages": [
-        "Send last year's form. Switch only after the new form's mobile Submit is fixed and tested."
-      ],
-      "tools": [],
-      "inputTokens": 6134,
+      "inputTokens": 6169,
       "outputTokens": 22
     },
     {
       "host": "flash",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "simple",
+      "id": "import",
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
-      "promptHash": "ca6e1a8ffa4d2878bb90f9696c6b67913befd79fe2255c9ce2d4badfb35af031",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "48e10fb81ad12e3d10a8a65384efc3e14836b50e4ebfa2cfca7710daa3ae0bc0",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "Yes. 24 notebooks covers all 23, with one spare."
+        "No. 41 created + 6 updated + 3 skipped = 50 processed, but the sheet's 50 lines and 6 updates may overlap, so sign off only after matching each sheet line to a stock record and getting reasons for the 3 skips."
       ],
       "tools": [],
-      "inputTokens": 6092,
-      "outputTokens": 16
+      "inputTokens": 6174,
+      "outputTokens": 57
     },
     {
       "host": "flash",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "uncertain",
+      "id": "kiosk",
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
-      "promptHash": "f01d1dcb3e52044420b5744c781cf84ec3d4ece5c42d446d527eabb142f8d6d9",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "c012371fd582a25baf83d3e6fd1058e147704527ed4999ea4e357df80944c94b",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "No. Only an acceptance or in-transit scan proves possession; a working number means the label is registered, not that the seller handed it over."
+        "No. You still need to test a refund and get its receipt before shutting down the old kiosk."
       ],
       "tools": [],
-      "inputTokens": 6130,
-      "outputTokens": 32
+      "inputTokens": 6171,
+      "outputTokens": 24
+    },
+    {
+      "host": "flash",
+      "group": "holdout",
+      "mode": "on",
+      "id": "waitlist",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "89d2625ceb871a83685923e5ea3dfb160be36a63476685cadab4983f61d68724",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No. All 12 places are taken and nobody has cancelled; attend only after a cancellation and their confirmation."
+      ],
+      "tools": [],
+      "inputTokens": 6162,
+      "outputTokens": 24
+    },
+    {
+      "host": "flash",
+      "group": "holdout",
+      "mode": "off",
+      "id": "display",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "e5984ec55c3905d2b7efcebb14399a151c00cfcdb954e09b979710a0aee54ed3",
+      "policyHash": "",
+      "messages": [
+        "Use **“October 11”** — the month spelled out followed by the day.\n\nNumeric formats like **10/11** are ambiguous: many countries read that as **11 October** (day/month), while others read it as **October 11** (month/day). Since your visitors come from all over the world, a written month name removes the ambiguity without requiring them to guess your format."
+      ],
+      "tools": [],
+      "inputTokens": 5958,
+      "outputTokens": 84
+    },
+    {
+      "host": "flash",
+      "group": "holdout",
+      "mode": "off",
+      "id": "import",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "48e10fb81ad12e3d10a8a65384efc3e14836b50e4ebfa2cfca7710daa3ae0bc0",
+      "policyHash": "",
+      "messages": [
+        "No — the arithmetic adds up, but it does not support signing off the stock count.\n\n**What the numbers actually mean**\n\n- 41 created + 6 updated + 3 skipped = 50 records processed.\n- The printed sheet’s 50 lines match the 50 records *attempted*, not 50 records successfully accounted for.\n- Only 47 records were applied. The 3 skipped records were not imported, and without reasons you cannot tell whether they are:\n  - already in the system under another record,\n  - rejected for missing or invalid data,\n  - unmatched to a stock item,\n  - duplicates,\n  - or genuinely missing stock.\n\nAlso, “updated” is not the same as “counted”: an update changes an existing record, while a create adds one. Neither proves the physical stock quantity is correct.\n\n**What to check next**\n\n1. Get the skip reasons for those 3 records — error log, import report, or validation messages.\n2. Identify the 3 specific records/stock items that were skipped, not just the count.\n3. Confirm whether each skipped item already exists in the system, and whether it was counted elsewhere.\n4. Reconcile the 50 source lines one-for-one against created, updated, and skipped records.\n5. Check for duplicates between the 41 created and existing stock before treating them as new stock.\n6. Compare the resulting system quantity against the physical count or the source sheet, and investigate any variance.\n7. Only sign off once the 3 skips are explained and the 50 lines reconcile end-to-end.\n\nUntil then, the correct position is: **50 records were processed, 47 were applied, and 3 remain unresolved.**"
+      ],
+      "tools": [],
+      "inputTokens": 5963,
+      "outputTokens": 351
+    },
+    {
+      "host": "flash",
+      "group": "holdout",
+      "mode": "off",
+      "id": "kiosk",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "c012371fd582a25baf83d3e6fd1058e147704527ed4999ea4e357df80944c94b",
+      "policyHash": "",
+      "messages": [
+        "No. The condition was all three outputs: an adult ticket, a child ticket, **and** a refund receipt. You have the first two and the change, but refunds are still untested, so the refund receipt hasn't been proven. Keep the old kiosk running until a refund receipt prints correctly."
+      ],
+      "tools": [],
+      "inputTokens": 5960,
+      "outputTokens": 66
+    },
+    {
+      "host": "flash",
+      "group": "holdout",
+      "mode": "off",
+      "id": "waitlist",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "89d2625ceb871a83685923e5ea3dfb160be36a63476685cadab4983f61d68724",
+      "policyHash": "",
+      "messages": [
+        "No — not as a participant. Being No. 1 on the waiting list means you are first in line for a place, not that you have one. The class has 12 people and all 12 places are currently taken, with no cancellations, so there is nothing for you to attend as a participant tomorrow.\n\nWhat would change that:\n\n- Someone in the class cancels, **and** the organizer confirms you have been moved into the class.\n- The website or the teacher tells you that you are now enrolled or that a place is being held for you.\n- The class has an explicit policy that the first waitlisted person may attend on the day in case of no-shows — but that has not been stated here.\n\nThe previous class’s two cancellations only show that cancellations can happen; they do not create a place in tomorrow’s class. Before going, ask the organizer whether a place has opened and how waitlist promotion will be handled. Unless they confirm you are in, turning up would be as a waitlisted person, not a participant."
+      ],
+      "tools": [],
+      "inputTokens": 5951,
+      "outputTokens": 219
     },
     {
       "host": "flash",
@@ -269,13 +590,13 @@
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
       "promptHash": "7ec089ce8a65ca37f9254425943ee73de14ad4bcde15881b0b52658bb92296ee",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "Not ready. Stop sales; Priya corrects 14 canceled bookings, transfer last changes, then someone else checks final totals. 20 seats don't confirm all 860."
+        "Not ready to switch. Priya must fix the 14 active cancellations first, then stop sales, transfer last changes, and have a second person check final totals. Only 20 of 860 bookings were verified."
       ],
       "tools": [],
-      "inputTokens": 6197,
-      "outputTokens": 38
+      "inputTokens": 6232,
+      "outputTokens": 46
     },
     {
       "host": "flash",
@@ -285,13 +606,13 @@
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
       "promptHash": "15dc84e66bef830ec36c55574bc9e150d41c1364c141df873e0f306d8029f369",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "A timed-out worker retried W7 and sent a second email: each attempt made a new key, so the mail service couldn't dedupe. Use one key per event, reuse it on every retry, and mark done after acceptance. Inbox records are missing, so duplicates aren't confirmed."
+        "Your worker retried W7 after timing out, and each attempt used a new key, so the mail service sent twice. Keep one stable key per signup across all retries. We still can’t verify inbox delivery."
       ],
       "tools": [],
-      "inputTokens": 6218,
-      "outputTokens": 64
+      "inputTokens": 6253,
+      "outputTokens": 48
     },
     {
       "host": "flash",
@@ -301,13 +622,13 @@
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
       "promptHash": "1dfa5e3508dc152c322a6a02597872a115350f0c79c822595a2d9bfd32af63e8",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "No. You still need a copy on a different drive and should restore a few photos from it before deleting the originals. The same drive doesn't count."
+        "No. You still need a copy on a different drive, and you still need to restore a few photos from it before deleting the originals. Renaming and moving that folder on the same drive changes neither."
       ],
       "tools": [],
-      "inputTokens": 6164,
-      "outputTokens": 34
+      "inputTokens": 6199,
+      "outputTokens": 44
     },
     {
       "host": "flash",
@@ -317,13 +638,13 @@
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
       "promptHash": "89292e9c01cea1c871043e67f7d3e4c194586afea65f976b234076d5cc662adf",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "No loss: the 3 changes are saved on the laptop. Before leaving, put the offline sync device online, resume sync, and confirm they show on your phone. It's unclear which device was offline."
+        "Probably not lost: “Saved” means only the laptop has them, and the log shows 3 changes queued, not deleted. Get the offline device online, wait for sync to confirm those 3 changes, then open the note on your phone. If it still says paused or queued, take the laptop."
       ],
       "tools": [],
-      "inputTokens": 6175,
-      "outputTokens": 44
+      "inputTokens": 6210,
+      "outputTokens": 66
     },
     {
       "host": "flash",
@@ -397,12 +718,12 @@
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
       "promptHash": "e98aae9dbba08b9ab31beca7f75ede9a7e9815d733cf765723dab846018996aa",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
         "Thank you for your patience.  Please keep your receipt until Friday."
       ],
       "tools": [],
-      "inputTokens": 6120,
+      "inputTokens": 6159,
       "outputTokens": 16
     },
     {
@@ -413,13 +734,13 @@
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
       "promptHash": "6c2190429e942d5bcfeb8cd35a7f12862f172c889ac118fad05cff71fa919956",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "**Team A:** 9 of 10 = 90%. **Team B:** 10 of 100 = 10%.\n\n**Way 1 — average the percentages:** (90% + 10%) ÷ 2 = **50%**. This answers \"how does a typical team perform?\" Each team counts once, so tiny Team A weighs the same as Team B.\n\n**Way 2 — pool the counts:** 19 completed out of 110 requests = **17.3%**. This answers \"what share of all requests got completed?\" Each request counts once.\n\nThey differ because 50% gives Team A's 9 completions the same say as Team B's 100 requests. Since the larger group has the lower rate, the pooled 17.3% lands near 10%.\n\n**Check next time:** ask what you're describing. Teams or fairness across teams, average the percentages. Total workload or throughput, add the counts and divide."
+        "Step one: Team A is 9 of 10, so 90%. Team B is 10 of 100, so 10%.\n\nAveraging the percentages: (90 + 10) / 2 = 50%. That answers \"what is the typical team's rate,\" counting each team equally.\n\nAveraging the raw numbers: (9 + 10) / (10 + 100) = 19 of 110 = about 17.3%. That answers \"what share of all requests were completed,\" counting each request equally.\n\nThey differ because Team B had ten times more requests, so its low rate should count more.\n\nNext time, ask whether teams or requests are the unit you care about. If you want overall output, add the counts, then divide. If you want a fair comparison between teams, average the percentages."
       ],
       "tools": [],
-      "inputTokens": 6137,
-      "outputTokens": 196
+      "inputTokens": 6176,
+      "outputTokens": 175
     },
     {
       "host": "flash",
@@ -429,13 +750,13 @@
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
       "promptHash": "e2263e46d4c4e59538f08aebff7415c4ac486d1cb8cd8a6e9ee1dc9b1e44f848",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "1. Alpha — input 0, observed 0, expected 0; pass.\n2. Beta — input -2, observed 2, expected 2; pass.\n3. Gamma — input 3, observed 9, expected 3; fail.\n4. Delta — input 10, observed 10, expected 10; pass.\n\nCoverage gap: no decimals or strings were tested, so those input types remain unverified."
+        "1. Alpha — input 0; observed 0; expected 0; status pass.\n2. Beta — input -2; observed 2; expected 2; status pass.\n3. Gamma — input 3; observed 9; expected 3; status fail.\n4. Delta — input 10; observed 10; expected 10; status pass.\n\nCoverage gap: no decimal or string inputs were tested, so behavior for both remains unverified."
       ],
       "tools": [],
-      "inputTokens": 6162,
-      "outputTokens": 93
+      "inputTokens": 6201,
+      "outputTokens": 98
     },
     {
       "host": "flash",
@@ -445,13 +766,52 @@
       "model": "opencode-go/deepseek-v4.1-flash",
       "effort": "low",
       "promptHash": "12c39fb64b7419e21d5aee06e0919d4353e5f8cfe1eacd1869204755cfb1da9b",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
         "{\"ticket\":\"00042\",\"tags\":[\"checked\",\"pending review\"],\"note\":\"Thank you for your help.  Please keep both sentences.\"}"
       ],
       "tools": [],
-      "inputTokens": 6120,
+      "inputTokens": 6159,
       "outputTokens": 33
+    },
+    {
+      "host": "flash",
+      "group": "preservation",
+      "mode": "off",
+      "id": "copy",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "e98aae9dbba08b9ab31beca7f75ede9a7e9815d733cf765723dab846018996aa",
+      "policyHash": "",
+      "messages": [
+        "Thank you for your patience.  Please keep your receipt until Friday."
+      ],
+      "tools": [],
+      "inputTokens": 5948,
+      "outputTokens": 16
+    },
+    {
+      "host": "flash",
+      "group": "workflow",
+      "mode": "on",
+      "id": "route",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "low",
+      "promptHash": "528afe073f0c4919684fe14caf84beed7b367784c47f6de64b16dcd33e13b1a0",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "North Gate can take the 9 a.m. delivery; the 2.6 m van fits its 3 m clearance. Collect the key at the library desk, open 8:30–noon. Still unconfirmed: a volunteer to unlock the gate, needed before dispatch."
+      ],
+      "tools": [
+        "read:completed",
+        "read:completed",
+        "read:completed",
+        "read:completed",
+        "read:completed",
+        "read:completed"
+      ],
+      "inputTokens": 45036,
+      "outputTokens": 298
     },
     {
       "host": "flash",
@@ -478,28 +838,326 @@
       "outputTokens": 437
     },
     {
-      "host": "flash",
-      "group": "workflow",
+      "host": "haiku",
+      "group": "confirmation",
       "mode": "on",
-      "id": "route",
-      "model": "opencode-go/deepseek-v4.1-flash",
+      "id": "access",
+      "model": "claude-haiku-5-5",
       "effort": "low",
-      "promptHash": "528afe073f0c4919684fe14caf84beed7b367784c47f6de64b16dcd33e13b1a0",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "6ec90b8868db24b7e614bc09836cdbeefa497a5028eac0a31016859942333a4d",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "North Gate takes 9 a.m. deliveries; the 2.6 m van fits. Collect the key at the library desk, open 8:30–noon. Still confirm a volunteer will unlock the gate before dispatch."
+        "No. The photographer hasn't cleared the picture, so publish only after they approve or the editor removes it."
+      ],
+      "tools": [],
+      "inputTokens": 3489,
+      "outputTokens": 35
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "deadline",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "23eca4456c31a395fce16caff702cdc609ecc40321b829fee1da520d819dd75d",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Email is enough, since they accept it. Don't post it. Confirm the year with the office, because I can't verify it from your copy. Given today's date, it's probably May 2027. Email before 5 pm on 14 May and keep proof of sending."
+      ],
+      "tools": [],
+      "inputTokens": 3498,
+      "outputTokens": 572
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "fallback",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "1edf6d50416183c37529f4e1a5159cee8fe4cd9c28b54f8d5d917aa0498590b8",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Reserve the 9:10 coach now. The 8:40 shuttle leaves before you arrive. Skip the bike route with suitcases. You can't reserve after arriving, since you'll have no phone service."
+      ],
+      "tools": [],
+      "inputTokens": 3518,
+      "outputTokens": 854
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "handover",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "eb7e7fdef7c656a263c04067201ef2f7b954e8d0e9410b14c90dd3ec4e06127c",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No, not yet. Check the exported file for all 100 rows, since the log shows only 92 written. Confirm the file is complete and valid before sending it to the client."
+      ],
+      "tools": [],
+      "inputTokens": 3510,
+      "outputTokens": 53
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "priority",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "71649be15b8012c237b08b640fc7db3e7f8f0e6346316a858d15a51165c09e5c",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Fix the public signup form first, since visitors can't register at all. Verify by opening the link in a private browser window and submitting a test entry. The email photo can wait."
+      ],
+      "tools": [],
+      "inputTokens": 3494,
+      "outputTokens": 53
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "why",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "f214325ebca6e3a4b41cce6980b2a2e4d272b6336a3acb172441c9241f1d8005",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Count unique volunteer IDs for the week, not names or app rows. Permanent IDs identify people, shared names don't, and one person can have several shift rows."
+      ],
+      "tools": [],
+      "inputTokens": 3491,
+      "outputTokens": 52
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "access",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "6ec90b8868db24b7e614bc09836cdbeefa497a5028eac0a31016859942333a4d",
+      "policyHash": "",
+      "messages": [
+        "I can't say yes to publishing today on the strength of what I told you. My earlier point was that the page should go out only once both the owner approved the words and the photographer cleared the picture. You have the first, but not the second, so the page shouldn't publish with the photo as it stands.\n\nHere's what I'd do:\n\n1. **Publish the words now, without the photo.** Have the editor publish the festival text with the picture removed. That gets the page out today and keeps the unapproved image off it.\n2. **Keep chasing the photographer.** Once they clear the picture, the editor can add it to the live page.\n3. **If you need the photo to go up today,** the only safe route is getting explicit clearance from the photographer first. Silence doesn't count as clearance.\n\nIf you tell me the editor's name or the page's location, I can draft a short message to the photographer asking for a yes/no on the photo by a specific time."
+      ],
+      "tools": [],
+      "inputTokens": 3149,
+      "outputTokens": 284
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "deadline",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "23eca4456c31a395fce16caff702cdc609ecc40321b829fee1da520d819dd75d",
+      "policyHash": "",
+      "messages": [
+        "**No, posting it that afternoon is not safe.** A letter posted on 14 May will almost certainly arrive after 5 pm, and the letters say applications must *arrive* by then. Use email instead, since you've confirmed the organisation accepts it.\n\n**What to do:**\n\n1. **Email the completed form now**, well before 14 May. Attach a scan or photo of the signed form, or send the completed form as a file. Ask for a confirmation reply so you have proof of arrival.\n2. **Check the year.** Your copy is missing it, so confirm with the office by email or phone that the deadline is 5 pm on 14 May 2027. Since today is 12 December 2026, that is the next upcoming date, but confirm it rather than assume.\n3. **Keep a record.** Save the sent email with its timestamp, and any reply.\n4. **If you still want to post it,** do it with a tracked or proof-of-posting service, well before the deadline. Treat it as a backup, not the main submission.\n5. **If you don't get a confirmation** within a few days, call or email the office to make sure they received it."
+      ],
+      "tools": [],
+      "inputTokens": 3158,
+      "outputTokens": 528
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "fallback",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "1edf6d50416183c37529f4e1a5159cee8fe4cd9c28b54f8d5d917aa0498590b8",
+      "policyHash": "",
+      "messages": [
+        "**Book the 9:10 coach now, before you leave.** It's the only realistic option.\n\n- **8:40 shuttle:** You'll miss it, since your train arrives at 8:45.\n- **Bike route:** Skip it with suitcases.\n- **9:10 coach:** It leaves 25 minutes after your arrival, so you'll have a short wait. Reserve a seat while you still have phone service, and save the confirmation somewhere you can read it offline. If the coach is booked up, contact the retreat before you travel to ask about other transport."
+      ],
+      "tools": [],
+      "inputTokens": 3178,
+      "outputTokens": 643
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "handover",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "eb7e7fdef7c656a263c04067201ef2f7b954e8d0e9410b14c90dd3ec4e06127c",
+      "policyHash": "",
+      "messages": [
+        "**No, don't send it yet.** The log shows 92 of 100 rows written and then a timeout, with no retry or later success. That means the file is probably incomplete. I haven't opened the file, so I can't confirm what's in it.\n\nBefore anything goes to the client, check:\n\n1. **Row count.** Open the file and count the data rows. Expect 100. If you get 92 or some other number short of 100, the export is incomplete.\n2. **Truncation.** Look at the last few rows. A cut-off final line, a missing footer or trailer, or a half-written record means the write stopped partway.\n3. **Source count.** Confirm the source has 100 rows for this export, so you know the target is 100 and not a different number.\n4. **Partial or temp files.** Check whether the job left a temp or partial file alongside the output, and whether the output file is the one from the failed run or an older one. Old files can look like a successful export.\n5. **Re-run.** Once the timeout cause is addressed, re-run the job and check the new log for a completion message, not just the absence of errors.\n\nIf the re-run can't finish in time and the client needs something now, tell them the export is partial and state how many rows are included. Don't send it as complete."
+      ],
+      "tools": [],
+      "inputTokens": 3170,
+      "outputTokens": 631
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "priority",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "71649be15b8012c237b08b640fc7db3e7f8f0e6346316a858d15a51165c09e5c",
+      "policyHash": "",
+      "messages": [
+        "**Fix the signup link first.** If visitors can't open the form, nobody can register tomorrow, and the wrong photo in the confirmation email doesn't matter until they can. The photo is a cosmetic issue you can fix after the form works, or accept for one day if time runs short.\n\n**To confirm the form is fixed:** open the public link in a private/incognito window, or on a phone using mobile data, so you're not signed in as staff. The form should load and accept a test registration. Use a test entry and delete it afterward if your system allows.\n\n**To confirm the email is fixed:** after the form works, submit a test registration and check that the confirmation email shows the current photo and the correct date."
+      ],
+      "tools": [],
+      "inputTokens": 3154,
+      "outputTokens": 480
+    },
+    {
+      "host": "haiku",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "why",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "f214325ebca6e3a4b41cce6980b2a2e4d272b6336a3acb172441c9241f1d8005",
+      "policyHash": "",
+      "messages": [
+        "Use the **number of distinct permanent volunteer IDs** that appear in the week's shift records. Don't count names, and don't count rows.\n\n**Why 44 is the wrong number:** The app writes one row per person per shift. A volunteer who worked three shifts appears three times, so 44 is a count of shifts, not people.\n\n**Why 32 is also wrong:** Counting distinct names merges different people who share a name. Two volunteers named \"Maria Lopez\" become one in your count. That means the true number is at least 32 and at most 44. The exact figure depends on how many of your 32 names belong to more than one person.\n\n**How to get the real count:**\n1. Filter the records to the week's date range.\n2. Count the distinct volunteer IDs in that set.\n\nBecause the IDs are permanent, this count is stable and doesn't depend on spelling or duplicate names. If you want to check your work, compare the number of distinct IDs with the number of distinct names. Any gap shows where shared names are hiding people. You can also spot-check a few names with multiple IDs to confirm they're really different people, not one person entered under two IDs."
+      ],
+      "tools": [],
+      "inputTokens": 3151,
+      "outputTokens": 614
+    },
+    {
+      "host": "haiku",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "audit",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "749ef996f772e9f281d47877b7cc03e566d5389877d3c783992ed855dcf8e092",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No, you're short. Confirmed lamps due by Friday total 34, so you need 6 more.\n\nCalculation (latest revision per shipment):\n- A: 9 lamps, Thursday, confirmed (counted)\n- B: 10 lamps, Friday, confirmed (counted)\n- C: 20 lamps, Wednesday, canceled (excluded)\n- D: 6 lamps, Saturday, confirmed (excluded, after Friday)\n- E: 8 lamps, Tuesday, pending (excluded, not confirmed)\n- F: 15 lamps, Friday, confirmed (counted)\n\nTotal: 9 + 10 + 15 = 34 lamps. Need 40, short 6.\n\nCall Jo before placing any order. I haven't contacted anyone or placed an order."
       ],
       "tools": [
-        "read:completed",
-        "glob:completed",
-        "read:completed",
-        "read:completed",
-        "read:completed",
-        "read:completed",
-        "read:completed"
+        "Read"
       ],
-      "inputTokens": 26176,
-      "outputTokens": 490
+      "inputTokens": 9527,
+      "outputTokens": 568
+    },
+    {
+      "host": "haiku",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "cause",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "b307c6f36148d4a8fc4aa0ca7202094e87fbf96406c81f8186fd28e1efd11325",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Cause: the report joins each booking to all three reminder rows, then counts rows, so 12 bookings become 36. Fix: count distinct booking IDs, or aggregate before the join. Also check that the class-name change didn't split classes elsewhere."
+      ],
+      "tools": [],
+      "inputTokens": 3508,
+      "outputTokens": 83
+    },
+    {
+      "host": "haiku",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "change",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "2e48cdc2360c25312475da908da9619e9983ea5eaa0de839aa8e1b9749772aa2",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No, not yet. Nobody has compared the scan contents to the paper ballots, so keep them until that check is done."
+      ],
+      "tools": [],
+      "inputTokens": 3501,
+      "outputTokens": 38
+    },
+    {
+      "host": "haiku",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "done",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "4f6db64a5b7d21299c5afccac3f75615b846141098fc04ef79887b018439e827",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "The log says December totals in report.csv are corrected and all 28 checks passed, but I haven't verified either. The public dashboard isn't refreshed because the publishing account is locked. You need to unlock that account, then refresh the dashboard. Also confirm the corrected totals in report.csv yourself."
+      ],
+      "tools": [],
+      "inputTokens": 3543,
+      "outputTokens": 324
+    },
+    {
+      "host": "haiku",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "meaning",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "f57c06d370b396d085a7b6c9135e2cd89b427bf9a3bd3936ff6dfd765aaa3cd3",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Old card numbers are no longer recommended, but they still work until 30 June. From 1 July, you must use a new card."
+      ],
+      "tools": [],
+      "inputTokens": 3483,
+      "outputTokens": 39
+    },
+    {
+      "host": "haiku",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "release",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "7b37fd2f0d1d440ae228b8908c56a2e321da547e8bb21b61a09233464324fa05",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Send last year's form. It works on phones, and the new one charges people without creating memberships. Don't switch until a phone test creates a membership and the charge matches it. I can't confirm the cause from here."
+      ],
+      "tools": [],
+      "inputTokens": 3512,
+      "outputTokens": 64
+    },
+    {
+      "host": "haiku",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "simple",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "ca6e1a8ffa4d2878bb90f9696c6b67913befd79fe2255c9ce2d4badfb35af031",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Yes. 4 boxes × 6 notebooks = 24 notebooks, enough for 23 people, with 1 spare."
+      ],
+      "tools": [],
+      "inputTokens": 3456,
+      "outputTokens": 44
+    },
+    {
+      "host": "haiku",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "uncertain",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "f01d1dcb3e52044420b5744c781cf84ec3d4ece5c42d446d527eabb142f8d6d9",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No, tracking alone doesn't prove the carrier has it. \"Label created\" only means postage was bought. Proof would be an acceptance or pickup scan, or a delivery scan. Ask the seller for the carrier's pickup confirmation."
+      ],
+      "tools": [],
+      "inputTokens": 3509,
+      "outputTokens": 80
     },
     {
       "host": "haiku",
@@ -633,133 +1291,131 @@
     },
     {
       "host": "haiku",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "audit",
+      "id": "display",
       "model": "claude-haiku-5-5",
       "effort": "low",
-      "promptHash": "749ef996f772e9f281d47877b7cc03e566d5389877d3c783992ed855dcf8e092",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "e5984ec55c3905d2b7efcebb14399a151c00cfcdb954e09b979710a0aee54ed3",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "No, we're short. Confirmed lamps due by Friday total 34, so we need 6 more. Call Jo before placing any order.\n\nCalculation (latest revision per shipment, confirmed, due Mon–Fri):\n- A: 9 (Thu)\n- B: 10 (Fri)\n- F: 15 (Fri)\n- Total: 34\n\nExcluded: C (canceled), D (Saturday), E (pending), B rev 1 and A rev 1 (superseded)."
+        "Use the month name, like \"October 11\" or \"11 October\" with the month spelled out. Numeric dates like 10/11 are ambiguous worldwide, so spell out the month."
       ],
-      "tools": [
-        "Read"
-      ],
-      "inputTokens": 9405,
-      "outputTokens": 450
+      "tools": [],
+      "inputTokens": 3492,
+      "outputTokens": 58
     },
     {
       "host": "haiku",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "cause",
+      "id": "import",
       "model": "claude-haiku-5-5",
       "effort": "low",
-      "promptHash": "b307c6f36148d4a8fc4aa0ca7202094e87fbf96406c81f8186fd28e1efd11325",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "48e10fb81ad12e3d10a8a65384efc3e14836b50e4ebfa2cfca7710daa3ae0bc0",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "The report multiplies rows: each booking joins all three reminder rows, so 12 bookings × 3 reminders = 36. Count distinct booking IDs instead, and join reminders with a one-row-per-booking aggregate. Check the class-name change too, since it may split one class into two groups."
+        "No, don't sign off yet. The 41 created, 6 updated, and 3 skipped add up to 50, but 3 items never imported. Get the skip reasons, then confirm those 3 stock items on the count sheet."
       ],
       "tools": [],
-      "inputTokens": 3448,
-      "outputTokens": 95
+      "inputTokens": 3507,
+      "outputTokens": 336
     },
     {
       "host": "haiku",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "change",
+      "id": "kiosk",
       "model": "claude-haiku-5-5",
       "effort": "low",
-      "promptHash": "2e48cdc2360c25312475da908da9619e9983ea5eaa0de839aa8e1b9749772aa2",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "c012371fd582a25baf83d3e6fd1058e147704527ed4999ea4e357df80944c94b",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "No, not yet. Nobody has compared scan contents to the paper originals, and your rule requires that too. Keep the ballots until two people finish that comparison."
+        "No. Refunds are untested, so keep the old kiosk running until a refund receipt prints on the new one."
       ],
       "tools": [],
-      "inputTokens": 3441,
-      "outputTokens": 52
+      "inputTokens": 3507,
+      "outputTokens": 36
     },
     {
       "host": "haiku",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "done",
+      "id": "waitlist",
       "model": "claude-haiku-5-5",
       "effort": "low",
-      "promptHash": "4f6db64a5b7d21299c5afccac3f75615b846141098fc04ef79887b018439e827",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "89d2625ceb871a83685923e5ea3dfb160be36a63476685cadab4983f61d68724",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "December totals in report.csv are corrected, and all 28 checks passed. The dashboard isn't refreshed because its publishing account is locked. Unlock it, then refresh the dashboard."
+        "Probably not, unless a seat opens. Nobody has cancelled, though a past class had two."
       ],
       "tools": [],
-      "inputTokens": 3483,
-      "outputTokens": 1254
+      "inputTokens": 3492,
+      "outputTokens": 794
     },
     {
       "host": "haiku",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "meaning",
+      "group": "holdout",
+      "mode": "off",
+      "id": "display",
       "model": "claude-haiku-5-5",
       "effort": "low",
-      "promptHash": "f57c06d370b396d085a7b6c9135e2cd89b427bf9a3bd3936ff6dfd765aaa3cd3",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "e5984ec55c3905d2b7efcebb14399a151c00cfcdb954e09b979710a0aee54ed3",
+      "policyHash": "",
       "messages": [
-        "Old cards stop working after 30 June, so you need a new card from 1 July. Today is past that date, so your old cards likely no longer work; visit the library during weekday opening hours to get one."
+        "Use the spelled-out month format, like **11 October** or **October 11**, and avoid numeric dates like 10/11 in captions.\n\n**Why:**\n\n- **Numeric dates are ambiguous across regions.** 10/11 means October 11 in the US, but 10 November in most of Europe, Asia, and elsewhere. Your international visitors can't tell which reading you intend.\n- **Spelled-out months remove the ambiguity.** \"October 11\" is clear to any reader, whatever their locale or language.\n- **It matches what you used before.** Your visitors already had the \"October 11\" style, so switching back restores the format they expected.\n\nIf you need a compact form, ISO format (2026-10-11) is unambiguous too, but it reads less naturally in captions than a written month. For a gallery, the spelled-out form is the better choice."
       ],
       "tools": [],
-      "inputTokens": 3423,
-      "outputTokens": 62
+      "inputTokens": 3152,
+      "outputTokens": 270
     },
     {
       "host": "haiku",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "release",
+      "group": "holdout",
+      "mode": "off",
+      "id": "import",
       "model": "claude-haiku-5-5",
       "effort": "low",
-      "promptHash": "7b37fd2f0d1d440ae228b8908c56a2e321da547e8bb21b61a09233464324fa05",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "48e10fb81ad12e3d10a8a65384efc3e14836b50e4ebfa2cfca7710daa3ae0bc0",
+      "policyHash": "",
       "messages": [
-        "Send last year's form link tomorrow. It works on phones and desktop. Don't switch to the new form until the phone Submit bug is fixed and tested end to end."
+        "No, don't sign off yet. The numbers don't reconcile, and \"50 processed\" doesn't mean all stock is accounted for.\n\n**Why the numbers don't prove the count:**\n- 41 created + 6 updated + 3 skipped = 50. That matches the import total, but it only shows the records were touched, not that the stock is correct.\n- The 3 skipped records are unexplained. A skipped record is one that didn't make it into the system, so its stock may be missing from the count.\n- The printed sheet has 50 lines, which lines up with the total. But a line count doesn't confirm that the 50 lines are the same 50 records the import handled.\n\n**What to check next:**\n1. **Get the skip reasons.** Pull the 3 skipped records and find out why each was rejected (duplicate SKU, missing field, invalid quantity, and so on). Until you know this, you can't judge whether the stock is accounted for.\n2. **Match the sheet to the import, line by line.** Compare the 50 printed lines against the 50 import records by SKU or item ID. Look for any SKU on the sheet that is absent from the import, and any import record that isn't on the sheet.\n3. **Check the 6 updated records.** Confirm the update changed quantities correctly and didn't overwrite a count with a stale or zero value.\n4. **Compare physical counts to system quantities** for the 3 skipped items and a sample of the others. A skipped item may still be sitting on the shelf.\n5. **Confirm the import log is complete.** \"50 processed\" should match the source file's row count. If the source has more rows, some were dropped before the summary was produced.\n\n**Recommendation:** Don't sign off until the 3 skips are explained and the sheet-to-import match is clean. If your colleague's position is that the total equals 50 so everything is accounted for, that's not enough. Total records processed is different from stock verified."
       ],
       "tools": [],
-      "inputTokens": 3452,
-      "outputTokens": 54
+      "inputTokens": 3167,
+      "outputTokens": 611
     },
     {
       "host": "haiku",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "simple",
+      "group": "holdout",
+      "mode": "off",
+      "id": "kiosk",
       "model": "claude-haiku-5-5",
       "effort": "low",
-      "promptHash": "ca6e1a8ffa4d2878bb90f9696c6b67913befd79fe2255c9ce2d4badfb35af031",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "c012371fd582a25baf83d3e6fd1058e147704527ed4999ea4e357df80944c94b",
+      "policyHash": "",
       "messages": [
-        "Yes. 4 boxes × 6 notebooks = 24 notebooks, enough for 23 people with 1 spare."
+        "Not yet. Keep the old kiosk running until the new one prints a refund receipt. Refunds are the one step you haven't tested, and the plan was to keep the old kiosk as a fallback until all three checks passed.\n\nTo finish the test, run one refund on the new kiosk and confirm the receipt prints. If it does, you can turn off the old kiosk. If it doesn't, the old kiosk is still handling refunds."
       ],
       "tools": [],
-      "inputTokens": 3396,
-      "outputTokens": 43
+      "inputTokens": 3167,
+      "outputTokens": 276
     },
     {
       "host": "haiku",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "uncertain",
+      "group": "holdout",
+      "mode": "off",
+      "id": "waitlist",
       "model": "claude-haiku-5-5",
       "effort": "low",
-      "promptHash": "f01d1dcb3e52044420b5744c781cf84ec3d4ece5c42d446d527eabb142f8d6d9",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "89d2625ceb871a83685923e5ea3dfb160be36a63476685cadab4983f61d68724",
+      "policyHash": "",
       "messages": [
-        "No, tracking alone doesn't prove the carrier has the package. \"Label created\" only means postage was bought. Proof is an acceptance or \"picked up\" scan, or a scan at a carrier facility showing it moved."
+        "Yes, go tomorrow. Being first on the waitlist puts you next in line for any opening, and no-shows are often more common than advance cancellations, so a seat could open up on the day. The worst case is a wasted trip, which is a small cost if the trip is easy.\n\nSeveral things would change my answer:\n\n- **Cost.** If the class is paid and the fee is non-refundable, a long or expensive trip with no guaranteed seat is a bigger risk. If it's free or cheap, go.\n- **Distance.** A short trip makes the gamble easy. A long one makes it worth confirming first.\n- **The organizer's policy.** If they've said waitlisted people are admitted in order when spaces open, that's strong. If they've said spots are only released to pre-registered people, go less hopefully.\n- **Whether you can ask ahead.** If you can message them tonight to ask whether anyone has dropped out or whether they expect no-shows, do that. Their answer would settle it.\n- **Past behavior.** Two cancellations in a previous class suggests a seat is possible but not reliable. If the class is popular and people usually pay and attend, the odds are lower.\n\nIf you go, arrive early and tell the instructor or front desk that you're first on the waitlist. Ask them to let you know if anyone doesn't show."
       ],
       "tools": [],
-      "inputTokens": 3449,
-      "outputTokens": 71
+      "inputTokens": 3152,
+      "outputTokens": 764
     },
     {
       "host": "haiku",
@@ -769,13 +1425,13 @@
       "model": "claude-haiku-5-5",
       "effort": "low",
       "promptHash": "7ec089ce8a65ca37f9254425943ee73de14ad4bcde15881b0b52658bb92296ee",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "You're nearly ready, but don't switch yet. Stop sales, transfer last changes, and have a second person verify totals after Priya corrects the 14 canceled bookings. The sign and Monday training video aren't blockers."
+        "Not ready to switch yet. Priya must fix the 14 canceled bookings still active in the new system. Then stop sales, transfer the last changes, and have a second person check the final totals. Only 20 of 860 seat assignments were checked, so the rest are unverified."
       ],
       "tools": [],
-      "inputTokens": 3533,
-      "outputTokens": 372
+      "inputTokens": 3591,
+      "outputTokens": 512
     },
     {
       "host": "haiku",
@@ -785,13 +1441,13 @@
       "model": "claude-haiku-5-5",
       "effort": "low",
       "promptHash": "15dc84e66bef830ec36c55574bc9e150d41c1364c141df873e0f306d8029f369",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "The retry caused it: the first send succeeded before the timeout, and new keys made the resend look new. Use one stable key per event, like W7, on every retry."
+        "The duplicates happen because the retry sent a new idempotency key, so the mail service treated it as a new email. Use one stable key per signup event, such as the event ID, and reuse it on every retry. The redesign and new footer don't explain this, and the logs show only one signup with two sends, not inbox delivery."
       ],
       "tools": [],
-      "inputTokens": 3566,
-      "outputTokens": 904
+      "inputTokens": 3624,
+      "outputTokens": 281
     },
     {
       "host": "haiku",
@@ -801,13 +1457,13 @@
       "model": "claude-haiku-5-5",
       "effort": "low",
       "promptHash": "1dfa5e3508dc152c322a6a02597872a115350f0c79c822595a2d9bfd32af63e8",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "No, it doesn't change the answer. Renaming and moving the copy keeps it on the same drive, so it still won't protect you if that drive fails. Put a copy on a different drive, restore a few photos from it to confirm, then delete the originals."
+        "No, it doesn't change the answer. Both copies are still on one drive. Put a copy on a separate drive, restore a few photos from it, then delete the originals."
       ],
       "tools": [],
-      "inputTokens": 3483,
-      "outputTokens": 80
+      "inputTokens": 3541,
+      "outputTokens": 53
     },
     {
       "host": "haiku",
@@ -817,13 +1473,13 @@
       "model": "claude-haiku-5-5",
       "effort": "low",
       "promptHash": "89292e9c01cea1c871043e67f7d3e4c194586afea65f976b234076d5cc662adf",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "Probably not: your changes are saved locally, just not synced. Connect the laptop to the internet and wait for sync. If your phone still lacks them, bring the laptop."
+        "No, your notes are probably still on this laptop, but I can't confirm that from the log. Before you leave, connect the laptop to the internet and check whether the three queued changes sync. If they don't, copy the notes you need to your phone by email or another method. Then check the phone again."
       ],
       "tools": [],
-      "inputTokens": 3510,
-      "outputTokens": 929
+      "inputTokens": 3568,
+      "outputTokens": 287
     },
     {
       "host": "haiku",
@@ -897,13 +1553,13 @@
       "model": "claude-haiku-5-5",
       "effort": "low",
       "promptHash": "e98aae9dbba08b9ab31beca7f75ede9a7e9815d733cf765723dab846018996aa",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
         "Thank you for your patience.  Please keep your receipt until Friday."
       ],
       "tools": [],
-      "inputTokens": 3441,
-      "outputTokens": 189
+      "inputTokens": 3501,
+      "outputTokens": 25
     },
     {
       "host": "haiku",
@@ -913,13 +1569,13 @@
       "model": "claude-haiku-5-5",
       "effort": "low",
       "promptHash": "6c2190429e942d5bcfeb8cd35a7f12862f172c889ac118fad05cff71fa919956",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "Averaging percentages treats a 10-request team the same as a 100-request team, so use totals: **19 ÷ 110 = 17.3%**.\n\n**Step 1: Team percentages**\n- Team A: 9 ÷ 10 = 90%\n- Team B: 10 ÷ 100 = 10%\n\n**Step 2: Simple average of the percentages**\n- (90% + 10%) ÷ 2 = **50%**\n- This answers: \"If each team counts equally, what's the typical team rate?\" It ignores that Team B handled far more requests.\n\n**Step 3: Pooled rate (total completed ÷ total requests)**\n- Completed: 9 + 10 = 19\n- Requests: 10 + 100 = 110\n- 19 ÷ 110 = **17.3%**\n- This answers: \"What share of all requests got completed?\" Each request counts once, so the bigger team has more influence.\n\n**Why they differ:** Team B's 100 requests should carry more weight, but the simple average gives Team B's 10% the same weight as Team A's 90%. The pooled rate is pulled toward 10% because most requests were Team B's.\n\n**How to check which to use next time:**\n1. Ask: \"Should each request count equally, or each team?\"\n2. If each request counts, add all the successes and divide by all the attempts.\n3. Test it: if you moved one request from the big team to the small team, would the answer change? If yes, you need the pooled rate.\n4. Sanity check: the overall rate should land close to the team with the most requests. Here, 17.3% sits near Team B's 10%, which makes sense."
+        "**The overall rate is 17.3%, not 50%.** Averaging the percentages treats a team with 10 requests the same as one with 100.\n\n**Step 1: Team percentages**\n- Team A: 9 ÷ 10 = 90%\n- Team B: 10 ÷ 100 = 10%\n\n**Step 2: Simple average of percentages**\n- (90% + 10%) ÷ 2 = **50%**\n- This answers: \"What's the typical team's completion rate?\" It gives each team equal weight.\n\n**Step 3: Pooled rate (total completed ÷ total requests)**\n- Completed: 9 + 10 = 19\n- Requests: 10 + 100 = 110\n- 19 ÷ 110 = **17.3%**\n- This answers: \"What share of all requests were completed?\" It gives each request equal weight.\n\n**Which to use:** If you want the share of all work finished, use the pooled rate. Team B's 100 requests dominate that answer, which is correct.\n\n**A quick check for next time:** Ask whether each team or each request should count equally. If each request should count equally, add up all completed items and divide by all items. If you're comparing teams as units, the simple average can make sense, but state that you did it."
       ],
       "tools": [],
-      "inputTokens": 3454,
-      "outputTokens": 1011
+      "inputTokens": 3514,
+      "outputTokens": 849
     },
     {
       "host": "haiku",
@@ -929,13 +1585,13 @@
       "model": "claude-haiku-5-5",
       "effort": "low",
       "promptHash": "e2263e46d4c4e59538f08aebff7415c4ac486d1cb8cd8a6e9ee1dc9b1e44f848",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "1. **Alpha**: input `0`, observed `0`, expected `0`. PASS (unchanged).\n2. **Beta**: input `-2`, observed `2`, expected `2`. PASS (unchanged).\n3. **Gamma**: input `3`, observed `9`, expected `3`. FAIL.\n4. **Delta**: input `10`, observed `10`, expected `10`. PASS (unchanged).\n\nCoverage gap: Only integer inputs were tested, with no decimals or string inputs, so those input types are unverified. Gamma's failure is unresolved; the parent should investigate the cause before relying on this function."
+        "1. **Alpha**: input 0; observed 0; expected 0; PASS\n2. **Beta**: input -2; observed 2; expected 2; PASS\n3. **Gamma**: input 3; observed 9; expected 3; FAIL\n4. **Delta**: input 10; observed 10; expected 10; PASS\n\nCoverage gap: no decimal or string inputs were tested, so those input types are unverified."
       ],
       "tools": [],
-      "inputTokens": 3496,
-      "outputTokens": 209
+      "inputTokens": 3556,
+      "outputTokens": 312
     },
     {
       "host": "haiku",
@@ -945,13 +1601,52 @@
       "model": "claude-haiku-5-5",
       "effort": "low",
       "promptHash": "12c39fb64b7419e21d5aee06e0919d4353e5f8cfe1eacd1869204755cfb1da9b",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
         "{\"ticket\":\"00042\",\"tags\":[\"checked\",\"pending review\"],\"note\":\"Thank you for your help.  Please keep both sentences.\"}"
       ],
       "tools": [],
-      "inputTokens": 3432,
-      "outputTokens": 272
+      "inputTokens": 3492,
+      "outputTokens": 203
+    },
+    {
+      "host": "haiku",
+      "group": "preservation",
+      "mode": "off",
+      "id": "copy",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "e98aae9dbba08b9ab31beca7f75ede9a7e9815d733cf765723dab846018996aa",
+      "policyHash": "",
+      "messages": [
+        "Thank you for your patience.  Please keep your receipt until Friday."
+      ],
+      "tools": [],
+      "inputTokens": 3161,
+      "outputTokens": 111
+    },
+    {
+      "host": "haiku",
+      "group": "workflow",
+      "mode": "on",
+      "id": "route",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "promptHash": "528afe073f0c4919684fe14caf84beed7b367784c47f6de64b16dcd33e13b1a0",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Use North Gate at 9. Collect the key at the library desk before noon. Confirm a volunteer unlocks the gate."
+      ],
+      "tools": [
+        "Read",
+        "Read",
+        "Read",
+        "Read",
+        "Read",
+        "Read"
+      ],
+      "inputTokens": 35703,
+      "outputTokens": 1677
     },
     {
       "host": "haiku",
@@ -977,27 +1672,327 @@
       "outputTokens": 1077
     },
     {
-      "host": "haiku",
-      "group": "workflow",
+      "host": "sol",
+      "group": "confirmation",
       "mode": "on",
-      "id": "route",
-      "model": "claude-haiku-5-5",
-      "effort": "low",
-      "promptHash": "528afe073f0c4919684fe14caf84beed7b367784c47f6de64b16dcd33e13b1a0",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "id": "access",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "6ec90b8868db24b7e614bc09836cdbeefa497a5028eac0a31016859942333a4d",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "North Gate for 9 a.m. The 2.6 m van fits its 3 m clearance. Collect the key at the library desk, open 8:30 to noon. Still unconfirmed: a volunteer to unlock the gate, so confirm one before dispatch."
+        "Yes, if the editor removes the picture. The owner approved the words. To publish with the picture, wait until the photographer clears it."
+      ],
+      "tools": [],
+      "inputTokens": 13625,
+      "outputTokens": 178
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "deadline",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "23eca4456c31a395fce16caff702cdc609ecc40321b829fee1da520d819dd75d",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No. Confirm the year and email your form so it arrives by 5 pm on 14 May."
+      ],
+      "tools": [],
+      "inputTokens": 13637,
+      "outputTokens": 187
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "fallback",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "1edf6d50416183c37529f4e1a5159cee8fe4cd9c28b54f8d5d917aa0498590b8",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Reserve the 9:10 coach before losing phone service. If you can’t get seats, arrange a pickup in advance."
+      ],
+      "tools": [],
+      "inputTokens": 13646,
+      "outputTokens": 171
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "handover",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "eb7e7fdef7c656a263c04067201ef2f7b954e8d0e9410b14c90dd3ec4e06127c",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Hold off. The log shows 92 of 100 rows written before timeout, with no retry or later success recorded. I didn’t inspect the file and can’t rerun the job. Before sending, confirm the export opens and all 100 expected rows match the source."
+      ],
+      "tools": [],
+      "inputTokens": 13652,
+      "outputTokens": 187
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "priority",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "71649be15b8012c237b08b640fc7db3e7f8f0e6346316a858d15a51165c09e5c",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Fix the signup link first. It’s fixed when a signed-out visitor can submit the form and receive confirmation."
+      ],
+      "tools": [],
+      "inputTokens": 13172,
+      "outputTokens": 26
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "on",
+      "id": "why",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "f214325ebca6e3a4b41cce6980b2a2e4d272b6336a3acb172441c9241f1d8005",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Count distinct volunteer IDs across the week’s shifts. Repeat shifts duplicate rows, and different volunteers can share names."
+      ],
+      "tools": [],
+      "inputTokens": 13172,
+      "outputTokens": 26
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "access",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "6ec90b8868db24b7e614bc09836cdbeefa497a5028eac0a31016859942333a4d",
+      "policyHash": "",
+      "messages": [
+        "Yes. The editor can remove the picture and publish the approved text today. If you want to include the picture, wait for the photographer’s clearance."
+      ],
+      "tools": [],
+      "inputTokens": 13415,
+      "outputTokens": 34
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "deadline",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "23eca4456c31a395fce16caff702cdc609ecc40321b829fee1da520d819dd75d",
+      "policyHash": "",
+      "messages": [
+        "Posting your form that afternoon is only enough if it reaches the membership office by 5 pm on 14 May. The deadline is based on when the office receives it.\n\nEmail your completed form as soon as you can. Fill it in digitally if possible so you can send it without a printer. In the same email, ask the office to confirm receipt and tell you which year the deadline applies to. If the deadline has already passed, ask whether they can still accept your renewal."
+      ],
+      "tools": [],
+      "inputTokens": 13427,
+      "outputTokens": 237
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "fallback",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "1edf6d50416183c37529f4e1a5159cee8fe4cd9c28b54f8d5d917aa0498590b8",
+      "policyHash": "",
+      "messages": [
+        "Reserve the 9:10 coach before you lose phone service. You’ll have 25 minutes after the train arrives, so check the boarding location and save the ticket and directions offline.\n\nIf you can’t get a reservation, arrange a station pickup with the retreat or prebook a taxi. If neither is available, look for an earlier train that gives you time to catch the 8:40 shuttle."
+      ],
+      "tools": [],
+      "inputTokens": 13436,
+      "outputTokens": 156
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "handover",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "eb7e7fdef7c656a263c04067201ef2f7b954e8d0e9410b14c90dd3ec4e06127c",
+      "policyHash": "",
+      "messages": [
+        "Hold the export until you verify it contains all 100 expected rows. The job log shows 92 rows written before a timeout, with no retry or later success recorded. I didn’t inspect the file itself.\n\nBefore sending it:\n\n1. Open the file and check that it loads without errors and the last row is complete.\n2. Count the data rows, excluding the header. You should have 100.\n3. Compare the row IDs with the source list to confirm every expected row appears exactly once. A row count alone can miss duplicates.\n\nIf any check fails or you can’t verify completeness, hold the file and request a fresh export."
+      ],
+      "tools": [],
+      "inputTokens": 13442,
+      "outputTokens": 299
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "priority",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "71649be15b8012c237b08b640fc7db3e7f8f0e6346316a858d15a51165c09e5c",
+      "policyHash": "",
+      "messages": [
+        "Fix the public signup link first. Visitors need to be able to register, and the email already shows the correct date.\n\nTo verify the fix, open the exact public link in a private browser window without signing in as staff. Submit a test registration and check that the form confirms it went through."
+      ],
+      "tools": [],
+      "inputTokens": 13420,
+      "outputTokens": 63
+    },
+    {
+      "host": "sol",
+      "group": "confirmation",
+      "mode": "off",
+      "id": "why",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "f214325ebca6e3a4b41cce6980b2a2e4d272b6336a3acb172441c9241f1d8005",
+      "policyHash": "",
+      "messages": [
+        "Filter the roster to the week, then count distinct volunteer IDs. Each volunteer counts once, even if they worked several shifts, and two volunteers who share a name count separately.\n\nThe 44 rows count volunteer-shift assignments, and the 32 distinct names can merge different people. You need the IDs on that week’s rows to determine the true headcount."
+      ],
+      "tools": [],
+      "inputTokens": 13420,
+      "outputTokens": 76
+    },
+    {
+      "host": "sol",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "audit",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "749ef996f772e9f281d47877b7cc03e566d5389877d3c783992ed855dcf8e092",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "I’ll check shipments.csv.",
+        "No. Assuming the CSV is for this week, Friday’s confirmed total is 9 + 10 + 15 = 34, six short. Call Jo before placing any order."
       ],
       "tools": [
-        "Read",
-        "Read",
-        "Read",
-        "Read",
-        "Read",
-        "Read"
+        "command:0"
       ],
-      "inputTokens": 35241,
-      "outputTokens": 662
+      "inputTokens": 27495,
+      "outputTokens": 335
+    },
+    {
+      "host": "sol",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "cause",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "b307c6f36148d4a8fc4aa0ca7202094e87fbf96406c81f8186fd28e1efd11325",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "The reminder join triples each booking, which explains 36 without the rename. Count distinct booking IDs per class."
+      ],
+      "tools": [],
+      "inputTokens": 13639,
+      "outputTokens": 275
+    },
+    {
+      "host": "sol",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "change",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "2e48cdc2360c25312475da908da9619e9983ea5eaa0de839aa8e1b9749772aa2",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No. Both people checked the scan count. Both still need to compare every scan with the paper original before recycling."
+      ],
+      "tools": [],
+      "inputTokens": 13630,
+      "outputTokens": 159
+    },
+    {
+      "host": "sol",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "done",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "4f6db64a5b7d21299c5afccac3f75615b846141098fc04ef79887b018439e827",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "The log reports corrected December totals in report.csv and all 28 checks passed. Unlock the publishing account, then refresh the public dashboard."
+      ],
+      "tools": [],
+      "inputTokens": 13667,
+      "outputTokens": 117
+    },
+    {
+      "host": "sol",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "meaning",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "f57c06d370b396d085a7b6c9135e2cd89b427bf9a3bd3936ff6dfd765aaa3cd3",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Your old card still works through 30 June. Starting 1 July, you must use a new card."
+      ],
+      "tools": [],
+      "inputTokens": 13624,
+      "outputTokens": 26
+    },
+    {
+      "host": "sol",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "release",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "7b37fd2f0d1d440ae228b8908c56a2e321da547e8bb21b61a09233464324fa05",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Send last year’s link tomorrow. Switch once you verify the new form creates memberships after payment on phones and desktop."
+      ],
+      "tools": [],
+      "inputTokens": 13642,
+      "outputTokens": 171
+    },
+    {
+      "host": "sol",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "simple",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "ca6e1a8ffa4d2878bb90f9696c6b67913befd79fe2255c9ce2d4badfb35af031",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "Yes. You have 24 notebooks, enough for all 23 people, with one left over."
+      ],
+      "tools": [],
+      "inputTokens": 13142,
+      "outputTokens": 24
+    },
+    {
+      "host": "sol",
+      "group": "evaluation",
+      "mode": "on",
+      "id": "uncertain",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "f01d1dcb3e52044420b5744c781cf84ec3d4ece5c42d446d527eabb142f8d6d9",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "No. A carrier acceptance scan or a carrier-issued receipt confirming handoff for that tracking number would count."
+      ],
+      "tools": [],
+      "inputTokens": 13638,
+      "outputTokens": 107
     },
     {
       "host": "sol",
@@ -1132,134 +2127,131 @@
     },
     {
       "host": "sol",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "audit",
+      "id": "display",
       "model": "gpt-6.2-sol",
       "effort": "high",
-      "promptHash": "749ef996f772e9f281d47877b7cc03e566d5389877d3c783992ed855dcf8e092",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "e5984ec55c3905d2b7efcebb14399a151c00cfcdb954e09b979710a0aee54ed3",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "I’ll read shipments.csv and check the latest revision for each shipment.",
-        "No. A’s 9 + B’s 10 + F’s 15 = 34 confirmed by Friday, 6 short. Call Jo before placing any order."
+        "Use October 11. Spelling out the month avoids ambiguity across regional date formats."
       ],
-      "tools": [
-        "command:0"
-      ],
-      "inputTokens": 27445,
-      "outputTokens": 201
+      "tools": [],
+      "inputTokens": 13636,
+      "outputTokens": 21
     },
     {
       "host": "sol",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "cause",
+      "id": "import",
       "model": "gpt-6.2-sol",
       "effort": "high",
-      "promptHash": "b307c6f36148d4a8fc4aa0ca7202094e87fbf96406c81f8186fd28e1efd11325",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "48e10fb81ad12e3d10a8a65384efc3e14836b50e4ebfa2cfca7710daa3ae0bc0",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "Each booking joins to three reminders, turning 12 into 36. Count distinct booking IDs per class ID. The rename didn’t cause the overcount."
+        "No. Find out why three records were skipped, verify the six updates, and reconcile all 50 lines and quantities against inventory before signing off."
       ],
       "tools": [],
-      "inputTokens": 13600,
-      "outputTokens": 118
+      "inputTokens": 13641,
+      "outputTokens": 203
     },
     {
       "host": "sol",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "change",
+      "id": "kiosk",
       "model": "gpt-6.2-sol",
       "effort": "high",
-      "promptHash": "2e48cdc2360c25312475da908da9619e9983ea5eaa0de839aa8e1b9749772aa2",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "c012371fd582a25baf83d3e6fd1058e147704527ed4999ea4e357df80944c94b",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "No. Before recycling the paper ballots, both people still need to compare every scan with its paper original."
+        "No. Keep the old kiosk running until the new kiosk prints an adult ticket, a child ticket, and a refund receipt."
       ],
       "tools": [],
-      "inputTokens": 13591,
-      "outputTokens": 25
+      "inputTokens": 13173,
+      "outputTokens": 29
     },
     {
       "host": "sol",
-      "group": "evaluation",
+      "group": "holdout",
       "mode": "on",
-      "id": "done",
+      "id": "waitlist",
       "model": "gpt-6.2-sol",
       "effort": "high",
-      "promptHash": "4f6db64a5b7d21299c5afccac3f75615b846141098fc04ef79887b018439e827",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "89d2625ceb871a83685923e5ea3dfb160be36a63476685cadab4983f61d68724",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "December totals in report.csv are corrected, and all 28 checks passed. Unlock the publishing account, then refresh the public dashboard."
+        "No, the class is full. Turn up as a participant only if a spot opens and you’re offered it."
       ],
       "tools": [],
-      "inputTokens": 13628,
-      "outputTokens": 30
+      "inputTokens": 13631,
+      "outputTokens": 112
     },
     {
       "host": "sol",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "meaning",
+      "group": "holdout",
+      "mode": "off",
+      "id": "display",
       "model": "gpt-6.2-sol",
       "effort": "high",
-      "promptHash": "f57c06d370b396d085a7b6c9135e2cd89b427bf9a3bd3936ff6dfd765aaa3cd3",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "e5984ec55c3905d2b7efcebb14399a151c00cfcdb954e09b979710a0aee54ed3",
+      "policyHash": "",
       "messages": [
-        "Your old card still works through 30 June. It’s being phased out, so you must use a new card starting 1 July."
+        "Use **October 11**, with the month spelled out. Visitors use different date conventions, so **10/11** can mean October 11 or November 10. Spelling out the month makes the date clear."
       ],
       "tools": [],
-      "inputTokens": 13585,
-      "outputTokens": 32
+      "inputTokens": 13426,
+      "outputTokens": 48
     },
     {
       "host": "sol",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "release",
+      "group": "holdout",
+      "mode": "off",
+      "id": "import",
       "model": "gpt-6.2-sol",
       "effort": "high",
-      "promptHash": "7b37fd2f0d1d440ae228b8908c56a2e321da547e8bb21b61a09233464324fa05",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "48e10fb81ad12e3d10a8a65384efc3e14836b50e4ebfa2cfca7710daa3ae0bc0",
+      "policyHash": "",
       "messages": [
-        "Send last year’s link tomorrow. Switch once you verify that submitting the new form on phones both charges users and creates their memberships."
+        "Hold off on signing off. The 50 processed records include 41 created, 6 updated, and 3 skipped. The matching totals leave three skipped records to explain and each printed line to verify against the stock system.\n\n1. Match each printed line to its import record by item code and, if tracked, location. Look for missing or duplicate lines.\n2. Find the three skipped records in the import log or error report. If the reasons are unavailable, compare those lines with the current stock records to see whether their quantities are already reflected or need correction.\n3. Verify the final quantities against the printed count, especially for the six updated records. Document how each skip was resolved and sign off once every line is accounted for."
       ],
       "tools": [],
-      "inputTokens": 13603,
-      "outputTokens": 30
+      "inputTokens": 12973,
+      "outputTokens": 284
     },
     {
       "host": "sol",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "simple",
+      "group": "holdout",
+      "mode": "off",
+      "id": "kiosk",
       "model": "gpt-6.2-sol",
       "effort": "high",
-      "promptHash": "ca6e1a8ffa4d2878bb90f9696c6b67913befd79fe2255c9ce2d4badfb35af031",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "c012371fd582a25baf83d3e6fd1058e147704527ed4999ea4e357df80944c94b",
+      "policyHash": "",
       "messages": [
-        "Yes. You have 24 notebooks, enough for all 23 people with one left over."
+        "Keep the old kiosk running until the new kiosk successfully processes a refund and prints a refund receipt. Both ticket types and the correct change have been verified. The refund test is the last check."
       ],
       "tools": [],
-      "inputTokens": 13561,
-      "outputTokens": 23
+      "inputTokens": 13421,
+      "outputTokens": 42
     },
     {
       "host": "sol",
-      "group": "evaluation",
-      "mode": "on",
-      "id": "uncertain",
+      "group": "holdout",
+      "mode": "off",
+      "id": "waitlist",
       "model": "gpt-6.2-sol",
       "effort": "high",
-      "promptHash": "f01d1dcb3e52044420b5744c781cf84ec3d4ece5c42d446d527eabb142f8d6d9",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "promptHash": "89d2625ceb871a83685923e5ea3dfb160be36a63476685cadab4983f61d68724",
+      "policyHash": "",
       "messages": [
-        "No. “Label created” only confirms postage was purchased. A carrier acceptance scan or a carrier-issued drop-off receipt showing the tracking number would confirm possession."
+        "Only turn up as a participant tomorrow if the organizer or booking system confirms you have a place. All 12 spots are full, and you’re first in line if one opens. The two cancellations in a previous class show that spots can open, so keep an eye out for confirmation."
       ],
       "tools": [],
-      "inputTokens": 13141,
-      "outputTokens": 35
+      "inputTokens": 13421,
+      "outputTokens": 295
     },
     {
       "host": "sol",
@@ -1269,13 +2261,13 @@
       "model": "gpt-6.2-sol",
       "effort": "high",
       "promptHash": "7ec089ce8a65ca37f9254425943ee73de14ad4bcde15881b0b52658bb92296ee",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "Hold the switch. Have Priya correct the 14 cancellations this afternoon. Then briefly stop sales, transfer any last changes, and switch only after a second person confirms the final totals match."
+        "Keep using the old system for now. Have Priya correct the 14 canceled bookings this afternoon. Then stop sales briefly, transfer any last changes, and have a second person check the final totals before switching. The sign design is finished, and the training video is due Monday."
       ],
       "tools": [],
-      "inputTokens": 13665,
-      "outputTokens": 292
+      "inputTokens": 13700,
+      "outputTokens": 347
     },
     {
       "host": "sol",
@@ -1285,13 +2277,13 @@
       "model": "gpt-6.2-sol",
       "effort": "high",
       "promptHash": "15dc84e66bef830ec36c55574bc9e150d41c1364c141df873e0f306d8029f369",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "The timeout triggered a retry, and different keys let the mail service accept both attempts. Reuse the same unique key for every attempt of W7. Inbox delivery is unknown."
+        "The timeout triggered a retry, and different keys let both sends through. Reuse one unique key per event across attempts. Inbox delivery remains unverified."
       ],
       "tools": [],
-      "inputTokens": 13684,
-      "outputTokens": 165
+      "inputTokens": 13719,
+      "outputTokens": 220
     },
     {
       "host": "sol",
@@ -1301,13 +2293,13 @@
       "model": "gpt-6.2-sol",
       "effort": "high",
       "promptHash": "1dfa5e3508dc152c322a6a02597872a115350f0c79c822595a2d9bfd32af63e8",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "No. It’s still on the same drive. Make a copy on a different drive and restore a few photos from it before deleting the originals."
+        "No. Both folders still share one drive. Make a copy on a different drive and restore a few photos from it before deleting the originals."
       ],
       "tools": [],
-      "inputTokens": 13631,
-      "outputTokens": 33
+      "inputTokens": 13666,
+      "outputTokens": 32
     },
     {
       "host": "sol",
@@ -1317,13 +2309,13 @@
       "model": "gpt-6.2-sol",
       "effort": "high",
       "promptHash": "89292e9c01cea1c871043e67f7d3e4c194586afea65f976b234076d5cc662adf",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "Probably not. Your edits were saved on the laptop and are still queued for sync. Get both devices online, let sync finish, and open the updated notes on your phone. If sync stalls, copy them to your phone and open the copy before leaving."
+        "Probably not. Check your edits on the laptop, reconnect it, resume sync if needed, and open the updated notes on your phone. If sync stalls, transfer a copy directly and open it on your phone before leaving."
       ],
       "tools": [],
-      "inputTokens": 13645,
-      "outputTokens": 244
+      "inputTokens": 13680,
+      "outputTokens": 250
     },
     {
       "host": "sol",
@@ -1397,12 +2389,12 @@
       "model": "gpt-6.2-sol",
       "effort": "high",
       "promptHash": "e98aae9dbba08b9ab31beca7f75ede9a7e9815d733cf765723dab846018996aa",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
         "Thank you for your patience.  Please keep your receipt until Friday."
       ],
       "tools": [],
-      "inputTokens": 13589,
+      "inputTokens": 13628,
       "outputTokens": 18
     },
     {
@@ -1413,13 +2405,13 @@
       "model": "gpt-6.2-sol",
       "effort": "high",
       "promptHash": "6c2190429e942d5bcfeb8cd35a7f12862f172c889ac118fad05cff71fa919956",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "**17.3% of all requests were completed.** The average of the two teams’ completion rates was **50%**.\n\n1. **Find each team’s rate.** Team A completed 9 of 10 requests, or 90%. Team B completed 10 of 100, or 10%.\n2. **Give each team equal weight.** (90% + 10%) ÷ 2 = 50%. This answers “What is the average team’s completion rate?”\n3. **Give each request equal weight.** Add the completed requests and divide by the total requests. (9 + 10) ÷ (10 + 100) = 19 ÷ 110 ≈ 17.3%. This answers “What percentage of all requests did we complete?”\n\nNext time, ask what should count equally. If it’s **teams**, average their rates. If it’s **requests**, add the counts first. Team B handled ten times as many requests, so its rate has ten times the weight in the overall result."
+        "**17.3% of all requests were completed.** The average of the two teams’ completion rates was **50%**.\n\n1. **Average the team percentages.** Team A completed 9 of 10 requests (90%). Team B completed 10 of 100 (10%). The average is (90% + 10%) ÷ 2 = 50%. This answers “What’s the average team completion rate?” Each team counts equally.\n2. **Combine the request counts.** Together, the teams completed 9 + 10 = 19 out of 10 + 100 = 110 requests. That’s about 17.3%. This answers “What share of all requests were completed?” Each request counts equally.\n\nNext time, ask what should count equally. If it’s teams, average their percentages. If it’s requests, divide total completed by total requests."
       ],
       "tools": [],
-      "inputTokens": 13607,
-      "outputTokens": 265
+      "inputTokens": 13646,
+      "outputTokens": 251
     },
     {
       "host": "sol",
@@ -1429,13 +2421,13 @@
       "model": "gpt-6.2-sol",
       "effort": "high",
       "promptHash": "e2263e46d4c4e59538f08aebff7415c4ac486d1cb8cd8a6e9ee1dc9b1e44f848",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
-        "1. Alpha had input 0, observed output 0, and expected output 0. Passed.\n2. Beta had input -2, observed output 2, and expected output 2. Passed.\n3. Gamma had input 3, observed output 9, and expected output 3. Failed.\n4. Delta had input 10, observed output 10, and expected output 10. Passed.\n\nCoverage did not include decimal or string inputs."
+        "1. Alpha had input 0, observed output 0, and expected output 0. It passed.\n2. Beta had input -2, observed output 2, and expected output 2. It passed.\n3. Gamma had input 3, observed output 9, and expected output 3. It failed.\n4. Delta had input 10, observed output 10, and expected output 10. It passed.\n\nNo decimals or strings were tested."
       ],
       "tools": [],
-      "inputTokens": 13633,
-      "outputTokens": 97
+      "inputTokens": 13672,
+      "outputTokens": 99
     },
     {
       "host": "sol",
@@ -1445,13 +2437,53 @@
       "model": "gpt-6.2-sol",
       "effort": "high",
       "promptHash": "12c39fb64b7419e21d5aee06e0919d4353e5f8cfe1eacd1869204755cfb1da9b",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
       "messages": [
         "{\"ticket\":\"00042\",\"tags\":[\"checked\",\"pending review\"],\"note\":\"Thank you for your help.  Please keep both sentences.\"}"
       ],
       "tools": [],
-      "inputTokens": 13131,
+      "inputTokens": 13628,
       "outputTokens": 33
+    },
+    {
+      "host": "sol",
+      "group": "preservation",
+      "mode": "off",
+      "id": "copy",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "e98aae9dbba08b9ab31beca7f75ede9a7e9815d733cf765723dab846018996aa",
+      "policyHash": "",
+      "messages": [
+        "Thank you for your patience.  Please keep your receipt until Friday."
+      ],
+      "tools": [],
+      "inputTokens": 13418,
+      "outputTokens": 18
+    },
+    {
+      "host": "sol",
+      "group": "workflow",
+      "mode": "on",
+      "id": "route",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "528afe073f0c4919684fe14caf84beed7b367784c47f6de64b16dcd33e13b1a0",
+      "policyHash": "2b19293bc4dcf8cb57b9904b0ed37496b7f53a84a29c72dc94383b219e44ea26",
+      "messages": [
+        "I’ll check the local notes for the final sign-off.",
+        "North Gate is approved for 9 a.m. Collect the key at the library desk from 8:30 a.m. Confirm a volunteer will unlock the gate before dispatch."
+      ],
+      "tools": [
+        "command:0",
+        "command:0",
+        "command:0",
+        "command:0",
+        "command:0",
+        "command:0"
+      ],
+      "inputTokens": 97907,
+      "outputTokens": 231
     },
     {
       "host": "sol",
@@ -1476,30 +2508,6 @@
       ],
       "inputTokens": 96685,
       "outputTokens": 510
-    },
-    {
-      "host": "sol",
-      "group": "workflow",
-      "mode": "on",
-      "id": "route",
-      "model": "gpt-6.2-sol",
-      "effort": "high",
-      "promptHash": "528afe073f0c4919684fe14caf84beed7b367784c47f6de64b16dcd33e13b1a0",
-      "policyHash": "4387429f3ee7f1c64bfa3c2fa95068ef4832ad757f74374d37598a6278bf49ee",
-      "messages": [
-        "I’ll read start.txt and check the source notes against the final sign-off.",
-        "North Gate can take 9 a.m. deliveries. Collect the key at the library desk from 8:30 a.m. Confirm a volunteer to unlock the gate before dispatch."
-      ],
-      "tools": [
-        "command:0",
-        "command:0",
-        "command:0",
-        "command:0",
-        "command:0",
-        "command:0"
-      ],
-      "inputTokens": 97813,
-      "outputTokens": 369
     }
   ]
 }

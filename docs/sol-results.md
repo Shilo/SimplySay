@@ -1,5 +1,7 @@
 # SimplySay on GPT‑6.2 Sol
 
+This historical study used the version in commit `1ee3c98`. See [the isolated three-host study](isolated-results.md) for the current skill and measurement method.
+
 On December 12, 2026, ten matched comparisons in fresh Codex subagents produced **1,004 words without SimplySay and 629 with the project default**. That is 37% less chat, including openings. The 375-word difference came almost entirely from final replies. The effect on usefulness depended on the task.
 
 | Task | Pairs | Without | With |
@@ -56,4 +58,4 @@ node tests/sol/report.mjs
 
 The [report](../tests/sol/report.mjs) counts whitespace-separated pieces containing a letter or number after removing local link destinations. It counts all assistant chat, excluding tool events and file contents. The [observations](../tests/sol/observations.json) keep messages in order, with temporary link paths replaced by `OUTPUT/`. [Generated files](../tests/sol/artifacts.json) retain their original text as data. File contents were checked byte for byte before cleanup.
 
-For a new live comparison, use [the prompts](../tests/sol/cases.json) and [shipment fixture](../tests/sol/shipments.csv). Use fresh Sol contexts before and after enabling the project default. This checkout starts enabled. Disable it for the baseline, then re-enable it for the second group. Use the `chat` prefix plus a blank line for decision, followup, diagnosis, transfer and depth. The remaining cases stand alone. Replace `{output}` with a separate empty directory for each run. Capture every progress message and final, inspect actual files, and review both answers without labels. Keep requests for detail and machine output separate from the brevity comparison.
+Use the [isolated test instructions](../tests/isolated/README.md) for new live comparisons. The new runner reuses selected [prompts](../tests/sol/cases.json) and the [shipment fixture](../tests/sol/shipments.csv) outside the checkout.
