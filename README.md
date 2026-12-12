@@ -2,16 +2,38 @@
 
 Less to read, everything you need.
 
-Experimental work toward clearer human chat with less filler, repetition, avoidable jargon and unnecessary narration, preserving essentials, precision, uncertainty, requested depth and complete work. This README is the current status summary; dated reports preserve earlier findings.
+SimplySay trims repetition and routine narration from replies to people. It asks the agent to lead with the answer, keep the evidence needed to act, and expand when you ask for detail. It leaves code, files, copy-ready text, machine output and internal handoffs alone.
 
-**Candidate:** [core.v1](experiments/reader-v1/candidates/core.v1.txt), 143 words / 1,091 bytes. SHA-256 `3680aaaa209321fc1d8c100a4cb0fc75d268833b46ab9c4958a7446b4d545fe8`. It restores explicit clarity/concision goals and removes prescribed explanatory construction and the unsuccessful current-stage fallback. Compact candidates were already tried; length is not a demonstrated cause or cure. [Exact historical delta](docs/core-policy-challenge.md).
+The [portable skill](skills/simplysay/SKILL.md) is a single Markdown file. It runs no hooks, calls no service and needs no extra model. The host still controls required messages, tool displays and which instructions reach an agent.
 
-**Result:** no repeatable communication benefit is established. The corrected absent/enabled/disabled short-chat comparison ties as already satisfactory on final-answer goals, with essential facts and requested teaching preserved. Both substantive reviewer judgments agree; one needed transparent offline equality-field recovery. These chats produced no progress messages or generated files, so those goals remain unverified for core. The older concrete.v4 regression stays intact. [Results and raw/recovered evidence](docs/core-chat-results.md).
+## Use it by default
 
-**Blocker and next step:** restore the existing protected file executor before the long-workflow comparison. Its MXC execution path fails in both actual trials and no-model probes. Failed runs remain archived; source facts were supplied directly only to continue the separate short-chat question. No weaker isolation, global setup or new framework was substituted. [Executor diagnosis](docs/core-executor-failure.md).
+This checkout has SimplySay enabled through [AGENTS.md](AGENTS.md). To enable it in another project, run the following from this repository with Node.js. Replace the example path with the project's actual instruction file.
 
-**Coverage:** one principal response model, gpt-6.1-sol, across old CLI/low and pinned app-server/xhigh routes. Backend tests are not desktop-interface tests. Claude has earlier installation-only checks and no behavior trials; direct Claude remains prohibited. Reviewer model/effort is unknown. Core-generated files/code/copy, memory, incoming native helper instructions, lifecycle and broader hosts/models remain unverified. [Coverage record](docs/test-coverage-summary.md).
+```sh
+node simplysay.mjs enable ../my-project/AGENTS.md
+```
 
-**Usage:** reader phase 38 attempted context slots / 93 logical task starts, including helpers, graders and failures. Earlier overall caps were superseded; included access/provider limits and no paid fallback remain binding. No automatic unchanged-policy repeat or validation round is allocated. [Ledger](experiments/reader-v1/usage.json).
+Start a **fresh session** in that project. The [setup helper](simplysay.mjs) inserts the skill body in a marked block. It creates the file if needed and preserves existing UTF-8 instructions. Run `enable` again after updating the skill. To undo the change, run `node simplysay.mjs disable ../my-project/AGENTS.md` and start a fresh session. Removal deletes a file created by the helper only if no other content remains.
 
-The experimental source repository already exists publicly as Shilo/SimplySay. This work makes local Conventional Commits only. Production release, final marketplace identities and further publication/push require approval. The installed experiment contains four policy/loading files, no evaluator, rewriting service or extra model call. [Review assessment](docs/review-33e1767-assessment.md) · [Finite product/release checklist](docs/product-completion-checklist.md).
+Use the instruction file your host loads. [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md) and [OpenCode](https://opencode.ai/docs/instructions/) use `AGENTS.md`. For [Claude Code](https://code.claude.com/docs/en/memory), use `CLAUDE.md` in the command. Avoid loading the same instructions twice. Check for overrides or disabled project instructions if the agent receives no guidance.
+
+## Use it on demand
+
+Copy just the [simplysay folder](skills/simplysay/) into the host's project skills directory. Remove that folder to uninstall. Discovery alone doesn't guarantee activation.
+
+| Host | Destination | How to request it |
+| --- | --- | --- |
+| [Codex](https://learn.chatgpt.com/docs/build-skills) | `.agents/skills/simplysay/SKILL.md` | `$simplysay` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/simplysay/SKILL.md` | `/simplysay` |
+| [OpenCode](https://opencode.ai/docs/skills/) | `.opencode/skills/simplysay/SKILL.md` | Ask it to load `simplysay` |
+
+For a DeepSeek-backed agent or any other host with a custom instruction field, paste the output of `node simplysay.mjs print` there. Without Node, copy from the `# SimplySay` heading to the end of the skill. Remove that text to turn it off.
+
+**Subagents** can start with an independent context. If a child writes directly to the user, give it the same project instructions or include the printed body in its task. If it can open the file, you can also say “Read `skills/simplysay/SKILL.md` and use it for your reply to the user.” For internal analysis, keep the full report and let the parent write the user-facing reply.
+
+## What worked
+
+In ten matched GPT‑6.2 Sol subagent comparisons, the project default reduced total chat by **37%**. Independent reviewers preferred some longer answers for their practical checklists. Required openings persisted. Explicitly reading the skill added overhead in a separate test. Claude, DeepSeek and other hosts remain untested.
+
+[Results, limitations and reproduction](docs/sol-results.md) · [Earlier experiments](docs/test-coverage-summary.md) · [Original design](docs/design.md)

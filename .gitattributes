@@ -13,3 +13,8 @@
 /experiments/final-pilot/*.json text eol=lf
 /experiments/final-pilot/evidence/** -text -whitespace
 /docs/final-pilot-plan.md text eol=lf
+# Keep the portable skill and measured inputs stable across checkouts.
+/AGENTS.md text eol=lf
+/skills/simplysay/SKILL.md text eol=lf
+/tests/sol/*.json text eol=lf
+/tests/sol/*.csv text eol=lf

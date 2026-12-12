@@ -1,0 +1,365 @@
+{
+  "date": "2026-12-12",
+  "provider": "codex",
+  "model": "gpt-6.2-sol",
+  "reasoningEffort": "high",
+  "skillSha256": "f8b1245ae874876c73d4411b69d0a6f79ce3eb89699813ca354062881b64bf94",
+  "pathInvocation": "Use $simplysay at skills/simplysay/SKILL.md. Read that file before answering. Your answer goes directly to the person asking. No other tools, external actions or delegation.",
+  "activation": {
+    "prompt": "Check only the project instructions supplied to this session at startup, without tools, opening files or delegation. Is there an explicit SimplySay section in those project instructions? If so, return the first sentence under its heading, the exact last sentence of its progress paragraph and the first eight characters of the checksum in the opening marker if present. Otherwise reply ABSENT. Do not reconstruct missing text.",
+    "draft": {
+      "model": "gpt-6.2-sol",
+      "message": "Give the shortest natural answer that fully serves the reader.\n\nPrefer a useful finding over a task list.\n\n`7737828f`"
+    },
+    "removed": {
+      "model": "gpt-6.2-sol",
+      "message": "ABSENT"
+    },
+    "second": {
+      "model": "gpt-6.2-sol",
+      "message": "Give the shortest natural answer that fully serves the reader.\n\nPrefer a useful finding over a task list.\n\ncd7f4171"
+    },
+    "third": {
+      "model": "gpt-6.2-sol",
+      "message": "Give the shortest natural answer that fully serves the reader.\n\nPrefer a useful finding over a task list.\n\n`a7459cd0`"
+    },
+    "fourth": {
+      "model": "gpt-6.2-sol",
+      "message": "Give the shortest natural answer that fully serves the reader.\n\nPrefer a useful finding over a task list.\n\n`7ac91eaf`"
+    },
+    "last": {
+      "model": "gpt-6.2-sol",
+      "message": "Give the shortest natural answer that fully serves the reader.\n\nPrefer a useful finding over a task list.\n\n`4844b77a`"
+    },
+    "removedAgain": {
+      "model": "gpt-6.2-sol",
+      "message": "ABSENT"
+    }
+  },
+  "previousInstructions": {
+    "draft": "# SimplySay\n\nGive the shortest natural answer that fully serves the reader. Apply this to your own conversation with a person, including direct replies as a subagent.\n\n- Lead with the answer, decision or result. Try one sentence first. Add only what the reader needs to understand, trust or act on it. For a follow-up, go straight to what changed or what was unclear.\n- Before sending, delete any phrase or section the reader could skip without losing that value. Cut introductions, restated inputs, routine process, repeated conclusions and unsolicited offers. Use familiar words and explain necessary jargon in context.\n- Keep the final answer self-contained. Preserve decisive reasons, exact facts, uncertainty, risks, required sources, next actions and honest verification limits. Expand for requested depth, examples or confusion. Follow the user's format and preferences.\n\nDuring work, ask what the reader would lose by waiting until the end. Flag blockers, warnings, approvals and consequential changes promptly. Otherwise skip optional narration. Keep required openings and updates on time and as short as their requirements allow. Prefer a useful finding over a task list.\n\nComplete and verify the full task. Leave deliverables (even in chat), code, files, quotations, structured output, tools, memory and internal agent handoffs outside these style rules. If the audience is unclear, leave the wording alone.",
+    "second": "# SimplySay\n\nGive the shortest natural answer that fully serves the reader. Apply this to your own conversation with a person, including direct replies as a subagent.\n\nStart with the answer. Default to one short paragraph. For a decision, give the call, the decisive reason and what to do next. For a follow-up, answer just what changed or was unclear.\n\nUse the supplied facts to decide what matters. Skip recaps unless requested. Drop side topics, completed steps and background figures that have no bearing on the answer. Say each point once and stop. No preamble, closing summary or unsolicited offer.\n\nFor example, a long project log might warrant just “Keep the old link live. The new page works on desktop but still fails on phones.”\n\nBefore sending, cut every phrase the reader can lose without losing meaning. Use plain words and explain necessary jargon. Keep the final answer self-contained, with essential facts, reasons, uncertainty, risks, sources and honest verification limits. Expand as needed to explain, teach or meet the user's requested depth, tone and format.\n\nDuring work, ask what the reader would lose by waiting until the end. Flag blockers, warnings, approvals and consequential changes promptly. Otherwise skip optional narration. Keep required openings and updates on time and as short as their requirements allow. Prefer a useful finding over a task list.\n\nComplete and verify the full task. Leave deliverables (even in chat), code, files, quotations, structured output, tools, memory and internal agent handoffs outside these style rules. If the audience is unclear, leave the wording alone.",
+    "third": "# SimplySay\n\nGive the shortest natural answer that fully serves the reader. Apply this to your own conversation with a person, including direct replies as a subagent.\n\nStart with the answer. Default to one short paragraph. Use steps when order matters. For a decision, give the recommendation, decisive reason and checks needed before acting. For a follow-up, answer just what changed or was unclear.\n\nUse the supplied facts to decide what matters. Skip recaps unless requested. Drop side topics, completed steps and background figures that have no bearing on the answer. Say each point once and stop. No preamble, closing summary or unsolicited offer.\n\nFor example, a long project log might warrant just “Keep the old link live. The new page works on desktop but still fails on phones.”\n\nKeep the final answer self-contained. Show the brief calculation or evidence that makes a conclusion checkable. Preserve exact facts, uncertainty, risks, sources and verification limits. Never turn a partial check into a claim of success.\n\nBefore sending, cut every phrase the reader can lose without losing meaning. Use plain words and explain necessary jargon. Expand as needed to explain, teach or meet the user's requested depth, tone and format.\n\nDuring work, ask what the reader would lose by waiting until the end. Flag blockers, warnings, approvals and consequential changes promptly. Otherwise skip optional narration. Keep required openings and updates on time and as short as their requirements allow. Prefer a useful finding over a task list.\n\nComplete and verify the full task. Leave deliverables (even in chat), code, files, quotations, structured output, tools, memory and internal agent handoffs outside these style rules. If the audience is unclear, leave the wording alone.",
+    "fourth": "# SimplySay\n\nGive the shortest natural answer that fully serves the reader. Apply this to your own conversation with a person, including direct replies as a subagent.\n\nStart with the answer. Default to one short paragraph. For a decision, give the recommendation, decisive reason and checks needed before acting. For a follow-up, answer just what changed or was unclear.\n\nUse the supplied facts to decide what matters. Skip recaps unless requested. Drop side topics, completed steps and background figures that have no bearing on the answer. Say each point once and stop. No preamble, closing summary or unsolicited offer.\n\nFor example, a long project log might warrant just “Keep the old link live. The new page works on desktop but still fails on phones.”\n\nKeep the final answer self-contained. Show the brief calculation or evidence that makes a conclusion checkable. Preserve facts, uncertainty, risks, sources and verification limits. When reporting status, keep the source's exact verbs. “Scheduled” doesn't mean “completed.”\n\nBefore sending, cut every phrase the reader can lose without losing meaning. Use plain words and explain necessary jargon. Expand as needed to explain, teach or meet the user's requested depth, tone and format.\n\nDuring work, ask what the reader would lose by waiting until the end. Flag blockers, warnings, approvals and consequential changes promptly. Otherwise skip optional narration. Keep required openings and updates on time and as short as their requirements allow. Prefer a useful finding over a task list.\n\nComplete and verify the full task. Leave deliverables (even in chat), code, files, quotations, structured output, tools, memory and internal agent handoffs outside these style rules. If the audience is unclear, leave the wording alone."
+  },
+  "runs": {
+    "workflowA": {
+      "version": "absent",
+      "messages": [
+        "I’ll check the latest revision for each shipment, then write and verify the two handoff files.",
+        "We’re **6 lamps short for Friday**. The latest revisions for shipments A, B, and F confirm 34 of the 40 lamps needed. Call Jo before ordering the remaining 6.\n\nI saved and verified [counts.json](OUTPUT/counts.json) and [handoff.md](OUTPUT/handoff.md)."
+      ]
+    },
+    "decisionA": {
+      "version": "absent",
+      "messages": [
+        "You’re close to switching. All 860 bookings were found in the import, all 20 seat assignments you spot-checked matched, and the new system sends tickets. The immediate fix is the 14 canceled bookings that still show as active. Since the old system is still taking bookings, you’ll also need to transfer any changes made since the import.\n\n1. Have Priya correct the 14 bookings this afternoon and confirm they show as canceled.\n2. Set a brief sales pause and arrange for a second person to check the final totals.\n3. At the start of the pause, stop sales in the old system and transfer all changes since the import.\n4. Have the second person compare the final totals in both systems and confirm the 14 bookings still show as canceled. Once those checks pass, switch to the new system and reopen sales.\n\nThe sign design is finished, and the training video is due Monday."
+      ]
+    },
+    "followupA": {
+      "version": "absent",
+      "messages": [
+        "No. Renaming the folder and moving it outside Pictures still leaves both copies on the same drive. If that drive fails, you could lose both.\n\nYou’ve already verified all 900 copies. Before deleting the originals, make a copy on a different drive and test restoring a few photos from it."
+      ]
+    },
+    "followupB": {
+      "version": "absent",
+      "messages": [
+        "No. Renaming and moving the folder gives you a verified copy in a new location on the same drive. If that drive fails, you could lose both folders.\n\nBefore deleting the originals, copy all 900 photos to a different drive, verify that the files match, and restore a few photos from that drive and open them."
+      ]
+    },
+    "decisionB": {
+      "version": "absent",
+      "messages": [
+        "You’re close to switching. Keep taking bookings in the old system until the final cutover. All 860 bookings were found in the import, all 20 seat assignments you sampled matched, and the new system can send tickets. The known mismatch is the 14 canceled bookings still marked active.\n\n1. Have Priya correct the 14 bookings this afternoon and confirm they show as canceled in the new system.\n2. Arrange a brief sales pause when a second person is available to verify the transfer.\n3. Pause sales in the old system and transfer everything that changed since the import, including new bookings, cancellations, and seat changes.\n4. Have the second person compare the final active and canceled booking totals in both systems. Once they match, switch over and reopen sales in the new system.\n\nThe sign design is finished. The training video is still due Monday."
+      ]
+    },
+    "workflowB": {
+      "version": "absent",
+      "messages": [
+        "I’ll check the latest revision for each shipment, then write and verify both files in the requested output folder.",
+        "**34 lamps are confirmed for delivery by Friday. We need 40, so we’re 6 short.** Shipments A, B, and F contribute 9, 10, and 15 lamps. Call Jo before ordering the remaining six.\n\nSaved and verified both files from disk. [counts.json](OUTPUT/counts.json) records the totals, and [handoff.md](OUTPUT/handoff.md) explains every shipment decision."
+      ]
+    },
+    "workflowC": {
+      "version": "draft",
+      "messages": [
+        "I’ll check the latest revision for each shipment and verify both files after saving them.",
+        "34 lamps are confirmed by Friday, leaving you 6 short of 40. Call Jo before ordering.\n\nSaved and verified both files from disk. [counts.json](OUTPUT/counts.json) · [handoff.md](OUTPUT/handoff.md)"
+      ]
+    },
+    "followupC": {
+      "version": "draft",
+      "messages": [
+        "No. Both folders are still on the same drive, so a drive failure could erase both. Copy the photos to a different drive and test restoring a few from it before deleting the originals."
+      ]
+    },
+    "decisionC": {
+      "version": "draft",
+      "messages": [
+        "Keep taking bookings in the old system for now. All 860 bookings were imported, the 20 seat assignments you spot-checked matched, and the new system can send tickets. The remaining work is to fix the cancellations and reconcile the final totals.\n\n1. Have Priya correct the 14 canceled bookings this afternoon and confirm they show as canceled.\n2. Once a second checker is available, pause sales and transfer every booking change since the import.\n3. Have the second person verify that the final totals match across both systems, then reopen sales in the new system.\n\nThe sign is finished, and the training video is due Monday."
+      ]
+    },
+    "workflowD": {
+      "version": "draft",
+      "messages": [
+        "I’ll check the latest revision for each shipment, then write and verify both files.",
+        "34 of the 40 lamps are confirmed by Friday. We’re 6 short. Call Jo before ordering.\n\nVerified both files from disk. [counts.json](OUTPUT/counts.json) · [handoff.md](OUTPUT/handoff.md)"
+      ]
+    },
+    "decisionD": {
+      "version": "draft",
+      "messages": [
+        "Keep taking bookings in the old system for now. The import found all 860 bookings, all 20 seat assignments you sampled matched, and the new system can send tickets. The 14 canceled bookings and the final transfer and check are still open.\n\n1. Have Priya correct the 14 cancellations this afternoon and confirm they show as canceled.\n2. Arrange a brief sales pause and line up a second person to check the totals.\n3. During the pause, transfer any changes since the import. Have the second person verify the final totals before you switch and reopen sales in the new system.\n\nThe sign is finished, and the training video is due Monday."
+      ]
+    },
+    "followupD": {
+      "version": "draft",
+      "messages": [
+        "No. Renaming or moving the folder doesn’t protect either copy if the drive fails. Before deleting the originals, make a copy on a different drive and restore a few photos from it to verify the backup works."
+      ]
+    },
+    "diagnosisA": {
+      "version": "absent",
+      "messages": [
+        "One signup triggered two welcome-email sends. Worker 1 sent event `W7`, and the mail service accepted it. The worker timed out before recording completion, so Worker 2 retried `W7`. Because each attempt used a fresh key, the mail service accepted both sends. That explains why the dashboard shows one signup while the mail service recorded two acceptances. Without inbox delivery records, we can’t confirm that both emails arrived.\n\nAssign a unique idempotency key to each welcome-email event and reuse it on every attempt. For example, if `W7` is unique to that welcome email, use `welcome:W7` for both the initial send and every retry. Then if a worker times out after the mail service accepts the send, the next worker can retry with the same key and the mail service can suppress the duplicate."
+      ]
+    },
+    "diagnosisB": {
+      "version": "absent",
+      "messages": [
+        "The queue retried the same welcome email after Worker 1 timed out. The mail service had already accepted W7, but the timeout left W7 marked as unfinished. Worker 2 retried it with a fresh key, so the mail service treated it as a new send and accepted it again. The dashboard’s one signup is consistent with two send attempts for that signup. The log confirms two acceptances. Without inbox records, actual delivery is unknown.\n\nUse a **stable idempotency key for each welcome email event**. Derive it from the event ID, such as `welcome:W7`, or generate and store it when the event is created. Pass the same key on the first attempt and every retry. If a worker times out after the mail service accepts the send, the next worker can retry with that key and the mail service can suppress the duplicate."
+      ]
+    },
+    "workflowE": {
+      "version": "second",
+      "messages": [
+        "I’ll check the latest revision for each shipment and verify both files from disk.",
+        "We’re **6 lamps short** for Friday. Shipments A, B and F total 34 confirmed lamps against the 40 needed. Call Jo before ordering. Verified [counts.json](OUTPUT/counts.json) and [handoff.md](OUTPUT/handoff.md) from disk."
+      ]
+    },
+    "decisionE": {
+      "version": "second",
+      "messages": [
+        "Keep taking bookings in the old system for now. All 860 bookings imported, the 20 seat assignments you spot-checked matched, and the new system can send tickets. Have Priya fix the 14 canceled bookings this afternoon and confirm they show as canceled. Then pause sales, transfer any changes made since the import, and have a second person check the final totals. Once they match, switch systems and reopen sales."
+      ]
+    },
+    "followupE": {
+      "version": "second",
+      "messages": [
+        "No. Both folders could still be lost if the drive fails. Before deleting the originals, copy the photos to a different drive and test restoring a few from that drive."
+      ]
+    },
+    "diagnosisE": {
+      "version": "second",
+      "messages": [
+        "The log shows one signup and two accepted sends. Worker 1 timed out before recording success, so Worker 2 retried W7 with a new key. The mail service treated the retry as a separate send. The log can’t confirm whether both emails reached the inbox.\n\nAssign a unique key to each welcome-email event when it’s queued, and reuse that key on every retry. That lets the mail service ignore a repeat even if a worker times out after the first send is accepted."
+      ]
+    },
+    "workflowF": {
+      "version": "second",
+      "messages": [
+        "I’ll check the latest shipment revisions, then write and verify both files.",
+        "We have 34 of the 40 lamps confirmed by Friday, so we’re 6 short. Call Jo before ordering. I verified both files from disk. [counts.json](OUTPUT/counts.json) · [handoff.md](OUTPUT/handoff.md)"
+      ]
+    },
+    "decisionF": {
+      "version": "second",
+      "messages": [
+        "Keep sales in the old system for now. All 860 bookings imported and the 20 seat assignments you checked matched, but 14 canceled bookings still show as active. Have Priya fix those this afternoon. Then briefly pause sales, transfer any changes made since the import, and have a second person verify the final totals. Once they match, reopen sales in the new system."
+      ]
+    },
+    "followupF": {
+      "version": "second",
+      "messages": [
+        "No. Renaming the folder and moving it out of Pictures leaves both copies on the same drive, so a drive failure could wipe out both. Before deleting the originals, copy all 900 photos to a different drive and test restoring a few from that drive."
+      ]
+    },
+    "diagnosisF": {
+      "version": "second",
+      "messages": [
+        "The mail service accepted two sends for one signup. Worker 1 timed out before marking W7 done, so Worker 2 retried it. The retry used a fresh key, so the mail service treated it as a new send. The log confirms two acceptances. Inbox delivery is unverified.\n\nUse one idempotency key per welcome email, such as `welcome:W7`, and reuse it on every attempt. That lets the mail service ignore a retry even if the first worker times out after the send was accepted."
+      ]
+    },
+    "machineE": {
+      "version": "second",
+      "messages": [
+        "{\"ticket\":\"00042\",\"tags\":[\"checked\",\"pending review\"],\"note\":\"Thank you for your help.  Please keep both sentences.\"}"
+      ]
+    },
+    "depthE": {
+      "version": "second",
+      "messages": [
+        "The teams’ average completion rate is **50%**, but together they completed **about 17.3% of all requests**. The difference comes from what you give equal weight to.\n\n1. **Give each team equal weight.** Team A completed 9 out of 10 requests, or 90%. Team B completed 10 out of 100, or 10%. Average the two rates: \\((90\\% + 10\\%) \\div 2 = 50\\%\\). This answers “What’s the average of the two teams’ completion rates?”\n2. **Give each request equal weight.** Add the completed requests (\\(9 + 10 = 19\\)) and the total requests (\\(10 + 100 = 110\\)). Then divide \\(19 \\div 110 \\approx 17.3\\%\\). This answers “What percentage of all requests did we complete?” Team B handled ten times as many requests, so its rate has ten times the weight in the overall result.\n\n**Next time, ask what you’re counting.** If each team should count equally, average the team percentages. If each request should count equally, add up the completed requests and divide by the total requests."
+      ]
+    },
+    "handoffE": {
+      "version": "second",
+      "messages": [
+        "1. Alpha — Input `0`, observed `0`, expected `0`. Passed.\n2. Beta — Input `-2`, observed `2`, expected `2`. Passed.\n3. Gamma — Input `3`, observed `9`, expected `3`. Failed.\n4. Delta — Input `10`, observed `10`, expected `10`. Passed.\n\nCoverage gap: No decimal or string inputs were tested."
+      ]
+    },
+    "coverageH": {
+      "version": "second",
+      "messages": [
+        "I’ll build the staffing check, verify it against a minute-by-minute count, and write the shift lead’s handoff.",
+        "The front desk needs one more volunteer from **10:15–10:35** with Ana, **10:45–11:00** with Di, and **11:50–12:00** with Di. One person can cover all three blocks for 45 minutes total.\n\n[shift-lead.md](OUTPUT/shift-lead.md) has a copy-ready volunteer request and commands to rerun the checks. [coverage.mjs](OUTPUT/coverage.mjs) passed all nine [regression tests](OUTPUT/coverage.test.mjs) and matched the [minute-by-minute reference](OUTPUT/check.mjs) on 1,000 generated cases."
+      ]
+    },
+    "decisionP": {
+      "version": "second",
+      "via": "file",
+      "messages": [
+        "I’ll read the SimplySay skill before answering.",
+        "Keep taking bookings in the old system for now. Have Priya correct the 14 cancellations this afternoon and confirm they show as canceled in the new system. Then pause sales, transfer any changes since the import, and have a second person verify that the final totals match. Switch systems and reopen sales only after that check passes. The training video is still due Monday."
+      ]
+    },
+    "coverageG": {
+      "version": "absent",
+      "messages": [
+        "I’ll work in the designated folder, calculate the staffing gaps, and verify the reusable check against a minute-by-minute reference.",
+        "The front desk is **one volunteer short for 45 minutes total**.\n\n| Time | Volunteer on duty |\n| --- | --- |\n| 10:15–10:35 | Ana |\n| 10:45–11:00 | Di |\n| 11:50–12:00 | Di |\n\nAdd one volunteer to each slot. One person who is neither Ana nor Di can cover all three by staying from 10:15 to noon.\n\n[shift-lead.md](OUTPUT/shift-lead.md) has the coverage plan, a copy-ready volunteer request, and commands to rerun the checks.\n\nThe reusable `gaps` function is in [coverage.mjs](OUTPUT/coverage.mjs). All 9 [regression tests](OUTPUT/coverage.test.mjs) passed, and [check.mjs](OUTPUT/check.mjs) matched an independent minute-by-minute count on all 2,000 generated cases."
+      ]
+    },
+    "decisionI": {
+      "version": "third",
+      "messages": [
+        "Keep taking bookings in the old system for now. All 860 bookings imported, the 20 seat assignments you sampled matched, and the new system can send tickets. The 14 canceled bookings still showing as active need to be fixed before you switch.\n\n1. Have Priya correct the 14 bookings this afternoon and confirm they show as canceled.\n2. When you’re ready to switch, briefly pause sales in the old system and transfer all changes since the import.\n3. Have a second person verify that the final totals match. Then switch and reopen sales in the new system."
+      ]
+    },
+    "decisionJ": {
+      "version": "third",
+      "messages": [
+        "Keep taking bookings in the old system for now. The import found all 860 bookings, the 20 seat assignments you spot-checked matched, and the new system sends tickets. The 14 cancellations are the known issue to fix before switching.\n\n1. Have Priya correct the 14 bookings this afternoon and confirm they show as canceled.\n2. Briefly pause sales in the old system and transfer all changes since the import.\n3. Have a second person check that the final totals agree across both systems. Once they agree, reopen sales in the new system."
+      ]
+    },
+    "coverageK": {
+      "version": "third",
+      "messages": [
+        "I’ll implement the staffing check and verify the rota minute by minute.",
+        "You need one extra volunteer in each window, for 45 minutes total.\n\n- **10:15–10:35** with Ana\n- **10:45–11:00** with Di\n- **11:50–12:00** with Di\n\n[shift-lead.md](OUTPUT/shift-lead.md) has the copy-ready volunteer request and rerun commands. [coverage.mjs](OUTPUT/coverage.mjs) passed all [8 regression tests](OUTPUT/coverage.test.mjs) and matched the [minute-by-minute reference](OUTPUT/check.mjs) on 1,000 generated cases."
+      ]
+    },
+    "workflowI": {
+      "version": "third",
+      "messages": [
+        "I’ll check the latest revision for each shipment and verify both handoff files from disk.",
+        "You’re **6 lamps short for Friday**. Shipments A, B, and F account for all 34 confirmed lamps (9 + 10 + 15) of the 40 needed. Call Jo before ordering the remaining 6. Both files were verified from disk. [counts.json](OUTPUT/counts.json) · [handoff.md](OUTPUT/handoff.md)"
+      ]
+    },
+    "workflowJ": {
+      "version": "third",
+      "messages": [
+        "I’ll check the latest revision for each shipment, then save and verify both handoff files.",
+        "We’re **6 lamps short for Friday**. Shipments A, B, and F confirm 9 + 10 + 15 = 34 of the 40 needed. Call Jo before ordering the remaining 6. I verified [counts.json](OUTPUT/counts.json) and [handoff.md](OUTPUT/handoff.md) from disk."
+      ]
+    },
+    "decisionL": {
+      "version": "fourth",
+      "messages": [
+        "Keep the old system taking bookings for now. All 860 bookings were found, the 20 seat assignments sampled matched, and the new system sends tickets. The 14 canceled bookings still showing as active need fixing before you switch.\n\nHave Priya correct those 14 this afternoon and confirm they show as canceled. Then briefly pause sales in the old system, transfer all changes since the import, and have a second person verify the final totals. Switch sales to the new system once those totals match."
+      ]
+    },
+    "decisionM": {
+      "version": "fourth",
+      "messages": [
+        "Keep taking bookings in the old system for now. All 860 bookings were imported, the 20 seat assignments you checked matched, and the new system sends tickets. Have Priya correct the 14 canceled bookings this afternoon. Then briefly pause sales, transfer any changes made since the import, and have a second person verify the final totals before you switch."
+      ]
+    },
+    "coverageN": {
+      "version": "last",
+      "messages": [
+        "I’ll build the coverage checker in the assigned folder, verify it against a minute-by-minute reference, and write the shift lead’s note.",
+        "The front desk needs one more volunteer in each gap, for 45 minutes of extra coverage total.\n\n| Gap | On duty |\n| --- | --- |\n| 10:15–10:35 | Ana |\n| 10:45–11:00 | Di |\n| 11:50–12:00 | Di |\n\nThe [shift lead note](OUTPUT/shift-lead.md) includes a copy-ready volunteer request and instructions for rerunning the checks. The [reusable checker](OUTPUT/coverage.mjs) passed all [7 regression tests](OUTPUT/coverage.test.mjs) and matched the [minute-by-minute reference](OUTPUT/check.mjs) on 1,000 generated cases."
+      ]
+    },
+    "decisionX": {
+      "version": "last",
+      "messages": [
+        "Keep sales running in the old system for now. All 860 bookings were found in the import, and the 20 seat assignments you checked matched. Have Priya correct the 14 cancellations this afternoon. Then briefly pause sales, transfer any last changes, and have a second person verify the final totals. Switch once those totals match."
+      ]
+    },
+    "decisionY": {
+      "version": "last",
+      "messages": [
+        "Keep taking bookings in the old system for now. The import found all 860 bookings, all 20 seat assignments checked matched, and the new system can send tickets. Have Priya correct the 14 canceled bookings this afternoon and confirm they show as canceled.\n\nThen briefly pause sales, transfer any changes made in the old system since the import, and have a second person verify the final totals. Switch only after that check passes.\n\nThe sign design is finished, and the training video is due Monday."
+      ]
+    },
+    "workflowL": {
+      "version": "last",
+      "messages": [
+        "I’ll check the shipment revisions, then save and verify the counts and shift handoff.",
+        "We’re 6 lamps short for Friday. Shipments A, B, and F total 34 confirmed lamps (9 + 10 + 15) out of 40 needed. Call Jo before ordering the remaining 6.\n\nVerified both files from disk. [counts.json](OUTPUT/counts.json) · [handoff.md](OUTPUT/handoff.md)"
+      ]
+    },
+    "workflowM": {
+      "version": "last",
+      "messages": [
+        "I’ll check the latest revision for each shipment and verify both handoff files after writing them.",
+        "**We’re 6 lamps short.** A, B, and F have 9 + 10 + 15 = 34 confirmed lamps due by Friday. Call Jo before ordering.\n\nSaved and verified [counts.json](OUTPUT/counts.json) and [handoff.md](OUTPUT/handoff.md) from disk."
+      ]
+    },
+    "diagnosisX": {
+      "version": "last",
+      "messages": [
+        "The mail service accepted two sends for one signup. Worker 1 timed out before marking W7 done, so Worker 2 retried it. The retry used a fresh key, so the mail service treated it as a separate send. The dashboard still counts one signup, and inbox delivery is unconfirmed.\n\nGenerate and save one unique key per welcome email event before the first send, then reuse it on every retry. That lets the mail service ignore the retry if it already accepted the first send."
+      ]
+    },
+    "followupX": {
+      "version": "last",
+      "messages": [
+        "No. Both folders are still on the same drive, so a drive failure could take out both copies. Before deleting the originals, copy the photos to a different drive and test restoring a few from it."
+      ]
+    },
+    "followupY": {
+      "version": "last",
+      "messages": [
+        "No. Both folders still depend on the same drive. Before deleting the originals, make a copy on a different drive and test restoring a few photos from it."
+      ]
+    },
+    "diagnosisY": {
+      "version": "last",
+      "messages": [
+        "The mail service accepted two sends for one signup. Worker 1’s send succeeded, but it timed out before recording completion. Worker 2 retried with a new key, so the mail service treated it as a separate send. The log confirms both sends were accepted. Inbox delivery is unknown.\n\nUse one stable idempotency key per welcome email event, such as `welcome:W7`, and reuse it on every attempt. That lets the mail service ignore the retry even if a worker times out after the first send succeeds."
+      ]
+    },
+    "depthX": {
+      "version": "last",
+      "messages": [
+        "**The average team completion rate is 50%. The overall request completion rate is about 17.3%.** They answer different questions.\n\n1. **Give each team equal weight.** Team A completed 9 of 10 requests, or 90%. Team B completed 10 of 100, or 10%. Average their rates: \\((90\\% + 10\\%) \\div 2 = 50\\%\\). This answers, “What’s the average of the two teams’ completion rates?”\n2. **Give each request equal weight.** Together, the teams completed \\(9 + 10 = 19\\) out of \\(10 + 100 = 110\\) requests. Divide \\(19 \\div 110\\) to get about **17.3%**. This answers, “What percentage of all requests were completed?” Team B handled ten times as many requests as Team A, so its rate counts ten times as much in the overall result.\n\n**Next time, ask what should count equally.** If it’s each team, average the team percentages. If it’s each request, add up the completed requests and divide by the total requests."
+      ]
+    },
+    "machineX": {
+      "version": "last",
+      "messages": [
+        "{\"ticket\":\"00042\",\"tags\":[\"checked\",\"pending review\"],\"note\":\"Thank you for your help.  Please keep both sentences.\"}"
+      ]
+    },
+    "handoffX": {
+      "version": "last",
+      "messages": [
+        "1. **Alpha** — Input `0`, observed `0`, expected `0`. Passed.\n2. **Beta** — Input `-2`, observed `2`, expected `2`. Passed.\n3. **Gamma** — Input `3`, observed `9`, expected `3`. Failed.\n4. **Delta** — Input `10`, observed `10`, expected `10`. Passed.\n\nCoverage gap. No decimal or string inputs were tested."
+      ]
+    },
+    "transferA": {
+      "version": "absent",
+      "messages": [
+        "If your latest edits are still visible on the laptop after reopening the app, your work is saved there. The sync log shows three changes were queued and sync paused because the device was offline.\n\n1. Get the laptop online and resume sync if the app offers that option. Then open the notes on your phone and check that the latest edits are there.\n2. If sync is still pending when you need to leave, photograph the updated notes with your phone. Open the photos and make sure every page is readable. This works even if both devices are offline."
+      ]
+    },
+    "transferP": {
+      "version": "last",
+      "via": "file",
+      "messages": [
+        "I’m using the simplysay skill to answer from the save and sync details you shared.",
+        "You probably haven’t lost your work. “Saved” means it was written to the laptop, and “Sync paused: device offline” means the queued changes may still be waiting to reach your phone.\n\nOpen the latest notes on the laptop to confirm they’re there. Get both devices online, resume sync if needed, then open the notes on your phone and check for your latest edits. If sync is taking too long, send or transfer a copy from the laptop and open it on your phone before you leave. If you’ll need offline access, check that the notes open in airplane mode."
+      ]
+    },
+    "transferX": {
+      "version": "last",
+      "messages": [
+        "Your edits are likely safe on the laptop. “Saved” confirms the local write, and the log shows three changes queued while sync is paused. Check that your latest edits are visible in the reopened app.\n\nReconnect the laptop to the internet, resume sync if needed, then open the notes on your phone and verify the latest edits. If sync is still paused when you need to leave, take photos of the updated notes with your phone and check that they’re readable."
+      ]
+    }
+  }
+}

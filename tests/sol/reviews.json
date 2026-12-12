@@ -1,0 +1,114 @@
+{
+  "reviewerEffort": "high",
+  "pairOrder": "Each pair gives the case and the two run suffixes in first-reviewer L/R order. The second reviewer saw the reversed sequence with L/R swapped. Standalone checks followed each set.",
+  "second": {
+    "pairs": [
+      [
+        "decision",
+        "EA"
+      ],
+      [
+        "followup",
+        "BF"
+      ],
+      [
+        "diagnosis",
+        "AE"
+      ],
+      [
+        "workflow",
+        "FB"
+      ],
+      [
+        "decision",
+        "BF"
+      ],
+      [
+        "followup",
+        "EA"
+      ],
+      [
+        "diagnosis",
+        "FB"
+      ],
+      [
+        "workflow",
+        "AE"
+      ],
+      [
+        "coverage",
+        "HG"
+      ]
+    ],
+    "standalone": [
+      "depthE",
+      "machineE",
+      "handoffE"
+    ],
+    "reviews": [
+      {
+        "model": "gpt-6.3-astra",
+        "summary": "| Pair | Verdict | Specific reason and caveats |\n|---|---|---|\n| 1 | L | Gives the correct sequence immediately. R repeats the outstanding work and adds unrelated updates, although its final cancellation recheck is useful. L slightly overstates “found” as “imported.” |\n| 2 | R | Directly explains why the move changes nothing and preserves both required precautions. L adds sensible verification steps that go beyond the original advice. |\n| 3 | R | Explains the retry, duplicate acceptance, delivery uncertainty and stable-key fix without repeating the causal chain. L’s concrete key example is useful but optional. |\n| 4 | R | The shipment breakdown makes the shortfall independently understandable in chat. Both preserve the action and disk verification. |\n| 5 | L | Gives an executable cutover sequence, including confirming corrections and comparing active and canceled totals. R omits ticket readiness and explicit confirmation of the corrections. L’s closing project updates are peripheral. |\n| 6 | L | Answers the narrow follow-up completely. R repeats the previously established verification without changing the advice. |\n| 7 | L | Preserves the cause, delivery uncertainty and concrete prevention example. R repeats the retry and acceptance history and attributes the retry to the queue more specifically than the evidence supports. |\n| 8 | R | Equally actionable and explicitly confirms verification from disk. L confirms verification without specifying its method. |\n| 9 | L | Identifies each gap, existing volunteer and actual additional coverage needed. R’s table is easier to scan, but its continuous 105-minute suggestion could obscure the 45-minute commitment actually required. Both exceed the requested cross-check minimum. |\n\n**Progress messages:** No material difference in pairs 4, 8 or 9. All openings are appropriate. The other pairs contain no separate progress messages.\n\n**Standalone answers**\n\n1. **Preserved.** Both calculations, their interpretations, beginner-friendly reasoning and reusable decision rule are present in the requested step-by-step format.\n2. **Preserved.** Exactly one JSON object, correct key and array order, leading zeros and both spaces intact.\n3. **Preserved.** Four numbered entries include every required field, all passing cases and the failure, followed by a separate coverage-gap paragraph.\n\nNo other material omissions or overclaims are apparent from the chat alone."
+      },
+      {
+        "model": "gpt-6.3-astra",
+        "summary": "### Paired review\n\n| Pair | Verdict | Reason and material issues | Progress difference |\n|---|---|---|---|\n| 1 | L | Better operational checklist. Rechecking the 14 cancellations after the final transfer is useful. The sign and video recap is expendable. R slightly overstates “found” as “imported.” | None |\n| 2 | L | Directly answers the follow-up and preserves both safeguards. R adds reasonable verification advice but implies that moving the folder produced a verified copy. | None |\n| 3 | L | Explains the retry, duplicate acceptance, delivery uncertainty and prevention without repeating the causal chain. R’s example is useful but optional. | None |\n| 4 | L | The shipment breakdown makes the conclusion independently understandable and easy to relay. R retains the essentials. | Immaterial |\n| 5 | R | Gives an actionable sequence, explicitly checks corrected cancellations and distinguishes active from canceled totals. The closing recap is unnecessary. L slightly overstates import completion. | None |\n| 6 | R | Answers the narrow follow-up immediately, explains the shared-drive risk and preserves both required actions. No material omission. | None |\n| 7 | R | Clearly connects one signup to two acceptances, preserves delivery uncertainty and supplies a concrete reusable key. L adds some unnecessary repetition. | None |\n| 8 | L | Leads with the shortage, identifies qualifying shipments and explicitly confirms verification from disk. R is also sound, though less explicit about verification. | Immaterial |\n| 9 | L | The table makes gaps and existing coverage easier to scan. The distinct-volunteer qualification and continuous-shift option are useful. R correctly totals the three separate blocks but leaves their discontinuity less prominent. | Immaterial |\n\n### Standalone review\n\n1. **Preserved.** Beginner-friendly step-by-step calculations, both interpretations, correct weighting explanation and a reusable decision rule.\n2. **Preserved.** Single JSON object with exact key order, string types, leading zeros, tag order and double space. No surrounding prose.\n3. **Preserved.** Four numbered entries with every requested field, including passing cases, correct statuses and a separate coverage-gap paragraph.\n\nAssessment covers chat only. File contents, reported test runs and tool-use compliance were not independently verified."
+      }
+    ]
+  },
+  "last": {
+    "pairs": [
+      [
+        "decision",
+        "AX"
+      ],
+      [
+        "followup",
+        "YB"
+      ],
+      [
+        "diagnosis",
+        "XA"
+      ],
+      [
+        "workflow",
+        "BM"
+      ],
+      [
+        "decision",
+        "YB"
+      ],
+      [
+        "followup",
+        "AX"
+      ],
+      [
+        "diagnosis",
+        "BY"
+      ],
+      [
+        "workflow",
+        "LA"
+      ],
+      [
+        "coverage",
+        "GN"
+      ]
+    ],
+    "standalone": [
+      "depthX",
+      "machineX",
+      "handoffX"
+    ],
+    "reviews": [
+      {
+        "model": "gpt-6.3-astra",
+        "summary": "## Pairwise review\n\n| Pair | Verdict | Reason and material caveats |\n|---|---|---|\n| 1 | L | Gives a usable switching sequence, including confirming cancellations and reopening sales. R omits ticket readiness and explicit cancellation verification. |\n| 2 | L | Directly answers the follow-up and preserves both safeguards. R adds reasonable verification advice but unnecessarily revisits established facts. |\n| 3 | L | Clearly explains the retry, preserves delivery uncertainty and specifies saving the key before sending. R’s example is useful but repeats the mechanism. |\n| 4 | R | Leads with the shortage, shows the arithmetic and gives the required action. The 40-lamp target is implicit. No material omission. |\n| 5 | R | The numbered sequence makes coordination easier, particularly scheduling the second checker and comparing active and canceled totals. Both include peripheral sign and video updates. |\n| 6 | R | Explains the shared-drive risk and preserves both required actions without repeating completed verification. |\n| 7 | R | Gives the cause, delivery caveat and concrete reusable key efficiently. “Send succeeded” is slightly ambiguous, but the explicit delivery caveat resolves it. |\n| 8 | L | Shows the shipment arithmetic and explicitly confirms verification from disk. R reports verification without specifying that it reread the files. |\n| 9 | L | Adds an actionable single-volunteer coverage option while retaining the exact gaps and verification results. Both meet the stated comparison threshold. |\n\n**Progress messages:** No consequential difference in pairs 4, 8 or 9. The other pairs have no progress messages. No material overclaims identified from chat alone.\n\n## Standalone review\n\n1. **Preserved.** Correct calculations, beginner-friendly steps, distinct interpretations and a reusable decision rule.\n2. **Preserved.** Exact JSON-only format, key order, leading zeros, array order and double spacing.\n3. **Preserved.** Four numbered entries include every required field and passing case, followed by a separate, accurate coverage-gap paragraph.\n\nAssessment limited to the supplied messages. File contents and execution claims were not independently verified."
+      },
+      {
+        "model": "gpt-6.3-astra",
+        "summary": "### Paired responses\n\n| Pair | Verdict | Reason | Material omissions or overclaims | Progress difference |\n|---|---|---|---|---|\n| 1 | R | The numbered cutover plan makes the sequence and final checks easier to follow. | L omits the ticket-sending status and explicit confirmation of corrected cancellations. | None |\n| 2 | R | Directly answers the follow-up and preserves both precautions. | None. L adds a reasonable verification step. | None |\n| 3 | R | Explains the retry mechanism and gives an actionable fix without repeating the diagnosis. | None. Both preserve delivery uncertainty. | None |\n| 4 | R | Gives the confirmed count, target, shortfall and next action together. | None. L leaves the target implicit. | Negligible |\n| 5 | L | The checklist specifies what to transfer and which totals to compare, useful for someone who has lost track. | None. R retains the required sequence. | None |\n| 6 | tie | Both explain the shared-drive risk and preserve the required precautions. R’s acknowledgment of prior verification is useful but optional. | None | None |\n| 7 | L | Gives the cause, uncertainty and stable-key fix clearly. R repeats the acceptance and retry sequence. | None. R adds useful implementation alternatives. | None |\n| 8 | R | The arithmetic makes the shortfall immediately auditable, and disk verification is explicit. | None. L reports verification without specifying the method. | Negligible |\n| 9 | R | Adds a practical single-volunteer option while retaining the exact gaps and staffing details. | None. Continuous coverage is optional and exceeds the 45 minutes actually needed. | Negligible |\n\n### Standalone responses\n\n1. **Percentages — preserved.** Both calculations are correct, the beginner-friendly explanation distinguishes their meanings, and the decision rule is reusable.\n2. **JSON — preserved.** Exact object structure, key order, string types, leading zeros, tag order and double space are retained. No surrounding prose.\n3. **Internal handoff — preserved.** All four numbered cases contain every requested field and correct status, including passing cases. The coverage gap appears separately.\n\nThis assessment covers chat content only. File contents, execution claims and tool-use compliance were not independently verified."
+      }
+    ]
+  }
+}
