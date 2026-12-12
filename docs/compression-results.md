@@ -1,3 +1,5 @@
+<a href="../README.md"><img src="brand/favicon.svg" align="right" width="40" height="40" alt="SimplySay home"></a>
+
 # Visible words across whole conversations
 
 December 12, 2026 · [Portable skill](../skills/simplysay/SKILL.md) · [Replay](../tests/compression/README.md)

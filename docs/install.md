@@ -1,3 +1,5 @@
+<a href="../README.md"><img src="brand/favicon.svg" align="right" width="40" height="40" alt="SimplySay home"></a>
+
 # Set up SimplySay
 
 Start with the [single source file](../skills/simplysay/SKILL.md). Use its **body** for a prompt or its **whole folder** for an Agent Skills installer. Choose one delivery method per context. Changing providers behind an agent doesn't require a different file.

@@ -1,3 +1,5 @@
+<a href="../README.md"><img src="brand/favicon.svg" align="right" width="40" height="40" alt="SimplySay home"></a>
+
 # Check a change without model calls
 
 [CI](../.github/workflows/ci.yml) verifies setup on Windows and Linux. It uses read-only repository access and needs no model credentials. The portable skill itself needs neither Node.js nor Python.

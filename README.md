@@ -1,4 +1,9 @@
-# SimplySay
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/artwork/logo-dark.svg">
+    <img src="docs/brand/artwork/logo.svg" alt="SimplySay" width="296">
+  </picture>
+</h1>
 
 SimplySay trims repetition and routine narration from replies to people. It asks the agent to lead with the answer, keep the evidence needed to act, and expand when you ask for detail. It leaves code, files, copy-ready text, machine output and internal handoffs alone.
 
@@ -42,7 +47,7 @@ node simplysay.mjs enable ../my-project/AGENTS.md
 
 The helper also supports `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md`. Repeat `enable` to update. To undo a helper change, use `disable` for an instruction file or `uninstall` for a skills directory, with the same path.
 
-[Setup guide](docs/install.md) · [Hosted uploads and APIs](docs/install.md#hosted-skills-and-apis) · [Updates and removal](docs/install.md#update-or-remove) · [CI and local checks](docs/checks.md)
+[Setup guide](docs/install.md) · [Hosted uploads and APIs](docs/install.md#hosted-skills-and-apis) · [Updates and removal](docs/install.md#update-or-remove) · [CI and local checks](docs/checks.md) · [Logo and icons](docs/brand/)
 
 ## What changed in testing
 

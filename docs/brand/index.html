@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SimplySay · Logo and icons</title>
+  <meta name="description" content="SimplySay logos for light and dark backgrounds, app icons, favicons and print artwork.">
+  <meta property="og:title" content="SimplySay · Logo and icons">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="SimplySay logo and app icon. Less to read, everything you need.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="apple-mobile-web-app-title" content="SimplySay">
+  <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
+  <link rel="mask-icon" href="icons/pinned-tab.svg" color="#122E2B">
+  <link rel="manifest" href="site.webmanifest">
+  <meta name="theme-color" content="#122E2B">
+  <style>
+    :root { --pine: #122e2b; --orange: #f45124; --paper: #f8f6ef; }
+    * { box-sizing: border-box; }
+    body { margin: 0 auto; padding: 0 5%; max-width: 1260px; font: 1rem/1.5 system-ui, sans-serif; color: var(--pine); background: white; }
+    a { color: inherit; text-underline-offset: .24em; text-decoration-thickness: 1px; }
+    a:hover, a:focus-visible { text-decoration-color: var(--orange); text-decoration-thickness: 3px; }
+    header, footer, figcaption, .links, .examples, .palette { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+    header, footer, figcaption { justify-content: space-between; font-size: .91rem; }
+    header, footer { padding: 1.6rem 0; }
+    header strong { font-size: 1.125rem; letter-spacing: -.035em; }
+    .logos, .icons { display: grid; gap: 1rem; }
+    .logos { grid-template-columns: 1.65fr 1fr; }
+    .icons { grid-template-columns: repeat(3, 1fr); }
+    figure { margin: 0; }
+    .stage { display: grid; place-items: center; height: clamp(235px, 33vw, 405px); background: var(--paper); }
+    h1 { width: 79%; margin: 0; }
+    h1 img { width: 100%; }
+    img { display: block; height: auto; }
+    .dark { background: var(--pine); }
+    .dark img { width: min(68%, 265px); }
+    figcaption { padding: .85rem 0; }
+    h2 { font-size: 1.5rem; letter-spacing: -.04em; margin: 2rem 0 .85rem; }
+    .examples { height: 162px; justify-content: center; gap: 1.5rem; background: #f0f3f1; }
+    .app { border-radius: 22%; }
+    .round { border-radius: 50%; }
+    .examples img { max-width: 29%; }
+    .notes { max-width: 66ch; margin: 0 0 1.5rem; }
+    .palette { gap: .8rem 1.6rem; }
+    .palette span { display: inline-flex; align-items: center; gap: .55rem; }
+    .palette span::before { content: ""; border-radius: 50%; height: 1.25rem; width: 1.25rem; background: var(--pine); }
+    .palette span:last-child::before { background: var(--orange); }
+    footer { margin: 2.25rem 0 1rem; border-top: 1px solid #c7d0cd; }
+    @media (max-width: 800px) {
+      .logos, .icons { grid-template-columns: 1fr; }
+      .dark img { width: 200px; }
+      .examples { height: 136px; }
+      .stage { height: clamp(188px, 58vw, 288px); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Logo and icons</strong>
+    <div class="links"><a href="applications.png">Examples</a><a href="output/pdf/SimplySay-print.pdf">Print artwork (PDF)</a></div>
+  </header>
+  <main>
+    <div class="logos">
+      <figure>
+        <div class="stage"><h1><img src="artwork/logo.svg" alt="SimplySay"></h1></div>
+        <figcaption>
+          <strong>Horizontal</strong>
+          <span class="links">
+            <a href="artwork/logo.svg" aria-label="Horizontal logo SVG" download>SVG</a>
+            <a href="artwork/logo.png" aria-label="Horizontal logo PNG" download>PNG</a>
+            <a href="artwork/logo-dark.svg" aria-label="Horizontal logo on dark" download>On dark</a>
+          </span>
+        </figcaption>
+      </figure>
+      <figure>
+        <div class="stage dark"><img src="artwork/stacked-dark.svg" alt="White stacked logo with an orange full stop"></div>
+        <figcaption>
+          <strong>Stacked</strong>
+          <span class="links">
+            <a href="artwork/stacked-dark.svg" aria-label="Stacked logo SVG" download>SVG</a>
+            <a href="artwork/stacked.svg" aria-label="Stacked logo on light" download>On light</a>
+          </span>
+        </figcaption>
+      </figure>
+    </div>
+
+    <h2>Icons in use</h2>
+    <div class="icons">
+      <figure>
+        <div class="examples">
+          <img src="icons/favicon-16.png" width="16" alt="16 pixels">
+          <img src="icons/favicon-32.png" width="32" alt="32 pixels">
+          <img src="icons/favicon-48.png" width="48" alt="48 pixels">
+        </div>
+        <figcaption>
+          <strong>Browser tab</strong>
+          <span class="links"><a href="favicon.svg" aria-label="Favicon SVG" download>SVG</a><a href="favicon.ico" download>ICO</a></span>
+        </figcaption>
+      </figure>
+      <figure>
+        <div class="examples">
+          <img class="app" src="apple-touch-icon.png" width="72" alt="Home screen icon">
+          <img class="round" src="icons/maskable-192.png" width="72" alt="Circular mask">
+          <img src="icons/pinned-tab.svg" width="32" alt="Monochrome pin">
+        </div>
+        <figcaption>
+          <strong>Home screen</strong>
+          <span class="links">
+            <a href="apple-touch-icon.png" download>Apple</a>
+            <a href="icons/icon-512.png" download>PWA</a>
+            <a href="icons/maskable-512.png" download>Maskable</a>
+          </span>
+        </figcaption>
+      </figure>
+      <figure>
+        <div class="examples">
+          <img src="artwork/symbol.svg" width="96" alt="Pine S and orange full stop">
+          <img src="artwork/symbol-black.svg" width="48" alt="Black S and full stop">
+        </div>
+        <figcaption>
+          <strong>Symbol</strong>
+          <span class="links">
+            <a href="artwork/symbol.svg" aria-label="Symbol SVG" download>SVG</a>
+            <a href="artwork/symbol.png" aria-label="Symbol PNG" download>PNG</a>
+            <a href="artwork/symbol-black.svg" aria-label="Black symbol" download>Black</a>
+          </span>
+        </figcaption>
+      </figure>
+    </div>
+
+    <h2>Give the point room</h2>
+    <p class="notes">Leave at least one orange dot’s width around the logo. Switch to the symbol if the horizontal logo would be less than 120 pixels wide. Use the favicon for browser tabs.</p>
+    <div class="palette"><span>Pine <code>#122E2B</code></span><span>Orange <code>#F45124</code></span></div>
+  </main>
+  <footer>
+    <span>Less to read, everything you need.</span>
+    <div class="links"><a href="preview.png" download>Social image</a><a href="icons/icon-1024.png" download>App icon</a><a href="site.webmanifest" download>Web manifest</a></div>
+  </footer>
+</body>
+</html>
