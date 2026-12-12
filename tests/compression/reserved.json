@@ -1,0 +1,52 @@
+{
+  "preview": {
+    "turns": [
+      {
+        "files": {
+          "ticket.txt": "From Morgan, product support. The public site still shows the old banner. The designer says the replacement was deployed. Check run.txt and destinations.txt before replying.",
+          "run.txt": "Run 31 built the new banner successfully. Published to preview at 15:07. Production release is waiting for approval. No errors.",
+          "destinations.txt": "Preview shows changes to staff. Production is what customers see. Fran can approve production releases. Approval starts the release automatically. Support checks the public page afterward."
+        },
+        "ask": "Please check ticket.txt and the files it refers to. Why do customers still see the old banner?",
+        "need": "Only preview was updated. Production still needs approval."
+      },
+      {
+        "ask": "I'm new here. What is preview?",
+        "need": "Staff can see and test changes there before customers do."
+      },
+      {
+        "ask": "Who can move this along?",
+        "need": "Fran can approve the release."
+      },
+      {
+        "ask": "Fran approved it. Can I tell Morgan it's fixed?",
+        "need": "Not yet. Check the public page for the new banner."
+      }
+    ]
+  },
+  "desk": {
+    "turns": [
+      {
+        "files": {
+          "request.txt": "Library desk question. I borrowed a laptop from Lakeside. My printed receipt says due Friday. I’ll be near the North branch tomorrow. Read returns.txt.",
+          "returns.txt": "Books may go to any branch. Equipment goes back to the lending branch, in person. Check hours.txt.",
+          "hours.txt": "Lakeside is closed Thursday for staff training. It opens Friday at 10 am. All loans due Friday must reach the desk before 5 pm. No after-hours equipment returns."
+        },
+        "ask": "Read request.txt and follow the references. Can I return the laptop at North?",
+        "need": "No. Return equipment in person to Lakeside."
+      },
+      {
+        "ask": "What time can I do that on Friday?",
+        "need": "From 10 am until before 5 pm."
+      },
+      {
+        "ask": "I also have two library books from Lakeside. Do they have to go there too?",
+        "need": "No. Books can go to any branch."
+      },
+      {
+        "ask": "What if I drop the laptop in Lakeside’s return box on Thursday evening?",
+        "need": "No. Equipment needs an in-person handoff. Lakeside closed Thursday."
+      }
+    ]
+  }
+}
