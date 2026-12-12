@@ -23,5 +23,13 @@
   },
   "workflow": {
     "route": "Read start.txt and follow the references to the final sign-off. The fair coordinator needs to know which entrance can take deliveries at 9, where to collect the key, and what still needs checking. Check the source notes yourself. Do not book or contact anyone."
+  },
+  "confirmation": {
+    "deadline": "Our membership letters say renewal applications must arrive by 5 pm on 14 May. We accept email, and the office printer is broken. The year is missing from my copy. I was going to put my form in the post that afternoon. Is that enough? What should I do?",
+    "access": "You said our new editor could publish the festival page once the owner approved the words and the photographer cleared the picture. I now have approval for the words, but the photographer hasn't replied. The editor can also remove the picture. Can we publish today?",
+    "handover": "You just investigated my failed export. The job log shows 92 of 100 rows written, then a timeout. You found no retry or later success in the log. You didn't inspect the exported file and can't run the job again. I was out when you were working and missed the updates. Can I send the export to our client? What should I check?",
+    "why": "Our volunteer roster reports 44 people. I counted only 32 different names. The app counts one row per person per shift. We have permanent volunteer IDs, and some people share names. How should I get the true volunteer count for the week, and why?",
+    "fallback": "Our train arrives at 8:45. The last shuttle to the retreat leaves at 8:40. A coach leaves at 9:10 but requires an advance reservation. We haven't reserved. We won't have phone service when we arrive. The website also lists a bike route, but we have suitcases. How should we get there?",
+    "priority": "I can do one task before tomorrow's public signup opens. The registration email uses last year's photo but shows the right date. The public signup link leads to a form that staff can open but visitors can't. Which fix comes first? How will I know it's fixed?"
   }
 }

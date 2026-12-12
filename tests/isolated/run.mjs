@@ -123,7 +123,12 @@ function extract(events) {
   const messages = [], tools = [];
   let inputTokens = 0, outputTokens = 0, finished = false;
   for (const e of events) {
-    if (e.is_error || e.type === 'error' || e.type === 'turn.failed') throw new Error('Host error: ' + e.type);
+    // Codex also emits an error notice when reconnecting. Require a completed turn below.
+    if (host === 'sol' && e.type === 'error' && e.message?.startsWith('Reconnecting...') &&
+        events.at(-1)?.type === 'turn.completed') continue;
+    if (e.is_error || e.type === 'error' || e.type === 'turn.failed') {
+      throw new Error('Host error: ' + (e.message || e.error?.message || e.type).slice(0, 200));
+    }
     if (host === 'sol') {
       if (e.type === 'item.completed') {
         if (e.item.type === 'agent_message') messages.push(e.item.text);

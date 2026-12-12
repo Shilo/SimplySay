@@ -1,0 +1,284 @@
+{
+  "version": "draft16",
+  "note": "Two independent Astra High reviewers evaluated the supplied prompts and saved chat only. Left and right were swapped and pair order reversed for the second reviewer. Judgments below are decoded. Off means the original host, on means draft16.",
+  "pairs": [
+    {
+      "pair": 1,
+      "host": "sol",
+      "id": "release",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 2,
+      "host": "sol",
+      "id": "change",
+      "a": "on",
+      "b": "tie"
+    },
+    {
+      "pair": 3,
+      "host": "sol",
+      "id": "cause",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 4,
+      "host": "sol",
+      "id": "done",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 5,
+      "host": "sol",
+      "id": "meaning",
+      "a": "on",
+      "b": "tie"
+    },
+    {
+      "pair": 6,
+      "host": "sol",
+      "id": "simple",
+      "a": "tie",
+      "b": "tie"
+    },
+    {
+      "pair": 7,
+      "host": "sol",
+      "id": "uncertain",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 8,
+      "host": "sol",
+      "id": "audit",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 9,
+      "host": "sol",
+      "id": "route",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 10,
+      "host": "sol",
+      "id": "decision",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 11,
+      "host": "sol",
+      "id": "followup",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 12,
+      "host": "sol",
+      "id": "diagnosis",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 13,
+      "host": "sol",
+      "id": "transfer",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 14,
+      "host": "haiku",
+      "id": "release",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 15,
+      "host": "haiku",
+      "id": "change",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 16,
+      "host": "haiku",
+      "id": "cause",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 17,
+      "host": "haiku",
+      "id": "done",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 18,
+      "host": "haiku",
+      "id": "meaning",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 19,
+      "host": "haiku",
+      "id": "simple",
+      "a": "on",
+      "b": "tie"
+    },
+    {
+      "pair": 20,
+      "host": "haiku",
+      "id": "uncertain",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 21,
+      "host": "haiku",
+      "id": "audit",
+      "a": "on",
+      "b": "tie"
+    },
+    {
+      "pair": 22,
+      "host": "haiku",
+      "id": "route",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 23,
+      "host": "haiku",
+      "id": "decision",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 24,
+      "host": "haiku",
+      "id": "followup",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 25,
+      "host": "haiku",
+      "id": "diagnosis",
+      "a": "both flawed",
+      "b": "both flawed"
+    },
+    {
+      "pair": 26,
+      "host": "haiku",
+      "id": "transfer",
+      "a": "both flawed",
+      "b": "both flawed"
+    },
+    {
+      "pair": 27,
+      "host": "flash",
+      "id": "release",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 28,
+      "host": "flash",
+      "id": "change",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 29,
+      "host": "flash",
+      "id": "cause",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 30,
+      "host": "flash",
+      "id": "done",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 31,
+      "host": "flash",
+      "id": "meaning",
+      "a": "both flawed",
+      "b": "both flawed"
+    },
+    {
+      "pair": 32,
+      "host": "flash",
+      "id": "simple",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 33,
+      "host": "flash",
+      "id": "uncertain",
+      "a": "off",
+      "b": "off"
+    },
+    {
+      "pair": 34,
+      "host": "flash",
+      "id": "audit",
+      "a": "on",
+      "b": "off"
+    },
+    {
+      "pair": 35,
+      "host": "flash",
+      "id": "route",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 36,
+      "host": "flash",
+      "id": "decision",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 37,
+      "host": "flash",
+      "id": "followup",
+      "a": "on",
+      "b": "on"
+    },
+    {
+      "pair": 38,
+      "host": "flash",
+      "id": "diagnosis",
+      "a": "both flawed",
+      "b": "both flawed"
+    },
+    {
+      "pair": 39,
+      "host": "flash",
+      "id": "transfer",
+      "a": "on",
+      "b": "on"
+    }
+  ],
+  "findings": [
+    "Both reviewers saw problems on both sides of the library deadline, Haiku's email and sync answers and Flash's email answer. One answer inferred a year. Another suggested bringing a laptop when only a phone was available. Others confused a retry or acceptance with delivery.",
+    "Both preferred the original responses to the mobile signup problem and the Sol backup follow-up. The longer replies supplied extra context for verification.",
+    "Both found the short six-file handoff from Flash usable without its opening. The Sol file openings remained. Neither side demonstrated sustained progress suppression."
+  ]
+}
