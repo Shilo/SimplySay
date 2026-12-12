@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Portable skill (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /simplysay.mjs
+            /skills/
+            /tools/stage-checks.py
+            /tests/
+            !AGENTS.md
+            !CLAUDE.md
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Stage outside the checkout
+        run: python tools/stage-checks.py "${{ runner.temp }}/simplysay"
+
+      - name: Check installation, upgrade and removal
+        working-directory: ${{ runner.temp }}/simplysay
+        run: node --test tests/setup.test.mjs
+
+      - name: Check the upload ZIP against the source
+        working-directory: ${{ runner.temp }}/simplysay
+        shell: python
+        run: |
+          from pathlib import Path
+          from zipfile import ZipFile
+          from subprocess import run
+          import sys
+          run([sys.executable, "-m", "zipfile", "-c", "simplysay.zip", "skills/simplysay"], check=True)
+          with ZipFile("simplysay.zip") as bundle:
+              assert bundle.namelist() == ["simplysay/", "simplysay/SKILL.md"]
+              assert bundle.read("simplysay/SKILL.md") == Path("skills/simplysay/SKILL.md").read_bytes()
+
+      - name: Replay saved Sol checks
+        working-directory: ${{ runner.temp }}/simplysay
+        run: node tests/sol/report.mjs
+
+      - name: Replay saved prompt and session evidence
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}/simplysay
+        shell: bash
+        run: |
+          python -m pip install --only-binary=:all: tiktoken==0.14.0
+          python tests/isolated/report.py
+          python tests/sessions/report.py

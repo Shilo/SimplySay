@@ -2,33 +2,32 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { configure, instructions } from '../simplysay.mjs';
 
 const tool = fileURLToPath(new URL('../simplysay.mjs', import.meta.url));
+const stage = dirname(tool);
+for (let dir = stage; ; dir = dirname(dir)) {
+  for (const name of ['.git', 'AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md']) {
+    if (existsSync(join(dir, name))) throw new Error('Use tools/stage-checks.py outside projects and instruction trees.');
+  }
+  if (dir === dirname(dir)) break;
+}
 const run = (...args) => execFileSync(process.execPath, [tool, ...args], {
-  encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  cwd: stage, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 });
 
 test('the portable package has one file and both delivery modes use its full body', () => {
   const folder = new URL('../skills/simplysay/', import.meta.url);
   assert.deepEqual(readdirSync(folder), ['SKILL.md']);
   const file = readFileSync(new URL('SKILL.md', folder), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(file, /^---\nname: simplysay\ndescription: [^\n]+\n---\n/);
+  assert.match(file, /^---\nname: simplysay\ndescription: \S[^\n]{0,1023}\n---\n/);
   const body = file.slice(file.indexOf('\n---\n') + 5).trim();
   assert.ok(body.length > 0);
   assert.equal(run('print').trim(), body);
   assert.ok(configure(null, 'enable').includes(body));
-});
-
-test('when the project default is enabled, it matches the portable skill', () => {
-  const path = new URL('../AGENTS.md', import.meta.url);
-  if (!existsSync(path)) return;
-  const text = readFileSync(path, 'utf8');
-  if (text.includes('<!-- simplysay:')) assert.equal(text, configure(text, 'enable'));
 });
 
 test('repeating enable and disable restores missing, empty, LF, CRLF and Unicode files', () => {
@@ -62,13 +61,16 @@ test('abort on partial, duplicated or hand-edited blocks', () => {
 });
 
 test('CLI edits only the selected instruction file and removes its own newly created file', t => {
-  const folder = mkdtempSync(join(tmpdir(), 'simplysay-'));
+  const folder = mkdtempSync(join(stage, 'simplysay-'));
   const agents = join(folder, 'AGENTS.md');
   const claude = join(folder, 'CLAUDE.md');
+  const gemini = join(folder, 'GEMINI.md');
+  const copilot = join(folder, '.github', 'copilot-instructions.md');
   t.after(() => {
-    for (const path of [agents, claude]) {
+    for (const path of [agents, claude, gemini, copilot]) {
       try { unlinkSync(path); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     }
+    if (existsSync(dirname(copilot))) rmdirSync(dirname(copilot));
     rmdirSync(folder);
   });
   const existing = Buffer.from('Keep these project settings.\r\n');
@@ -83,13 +85,18 @@ test('CLI edits only the selected instruction file and removes its own newly cre
     unlinkSync(lock);
   }
   assert.throws(() => run('enable', join(folder, 'other.md')));
+  assert.throws(() => run('enable', join(folder, 'copilot-instructions.md')));
   assert.throws(() => run('enable', agents, claude));
-  for (const path of [agents, claude]) {
+  assert.match(run('disable', copilot), /Unchanged/);
+  assert.equal(existsSync(dirname(copilot)), false);
+  for (const path of [agents, claude, gemini, copilot]) {
     run('enable', path);
+    assert.ok(readFileSync(path, 'utf8').replace(/\r\n/g, '\n').includes(instructions));
     assert.match(run('enable', path), /Unchanged/);
     run('disable', path);
   }
-  assert.deepEqual(readdirSync(folder), ['AGENTS.md']);
+  assert.deepEqual(readdirSync(folder).sort(), ['.github', 'AGENTS.md']);
+  assert.deepEqual(readdirSync(dirname(copilot)), []);
   assert.deepEqual(readFileSync(agents), existing);
   const bad = Buffer.from([0xff, 0xfe, 0x41, 0x00]);
   writeFileSync(agents, bad);
@@ -98,7 +105,7 @@ test('CLI edits only the selected instruction file and removes its own newly cre
 });
 
 test('setup leaves linked instructions alone and preserves existing permissions', t => {
-  const folder = mkdtempSync(join(tmpdir(), 'simplysay-'));
+  const folder = mkdtempSync(join(stage, 'simplysay-'));
   const target = join(folder, 'AGENTS.md');
   const alias = join(folder, 'CLAUDE.md');
   t.after(() => {
@@ -122,4 +129,68 @@ test('setup leaves linked instructions alone and preserves existing permissions'
   }
   assert.throws(() => run('enable', alias), /original instruction file/);
   assert.equal(readFileSync(target, 'utf8'), 'Keep');
+});
+
+test('portable install and removal use one exact file and preserve local changes', t => {
+  const project = mkdtempSync(join(stage, 'project with spaces-'));
+  const root = join(project, '.agents', 'skills');
+  const folder = join(root, 'simplysay');
+  const file = join(folder, 'SKILL.md');
+  const extra = join(folder, 'other.md');
+  const source = readFileSync(join(stage, 'skills', 'simplysay', 'SKILL.md'));
+  t.after(() => {
+    for (const name of [extra, file]) if (existsSync(name)) unlinkSync(name);
+    for (const dir of [folder, root, dirname(root), project]) if (existsSync(dir)) rmdirSync(dir);
+  });
+  assert.match(run('uninstall', root), /Unchanged/);
+  assert.throws(() => run('install', root, '--replace', 'invalid'), /Usage/);
+  assert.throws(() => run('install', root, '--replace', 'a'.repeat(64)), /No existing/);
+  assert.equal(existsSync(root), false);
+  assert.match(run('install', root), /Installed/);
+  assert.match(run('install', root), /Unchanged/);
+  assert.deepEqual(readdirSync(root), ['simplysay']);
+  assert.deepEqual(readdirSync(folder), ['SKILL.md']);
+  assert.deepEqual(readFileSync(file), source);
+  writeFileSync(extra, 'Private');
+  assert.throws(() => run('uninstall', root), /unexpected files/);
+  assert.equal(readFileSync(extra, 'utf8'), 'Private');
+  unlinkSync(extra);
+  const previous = 'An older or locally edited skill\r\n';
+  const hash = createHash('sha256').update(previous).digest('hex');
+  writeFileSync(file, previous);
+  assert.throws(() => run('install', root), new RegExp('--replace ' + hash));
+  assert.throws(() => run('uninstall', root), /differs/);
+  assert.equal(readFileSync(file, 'utf8'), previous);
+  writeFileSync(file, previous + 'Concurrent edit');
+  assert.throws(() => run('install', root, '--replace', hash), /differs/);
+  assert.equal(readFileSync(file, 'utf8'), previous + 'Concurrent edit');
+  writeFileSync(file, previous);
+  run('install', root, '--replace', hash);
+  assert.deepEqual(readFileSync(file), source);
+  assert.match(run('uninstall', root), /Uninstalled/);
+  assert.deepEqual(readdirSync(root), []);
+});
+
+test('the installer refuses its own source and linked skill directories', t => {
+  const root = join(stage, 'skills');
+  for (const action of ['install', 'uninstall']) {
+    assert.throws(() => run(action, root), /source skill/);
+    assert.throws(() => run(action, join(root, 'simplysay')), /source skill/);
+  }
+  const target = mkdtempSync(join(stage, 'skills-'));
+  const alias = join(target, 'simplysay');
+  t.after(() => rmdirSync(target));
+  try {
+    symlinkSync(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  } catch (error) {
+    if (error.code !== 'EPERM') throw error;
+    t.diagnostic('Symlink creation unavailable');
+    return;
+  }
+  try {
+    assert.throws(() => run('install', target), /real directory/);
+    assert.throws(() => run('uninstall', target), /real directory/);
+  } finally {
+    unlinkSync(alias);
+  }
 });

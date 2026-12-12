@@ -6,37 +6,41 @@ After one staff member tested the lift twice, the organizer asked whether that w
 
 > No. A different staff member still needs to test the lift.
 
-The [portable skill](skills/simplysay/SKILL.md) is one Markdown file. A simple answer may take 5–15 words. This is a suggestion, never a limit. Required steps, uncertainty, safety and requested explanations take priority. It runs no hooks and calls no service. The host controls mandatory messages, tool displays and which instructions reach an agent.
+The [portable skill](skills/simplysay/SKILL.md) is one Markdown file. A simple answer may take 5–15 words. This is a suggestion, never a limit. Required steps, uncertainty, safety and requested explanations take priority.
 
-## Try it without project instructions
+## Use it with any agent or provider
 
-Run `node simplysay.mjs print` and put the output in the agent's session instructions. Without Node, copy from the `# SimplySay` heading through the end of the skill. This works with any host that accepts text instructions. Load it once per context and avoid duplicating it in each message.
+**Copy from [`# SimplySay`](skills/simplysay/SKILL.md#simplysay) through the end of the file.** Paste it into custom instructions, a project prompt or the first message of a chat. With Node.js, `node simplysay.mjs print` gives you the same text.
 
-**Subagents** can start with an independent context. If a child replies to the user, supply the same body with its task. For internal analysis, keep the full handoff and let the parent write the user-facing reply.
+This works as plain text wherever a service accepts instructions, including web chat, desktop apps, local models and APIs. The skill runs no code, needs no key and calls no service. Your host controls which instructions reach the model, required messages and tool displays.
 
-## Use it by default
+Subagents can start with separate instructions. Give the same text to a child that replies directly to a person. Keep internal handoffs complete.
 
-This checkout has SimplySay enabled through [AGENTS.md](AGENTS.md). To enable it in another project, run the following from this repository with Node.js. Replace the example path with the project's actual instruction file.
+## Install it once
+
+Choose **one** route. For an agent that supports [Agent Skills](https://agentskills.io/specification), you can run the optional [third-party installer](docs/install.md#cross-agent-installer) from your project and select your agent.
+
+```sh
+npx skills add Shilo/SimplySay --skill simplysay
+```
+
+Or copy the [simplysay folder](skills/simplysay/) into your agent's skills directory. For an offline install from this repository, use the [Node.js helper](simplysay.mjs) with your project's actual path.
+
+```sh
+node simplysay.mjs install ../my-project/.agents/skills
+```
+
+[Codex](https://learn.chatgpt.com/docs/build-skills), [Gemini CLI](https://geminicli.com/docs/cli/skills/), [OpenCode](https://opencode.ai/docs/skills/) and [GitHub Copilot](https://docs.github.com/en/copilot/concepts/customizations/agent-skills) document that directory. For [Claude Code](https://code.claude.com/docs/en/skills), use `.claude/skills`. Start a fresh session and ask the agent to use `simplysay`. Automatic selection varies by host and task.
+
+**For a project default**, give the host the instructions at startup. This checkout already uses [AGENTS.md](AGENTS.md). To enable it elsewhere, run the following from this repository and start a fresh session.
 
 ```sh
 node simplysay.mjs enable ../my-project/AGENTS.md
 ```
 
-Start a **fresh session** in that project. The [setup helper](simplysay.mjs) inserts the skill body in a marked block. It creates the file if needed and preserves existing UTF-8 instructions. Run `enable` again after updating the skill. To undo the change, run `node simplysay.mjs disable ../my-project/AGENTS.md` and start a fresh session. Removal deletes a file created by the helper only if no other content remains.
+The helper also supports `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md`. Repeat `enable` to update. To undo a helper change, use `disable` for an instruction file or `uninstall` for a skills directory, with the same path.
 
-[Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md) and [OpenCode](https://opencode.ai/docs/instructions/) use `AGENTS.md`. Check for a shadowing `AGENTS.override.md` in Codex. [Claude Code](https://code.claude.com/docs/en/memory) can read `AGENTS.md` when there are no applicable project Claude instructions. If you already use `CLAUDE.md`, target that file or import `@AGENTS.md` there. Load a single copy.
-
-The helper requires a regular UTF-8 file and uses a hard link to create new files safely. For a symlink, target the original instruction file. To recover from an interrupted edit, inspect the marked block and any `.simplysay.tmp` file before removing anything. You can always copy the body manually.
-
-## Use it on demand
-
-Copy just the [simplysay folder](skills/simplysay/) into the host's project skills directory. Remove that folder to uninstall. Discovery alone doesn't guarantee activation.
-
-| Host | Destination | How to request it |
-| --- | --- | --- |
-| [Codex](https://learn.chatgpt.com/docs/build-skills) | `.agents/skills/simplysay/SKILL.md` | `$simplysay` |
-| [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/simplysay/SKILL.md` | `/simplysay` |
-| [OpenCode](https://opencode.ai/docs/skills/) | `.opencode/skills/simplysay/SKILL.md` | Ask it to load `simplysay` |
+[Setup guide](docs/install.md) · [Hosted uploads and APIs](docs/install.md#hosted-skills-and-apis) · [Updates and removal](docs/install.md#update-or-remove) · [CI and local checks](docs/checks.md)
 
 ## What changed in testing
 

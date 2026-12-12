@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import {
-  closeSync, fchmodSync, linkSync, lstatSync, openSync, readFileSync,
-  realpathSync, renameSync, unlinkSync, writeFileSync,
+  closeSync, fchmodSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync,
+  readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync,
 } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const skill = readFileSync(new URL('./skills/simplysay/SKILL.md', import.meta.url), 'utf8');
+const source = fileURLToPath(new URL('./skills/simplysay/SKILL.md', import.meta.url));
+const skill = readFileSync(source, 'utf8');
 export const instructions = skill.replace(/\r\n/g, '\n').match(/^---\n[\s\S]*?\n---\n([\s\S]+)$/)?.[1].trim();
 if (!instructions) throw new Error('Missing SimplySay instructions');
 
@@ -60,10 +61,7 @@ function snapshot(path) {
   return { stat, text };
 }
 
-function update(path, action) {
-  if (!['AGENTS.md', 'CLAUDE.md'].includes(basename(path))) {
-    throw new Error('Choose a project AGENTS.md or CLAUDE.md file');
-  }
+function editFile(path, transform) {
   // The staging file also excludes concurrent setup commands for this target.
   const temp = path + '.simplysay.tmp';
   let fd;
@@ -78,8 +76,8 @@ function update(path, action) {
     let original, next;
     try {
       original = snapshot(path);
-      next = configure(original.text, action);
-      if (next === original.text) return 'Unchanged';
+      next = transform(original.text);
+      if (next === original.text) return false;
       if (next !== null) {
         writeFileSync(fd, next);
         if (original.stat) fchmodSync(fd, original.stat.mode & 0o777);
@@ -94,7 +92,7 @@ function update(path, action) {
       const current = snapshot(path);
       if (!current.stat || current.text !== original.text || current.stat.ino !== original.stat.ino ||
           current.stat.dev !== original.stat.dev || current.stat.ctimeMs !== original.stat.ctimeMs) {
-        throw new Error('The instruction file changed during setup. Review it and retry.');
+        throw new Error('The file changed during setup. Review it and retry.');
       }
       if (next === null) unlinkSync(path);
       else {
@@ -105,16 +103,88 @@ function update(path, action) {
   } finally {
     if (!renamed) unlinkSync(temp);
   }
+  return true;
+}
+
+const instructionFiles = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'];
+function update(path, action) {
+  const copilot = basename(path) === 'copilot-instructions.md' && basename(dirname(path)) === '.github';
+  if (!copilot && !instructionFiles.includes(basename(path))) {
+    throw new Error('Choose AGENTS.md, CLAUDE.md, GEMINI.md or .github/copilot-instructions.md');
+  }
+  if (copilot) {
+    const parent = lstatSync(dirname(path), { throwIfNoEntry: false });
+    if (parent && !parent.isDirectory()) throw new Error('Expected a real .github directory.');
+    if (!parent && action === 'disable') return 'Unchanged';
+    if (!parent) mkdirSync(dirname(path));
+  }
+  if (!editFile(path, text => configure(text, action))) return 'Unchanged';
   return action === 'enable' ? 'Enabled' : 'Disabled';
 }
+
+// Install a byte-for-byte copy. Keep receipts, metadata and helper code out of
+// the host's skill directory. Only replace a different copy by its reviewed hash.
+function install(root, action, replace) {
+  const folder = join(root, 'simplysay');
+  const path = join(folder, 'SKILL.md');
+  let ancestor = folder;
+  while (!lstatSync(ancestor, { throwIfNoEntry: false }) && ancestor !== dirname(ancestor)) {
+    ancestor = dirname(ancestor);
+  }
+  const destination = resolve(realpathSync(ancestor), relative(ancestor, folder));
+  const inside = relative(realpathSync(dirname(source)), destination);
+  if (!isAbsolute(inside) && inside !== '..' && !inside.startsWith('..' + sep)) {
+    throw new Error('Choose a destination outside the source skill.');
+  }
+  for (const dir of [root, folder]) {
+    const stat = lstatSync(dir, { throwIfNoEntry: false });
+    if (stat && !stat.isDirectory()) throw new Error(`Expected a real directory at ${dir}`);
+    if (!stat && action === 'uninstall') return 'Unchanged';
+    if (!stat && replace) throw new Error('No existing skill to replace.');
+  }
+  if (action === 'install') mkdirSync(folder, { recursive: true });
+  if (readdirSync(folder).some(file => file !== 'SKILL.md')) {
+    throw new Error(`Review unexpected files in ${folder} before changing the skill.`);
+  }
+  const changed = editFile(path, current => {
+    if (action === 'uninstall') {
+      if (current !== null && current !== skill) {
+        throw new Error(`Installed skill differs. Review ${path} before removing it manually.`);
+      }
+      return null;
+    }
+    if (current === null && replace) throw new Error('No existing skill to replace.');
+    if (current !== null && current !== skill) {
+      const hash = createHash('sha256').update(current).digest('hex');
+      if (replace !== hash) {
+        throw new Error(`Existing skill differs. Review ${path} and save any edits. To replace this exact file, repeat install with --replace ${hash}`);
+      }
+    }
+    return skill;
+  });
+  if (!changed) return 'Unchanged';
+  if (action === 'uninstall') rmdirSync(folder); // Never remove other files or the skills root.
+  return action === 'install' ? 'Installed' : 'Uninstalled';
+}
+
+const usage = `Usage: node simplysay.mjs print
+       node simplysay.mjs enable|disable <instruction-file>
+       node simplysay.mjs install <skills-directory> [--replace <SHA-256>]
+       node simplysay.mjs uninstall <skills-directory>
+Instruction files: AGENTS.md, CLAUDE.md, GEMINI.md or .github/copilot-instructions.md`;
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [action, path, ...extra] = process.argv.slice(2);
   try {
-    if (action === 'print' && path === undefined) console.log(instructions);
+    if (action === '--help' && path === undefined) console.log(usage);
+    else if (action === 'print' && path === undefined) console.log(instructions);
     else if (['enable', 'disable'].includes(action) && path && !extra.length) {
       console.log(`${update(resolve(path), action)} in ${path}`);
-    } else throw new Error('Usage: node simplysay.mjs print | <enable|disable> <path/to/AGENTS.md|CLAUDE.md>');
+    } else if (['install', 'uninstall'].includes(action) && path && !path.startsWith('-')) {
+      if (extra.length && !(action === 'install' && extra.length === 2 &&
+          extra[0] === '--replace' && /^[a-f0-9]{64}$/.test(extra[1]))) throw new Error(usage);
+      console.log(`${install(resolve(path), action, extra[1])} in ${join(path, 'simplysay')}`);
+    } else throw new Error(usage);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
