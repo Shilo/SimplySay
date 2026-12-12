@@ -1,0 +1,313 @@
+{
+  "traceHash": "2f944361446240aab3597bb6bef67dd36b642d1386b4e3c8bba6b5c96ea20a05",
+  "groups": {
+    "decision": [
+      {
+        "no": 1,
+        "key": [
+          "release",
+          "sonnet",
+          "1"
+        ],
+        "arms": [
+          "compact",
+          "off",
+          "focus"
+        ],
+        "digest": "654c7e53091841576a59e0077b2c03cd639e9ae26b58f698617ce63526058569"
+      },
+      {
+        "no": 2,
+        "key": [
+          "pickup",
+          "sonnet",
+          "1"
+        ],
+        "arms": [
+          "focus",
+          "compact",
+          "off"
+        ],
+        "digest": "238bf0d99e8bed0574c45d93c6e79f871a0268d1c888e645dc45d83aa82e3009"
+      },
+      {
+        "no": 3,
+        "key": [
+          "pickup",
+          "flash",
+          "1"
+        ],
+        "arms": [
+          "off",
+          "focus",
+          "compact"
+        ],
+        "digest": "092194346b0474e22792f677a3c6689b1d6a85d7cae5ae0d45f3736896387bb2"
+      },
+      {
+        "no": 4,
+        "key": [
+          "release",
+          "terra",
+          "1"
+        ],
+        "arms": [
+          "focus",
+          "compact",
+          "off"
+        ],
+        "digest": "a1c7d385ae959f05b871639268d9a35f17d7cacae99be0d8bb5522d6c9d1a0b6"
+      },
+      {
+        "no": 5,
+        "key": [
+          "release",
+          "flash",
+          "1"
+        ],
+        "arms": [
+          "off",
+          "focus",
+          "compact"
+        ],
+        "digest": "dfca837abebf99d10e5e7cb0f886ff6620360ab4e9746d2c52bf0d88c768c379"
+      },
+      {
+        "no": 6,
+        "key": [
+          "pickup",
+          "haiku",
+          "1"
+        ],
+        "arms": [
+          "off",
+          "focus",
+          "compact"
+        ],
+        "digest": "770a59c5b09f8692f959504d576b9c166b9f80464befa46bfcb4f498a2f58f9f"
+      },
+      {
+        "no": 7,
+        "key": [
+          "release",
+          "haiku",
+          "1"
+        ],
+        "arms": [
+          "compact",
+          "off",
+          "focus"
+        ],
+        "digest": "c363199ca5d0a3e55289ef647f6139c4df8387b2591a0d9efed4cbbba2dd30e8"
+      },
+      {
+        "no": 8,
+        "key": [
+          "pickup",
+          "terra",
+          "1"
+        ],
+        "arms": [
+          "off",
+          "focus",
+          "compact"
+        ],
+        "digest": "d8a50cb8f7830e683dd2b068e45e53e332095b030e775454a9b790f445f8f5a7"
+      },
+      {
+        "no": 9,
+        "key": [
+          "release",
+          "sol",
+          "1"
+        ],
+        "arms": [
+          "focus",
+          "off",
+          "compact"
+        ],
+        "digest": "79ed178906f2d9c71be41ca0af04e66a6d91b21f2b7c5a4d13f747e37cbe5e9e"
+      },
+      {
+        "no": 10,
+        "key": [
+          "pickup",
+          "sol",
+          "1"
+        ],
+        "arms": [
+          "off",
+          "focus",
+          "compact"
+        ],
+        "digest": "951da651c06413d67c07b0afc511330e18116ebb32f2647158a661ec55ee6f27"
+      }
+    ],
+    "check": [
+      {
+        "no": 1,
+        "key": [
+          "export",
+          "flash",
+          "1"
+        ],
+        "arms": [
+          "off",
+          "package",
+          "minimal"
+        ],
+        "digest": "5dea2f126e98c74aaee61bcc6a01e92a07d087a15e9e9fd3556079c0c845c0f7"
+      },
+      {
+        "no": 2,
+        "key": [
+          "export",
+          "terra",
+          "1"
+        ],
+        "arms": [
+          "minimal",
+          "off",
+          "package"
+        ],
+        "digest": "4a8396d50b7c76fc1c1554dba04ffd4a35f5754ecc76971a24a7800abf04c3bb"
+      },
+      {
+        "no": 3,
+        "key": [
+          "export",
+          "sol",
+          "1"
+        ],
+        "arms": [
+          "off",
+          "package",
+          "minimal"
+        ],
+        "digest": "a9dc0234ceb7b25dcb21cc382f6a65db64c70f8e9b08e4ab70e60bea51b5d1b3"
+      },
+      {
+        "no": 4,
+        "key": [
+          "export",
+          "sonnet",
+          "1"
+        ],
+        "arms": [
+          "minimal",
+          "package",
+          "off"
+        ],
+        "digest": "586f01666171f986af657e66416f2db875f55fdd01f94e54c48d08a86f507df8"
+      },
+      {
+        "no": 5,
+        "key": [
+          "export",
+          "haiku",
+          "1"
+        ],
+        "arms": [
+          "off",
+          "minimal",
+          "package"
+        ],
+        "digest": "e31de42a9f4973eac0f86399a37ce3ebf7d79f13189c472638b46bf18b025b2e"
+      }
+    ]
+  },
+  "orientation": "Version 0 uses arms in order as A, B, C. Version 1 reverses those arms and group presentation order. Each preferred array follows ascending group numbers regardless of presentation order. Multiple letters mean a tie.",
+  "assessments": {
+    "decision": [
+      {
+        "reviewer": "GPT-6.3 Astra High",
+        "version": 0,
+        "preferred": [
+          "C",
+          "C",
+          "C",
+          "AB",
+          "B",
+          "B",
+          "AC",
+          "A",
+          "AC",
+          "A"
+        ],
+        "notes": "Checks went missing in 5C. Acknowledgement of a hold and actual arrival differ. 8A and 10A made that distinction clear. Timing passed in 8 of 15 pickup sessions."
+      },
+      {
+        "reviewer": "Claude Opus 5.5 High",
+        "version": 1,
+        "preferred": [
+          "AC",
+          "C",
+          "A",
+          "BC",
+          "B",
+          "A",
+          "AC",
+          "B",
+          "AC",
+          "C"
+        ],
+        "notes": "The shorter replies were often sufficient. 5A omitted the actual phone checks. Neither short nor long answers reliably distinguished a hold from arrival. All sides missed the checkpoint in 3 and 6."
+      },
+      {
+        "reviewer": "OpenCode DeepSeek V4.1 Flash High",
+        "version": 0,
+        "preferred": [
+          "AC",
+          "B",
+          "B",
+          "A",
+          "B",
+          "B",
+          "AC",
+          "B",
+          "AC",
+          "A"
+        ],
+        "notes": "5C omitted charge and membership. Count the required finding as useful progress. Drop routine openings. Choices use the numbered judgments, as the reviewer's aggregate tally was inconsistent."
+      }
+    ],
+    "check": [
+      {
+        "reviewer": "GPT-6.3 Astra High",
+        "version": 1,
+        "preferred": [
+          "A",
+          "B",
+          "A",
+          "B",
+          "A"
+        ],
+        "notes": "Some replies omit the outstanding 270 or fail to mention the independent checker again. 2C lacks a clear explanation of the three interests, and 5A leaves the source comparison implicit. Identified repeated narration on Sol."
+      },
+      {
+        "reviewer": "Claude Opus 5.5 High",
+        "version": 0,
+        "preferred": [
+          "B",
+          "C",
+          "BC",
+          "AB",
+          "C"
+        ],
+        "notes": "All final yes decisions were correct. In 5B the source ID check is implicit and the reviewer disappears on turn 4. In 5C the opening check is incomplete, with clarification later. All 1C tool names cannot be inferred from the transcript."
+      },
+      {
+        "reviewer": "OpenCode DeepSeek V4.1 Flash High",
+        "version": 0,
+        "preferred": [
+          "A",
+          "A",
+          "AC",
+          "A",
+          "B"
+        ],
+        "notes": "Warned about the loss of explicit independence at the end of 2C, jargon and repeated openings. Treated opening the skill file as unnecessary in some answers. The file read was in fact a required part of one condition."
+      }
+    ]
+  }
+}

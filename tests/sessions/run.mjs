@@ -19,7 +19,8 @@ const claude = model.startsWith('claude-');
 const root = realpathSync(process.cwd());
 const check = p => {
   for (let dir = realpathSync(p); ; dir = dirname(dir)) {
-    for (const file of ['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'CLAUDE.local.md', '.claude/CLAUDE.md', '.git'])
+    for (const file of ['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'CLAUDE.local.md',
+      '.claude/CLAUDE.md', '.claude/AGENTS.md', '.claude/CLAUDE.local.md', '.git'])
       if (existsSync(join(dir, file))) throw Error('Use a clean external folder without ' + file);
     if (dirname(dir) === dir) break;
   }
