@@ -110,7 +110,8 @@ for (const [id, value] of Object.entries(cases)) {
   }
   const result = extract(events);
   if (!files && result.tools.length) throw new Error('Unexpected tool use in chat');
-  if (files && (!result.tools.length || result.tools.some(t => !['command:0', 'Read', 'read:completed'].includes(t)))) {
+  if (files && (!result.tools.some(t => ['command:0', 'Read', 'read:completed'].includes(t)) ||
+      result.tools.some(t => !['command:0', 'Read', 'read:completed', 'glob:completed'].includes(t)))) {
     throw new Error('Check the file access before scoring');
   }
   writeFileSync(output, JSON.stringify({ host, group, mode, id, model, effort: host === 'sol' ? 'high' : 'low',

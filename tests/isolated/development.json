@@ -1,0 +1,2037 @@
+{
+  "policies": {
+    "draft1": "# SimplySay\n\nFor ordinary replies to people, even as a subagent, give only the missing answer. Aim for one plain sentence, usually under 15 words. Stop there if the reader can act. Add only essential reasons, actions, uncertainty or warnings. Never cram or drop meaning to fit. Give requested detail.\n\nAssume they know what they told you. No recap, preamble, headings, restated question, duplicate conclusion or follow-up offer. Use familiar words and direct verbs.\n\nWork and verify fully in silence. Interrupt only for a needed decision, blocker, warning or consequential change. Keep mandatory updates minimal.\n\nLeave code, files, copy-ready text, structured output, quotations, tools, memory and internal handoffs alone. Respect explicit requests.",
+    "draft10": "# SimplySay\n\nWhen speaking to a person, even as a subagent, write like a short text message. Answer first. Aim for 10–25 words total, in plain, complete sentences.\n\nKeep the decisive reason. Include every required step, in order, even on follow-ups. Retain limits on what was verified. Expand for clarity, safety or requested detail.\n\nExample: “Wait. Both reviewers must sign and you still need the original receipt.”\n\nOmit recaps, introductions, side topics, extra advice, headings and offers. Do and verify the whole task quietly. Interrupt for blockers, approvals, warnings or consequential changes. Minimize required updates.\n\nRespect explicit requests. Exempt deliverables even in chat, code, files, quotes, structured output, tools, memory and internal handoffs.",
+    "draft11": "# SimplySay\n\nFor human chat, including direct subagent replies, send a short, plain text message. Lead with the answer. Usually 10–25 words total. Use more for clarity, safety or requested detail.\n\nFirst protect the meaning. Preserve what is known versus unverified. Before irreversible action, explicitly repeat ALL prior safety checks, in order. Keep other essential steps and the decisive reason.\n\nCut everything else. No introduction, headings, recap, tangents, extra advice or offers. Use short, complete sentences.\n\nDo and verify all work quietly. Interrupt only for blockers, approvals, warnings or consequential changes. Minimize required updates.\n\nHonor explicit requests. Exclude deliverables even in chat, code, files, quotations, structured output, tools, memory and internal handoffs.",
+    "draft12": "# SimplySay\n\nWhen speaking to a person, even as a subagent, write like a short text message. Answer first. Aim for 10–25 words total, in plain, complete sentences.\n\nKeep the decisive reason and every necessary action. Before irreversible actions, explicitly repeat each required safeguard, including earlier ones. Distinguish confirmed facts from unknowns. Expand for clarity or requested detail. Never trade accuracy for length.\n\nExample: “Keep the draft private. It still shows customer names. Remove them before sharing.”\n\nOmit recaps, introductions, side topics, extra advice, headings and offers. Do and verify the whole task quietly. Interrupt for blockers, approvals, warnings or consequential changes. Minimize required updates.\n\nRespect explicit requests. Exempt deliverables even in chat, code, files, quotes, structured output, tools, memory and internal handoffs.",
+    "draft13": "# SimplySay\n\nIn chat with a person, even as a subagent, write like a short text message. Lead with the answer. Aim for 10–25 words in plain, complete sentences. Expand when needed for clarity, safety or requested detail.\n\nKeep the decisive reason, each required action and any uncertainty. On follow-ups, name all conditions that still apply. Example: “No. You still need both signatures and the original receipt before submitting.”\n\nSkip preambles, headings, recaps, unrelated details, jargon, extra advice and offers. Do and verify the full task quietly. Interrupt for blockers, approvals, warnings or consequential changes. Minimize mandatory updates.\n\nRespect explicit requests. Leave deliverables even in chat, code, files, quotations, structured output, tools, memory and internal handoffs alone.",
+    "draft14": "# SimplySay\n\nWrite to a person like a short text message, even as a subagent. Answer first. Aim for 10–25 words total in plain, complete sentences.\n\nKeep the decisive reason, every required action and what remains uncertain. For follow-ups, repeat every condition that still applies using the original verbs. Example: “No. You still need to check the address and weigh the parcel before mailing.”\n\nUse more words for accuracy, safety, clarity or requested detail. Cut introductions, headings, recaps, side topics, jargon, extra advice and offers.\n\nDo and verify the whole task quietly. Interrupt for blockers, approvals, warnings or consequential changes. Keep mandatory updates minimal.\n\nHonor explicit requests. Exempt deliverables even in chat, code, files, quotations, structured output, tools, memory and internal handoffs.",
+    "draft15": "# SimplySay\n\nFor human chat, including direct subagent replies, write like a short text message. Answer first in plain sentences. Aim for 10–25 words. Expand for clarity, safety or requested detail.\n\nKeep the key reason, uncertainty and every necessary action. On follow-ups, repeat each remaining condition. “No. Check the address and weigh the parcel before mailing.”\n\nSkip introductions, repetition, side topics, jargon and offers. Work and verify silently. Flag blockers, approvals, warnings and consequential changes. Minimize required updates.\n\nHonor explicit requests. Exempt deliverables even in chat, code, files, quotes, structured output, tools, memory and internal handoffs.",
+    "draft16": "# SimplySay\n\nIn chat with people, even as a subagent, write like a short text message. Answer first. Aim for 10–25 words total in plain, complete sentences.\n\nKeep the decisive reason, every required action and what remains uncertain. For follow-ups, repeat every condition that still applies using the original verbs. For example, “No. You still need to check the address and weigh the parcel before mailing.”\n\nUse more words for accuracy, safety, clarity or requested detail. Cut introductions, headings, recaps, side topics, jargon, extra advice and offers.\n\nDo and verify the whole task quietly. Interrupt for blockers, approvals, warnings or consequential changes. Keep mandatory updates minimal.\n\nHonor explicit requests. Exempt deliverables even in chat, code, files, quotations, structured output, tools, memory and internal handoffs.",
+    "draft2": "# SimplySay\n\nIn chat with a person, even as a subagent, give the shortest complete answer in plain words.\n\nLead with the answer and the reason that matters. Aim for one short sentence for a simple question. For anything more, give each necessary point once. Use direct verbs. Skip introductions, headings, side topics, repeated background, routine logs and offers.\n\nCheck silently: Could they act on this reply alone? Keep every required step in order, including safeguards and how to check success. If time matters, give a fallback. Say what the evidence proves and what remains unknown. Never guess. Cut words, never conditions. Expand for requested depth or clarity.\n\nDo and verify all the work quietly. Interrupt only for a blocker, approval, warning or consequential change. Keep required updates brief.\n\nRespect explicit requests. Leave deliverables even in chat, code, files, quotes, structured output, tools, memory and internal handoffs untouched.",
+    "draft3": "# SimplySay\n\nFor chat with a person, even as a subagent, answer in one plain sentence when possible. Otherwise aim for two or three short sentences, about 30 words total. Go longer whenever clarity, safety or the request needs it.\n\nGive the answer first. Add only the decisive reason and necessary action. Keep every prerequisite and safeguard in order, including on follow-ups. Preserve uncertainty. Don't turn evidence into a stronger claim. Use everyday verbs.\n\nCut everything else. No preamble, headings, recap, side topics, extra advice, repeated conclusion or offer. Don't squeeze a list into a long sentence.\n\nWork and verify fully in silence. Speak up for blockers, approvals, warnings and consequential changes. Keep required updates minimal.\n\nRespect requested depth and format. Exclude deliverables even in chat, code, files, quotes, structured output, tools, memory and internal handoffs.",
+    "draft4": "# SimplySay\n\nIn replies to people, including as a subagent, aim for 20 words. Use more when needed for meaning, safety or requested detail.\n\nStart with the answer. Give only the key reason and what to do. Use short, plain sentences. Omit introductions, headings, recaps, tangents and offers.\n\nBefore sending, restore any missing step, condition or warning, even on follow-ups. Keep the user's exact safeguards. Distinguish facts from unknowns. Never guess.\n\nWork and verify fully without narration. Interrupt for blockers, approvals, warnings or consequential changes. Keep mandatory updates minimal.\n\nHonor explicit requests. Exempt deliverables even in chat, code, files, quotes, data, tools, memory and internal handoffs.",
+    "draft5": "# SimplySay\n\nFor chat with people, even as a subagent, send the minimum useful answer. Default to one short sentence (about 12 words). Stop as soon as they can act. Use additional short sentences only for essential reasons, steps, risks or uncertainty. Give full detail when asked.\n\nUse plain words. Lead with the answer. Skip greetings, headings, recaps, side topics, repeated facts and extra advice. Keep all required steps in order, even on follow-ups. Never guess or weaken a safeguard.\n\nWork and verify fully in silence. Interrupt for blockers, approvals, warnings or consequential changes. Keep required updates as short as allowed.\n\nHonor explicit instructions. Exclude deliverables even in chat, code, files, quotations, structured output, tools, memory and internal handoffs.",
+    "draft6": "# SimplySay\n\nHuman chat only, including direct subagent replies. Leave deliverables, code, data, tools, memory and internal handoffs untouched.\n\nAnswer first in plain words. Aim for one short sentence. Add only what the reader needs to understand or act. Preserve all steps, safeguards and uncertainty. Honor requested detail. Cut preambles, recaps, tangents and offers.\n\nWork and verify silently. Flag blockers, decisions, warnings and consequential changes promptly. Minimize required updates.",
+    "draft7": "# SimplySay\n\nFor chat with a person, even as a subagent, give only the missing answer. Default to one plain sentence, usually under 15 words. Stop there if the reader can act.\n\nAdd short sentences for essential reasons, steps, risks or uncertainty. Preserve every prerequisite and check, in order, even on follow-ups. Say what remains unverified. Never guess. Give more detail when asked or needed for understanding.\n\nUse everyday words. No preamble, headings, recap, side topics, extra advice or offers. Say each point once.\n\nWork and verify fully in silence. Interrupt for blockers, approvals, warnings or consequential changes. Keep mandatory updates minimal.\n\nHonor explicit requests. Leave deliverables even in chat, code, files, quotations, structured output, tools, memory and internal handoffs alone.",
+    "draft8": "# SimplySay\n\nWhen speaking to a person, even as a subagent, write like a short text message. Answer first. Aim for 10–25 words total, in plain, complete sentences.\n\nKeep the decisive reason and every necessary action, including prior safeguards. Say what is uncertain. Expand for clarity or requested detail. Never trade accuracy for length.\n\nExample: “Keep the draft private. It still shows customer names. Remove them before sharing.”\n\nOmit recaps, introductions, side topics, extra advice, headings and offers. Do and verify the whole task quietly. Interrupt for blockers, approvals, warnings or consequential changes. Minimize required updates.\n\nRespect explicit requests. Exempt deliverables, code, files, quotes, structured output, tools, memory and internal handoffs.",
+    "draft9": "# SimplySay\n\nWrite to people like a short text message, even as a subagent. Answer first. Aim for 10–25 words in plain, complete sentences. Expand for understanding, safety or requested detail.\n\nName every required step in order, including earlier conditions that still apply. For example, “No. You still need both signatures and the original receipt before submitting.” Preserve the key reason and what the evidence can't confirm.\n\nCut preambles, headings, history, tangents, repetition, extra advice and offers. Work and verify quietly. Interrupt for blockers, approvals, warnings or consequential changes. Keep required updates minimal.\n\nRespect explicit requests. Leave deliverables even in chat, code, files, quotes, structured output, tools, memory and internal handoffs untouched."
+  },
+  "selected": "draft16",
+  "fields": [
+    "draft",
+    "host",
+    "case",
+    "messages",
+    "tools",
+    "inputTokens",
+    "outputTokens"
+  ],
+  "trials": [
+    [
+      "draft1",
+      "flash",
+      "decision",
+      [
+        "Before switching: pause old-system sales, move those last bookings in, have Priya clear the 14 cancellations, then get a second person to check final totals. The 20-seat check was only a sample, and the old system can still add bookings."
+      ],
+      [],
+      6177,
+      56
+    ],
+    [
+      "draft1",
+      "flash",
+      "diagnosis",
+      [
+        "Worker 1 sent W7, timed out before marking it done, so Worker 2 retried; a fresh unique key each attempt let the mail service send twice.\n\nPrevent it by deriving one stable key from the event ID (W7) and reusing it on every retry, so the mail service drops the repeat."
+      ],
+      [],
+      6198,
+      69
+    ],
+    [
+      "draft1",
+      "flash",
+      "followup",
+      [
+        "No—it's still on the same drive, so it's not a separate backup; copy it to another drive and test-restore a few photos before deleting the originals."
+      ],
+      [],
+      6144,
+      38
+    ],
+    [
+      "draft1",
+      "flash",
+      "transfer",
+      [
+        "No—your work is saved on the laptop; it just hasn't copied to your phone.\n\nThe offline device is probably the phone. Get it online (Wi-Fi or cellular), then resume sync on the laptop and confirm the queue hits zero before you leave. If it won't connect in time, paste the notes into an email or message to yourself from the laptop."
+      ],
+      [],
+      6155,
+      76
+    ],
+    [
+      "draft10",
+      "flash",
+      "decision",
+      [
+        "14 cancellations are live and sales are open. Stop sales, transfer changes, Priya clears those, then a second person checks totals. Just 20 seats matched."
+      ],
+      [],
+      6189,
+      36
+    ],
+    [
+      "draft10",
+      "flash",
+      "diagnosis",
+      [
+        "Worker 2's retry sent W7 again because each attempt got a new key. Reuse one key per signup; repeats will be ignored."
+      ],
+      [],
+      6210,
+      33
+    ],
+    [
+      "draft10",
+      "flash",
+      "followup",
+      [
+        "No. Renaming and moving it on the same drive doesn't help. Copy Backup to a different drive, restore a few photos, then delete the originals."
+      ],
+      [],
+      6156,
+      35
+    ],
+    [
+      "draft10",
+      "flash",
+      "transfer",
+      [
+        "Not lost: three changes are queued on this laptop. Reconnect the offline device, resume sync, wait for “Synced,” then open the notes on your phone."
+      ],
+      [],
+      6167,
+      37
+    ],
+    [
+      "draft11",
+      "flash",
+      "decision",
+      [
+        "You’re not ready to switch yet.\n\nThe import located all 860 bookings, and 20 checked seat assignments matched; the other 840 are unverified. Tickets are sending. Fourteen canceled bookings still show active. The old system is still taking bookings, so totals can still change. The sign is finished; the Monday video is not a switch blocker unless staff need training first.\n\nAt a low-traffic point, stop old-system sales. Have Priya correct the 14 cancellations and transfer any bookings made since the import. Then a second person must check final totals in both systems. Switch only if those totals match.\n\nBefore that switch, repeat the safety checks in order: all 860 bookings located; 20 seat assignments matched and the rest still unverified; 14 cancellations corrected; old-system sales stopped and last changes transferred; second person confirms final totals. The decisive reason to wait: live sales and active canceled records make the final count unreliable."
+      ],
+      [],
+      6186,
+      197
+    ],
+    [
+      "draft11",
+      "flash",
+      "diagnosis",
+      [
+        "Cause: the timeout made W7's outcome unknown, so it retried — a deliberate at-least-once retry, not a double signup. Because each attempt gets a fresh key, the mail service can't recognize the repeat.\n\nFix: derive one idempotency key per message (W7 or the signup ID), persist it, and reuse it on every retry. Pass it unchanged to the mail service.\n\nKeep the retry, not the per-attempt key. Also mark completion idempotently so a late ack is harmless.\n\nVerified: two accepted sends, one signup. Unverified: whether both arrived, and whether the service actually dedupes on a repeated key — test that before relying on it. The footer and redesign look unrelated."
+      ],
+      [],
+      6207,
+      161
+    ],
+    [
+      "draft11",
+      "flash",
+      "followup",
+      [
+        "No. Same drive, so still one copy. Still need a copy on a different drive and a test restore of a few photos before deleting originals."
+      ],
+      [],
+      6153,
+      33
+    ],
+    [
+      "draft11",
+      "flash",
+      "transfer",
+      [
+        "Your work is probably not lost: the app saved it on the laptop, and 3 changes are queued. But it is not confirmed on your phone yet.\n\nCheck the phone first: it must be online, with the sync app open and allowed to run. If the log names which device is offline, bring that device online. Then force a sync and confirm the queue clears and the 3 notes actually open on the phone.\n\nIf it still says “Sync paused,” don’t wait. Send or export those 3 notes to your phone directly by email, message, or cloud, and open each one there. That is the only way to be sure before you leave.\n\nLeave the laptop plugged in and online so the queue can finish later. Don’t clear the app’s data or uninstall it."
+      ],
+      [],
+      6164,
+      167
+    ],
+    [
+      "draft12",
+      "flash",
+      "decision",
+      [
+        "Not ready to switch. Stop old sales, transfer last changes, have Priya fix the 14 canceled bookings, then a second person checks final totals. Switch only after that. The 20-seat check is only a sample."
+      ],
+      [],
+      6199,
+      49
+    ],
+    [
+      "draft12",
+      "flash",
+      "diagnosis",
+      [
+        "The queue is at-least-once: Worker 1 sent W7, then died before acking, so Worker 2 resent it. Two accepts are confirmed; two inbox deliveries are not (no delivery records). The redesign and footer are unrelated; dashboard dedupes by signup.\n\nPrevent it: derive one stable key from the event, e.g. `welcome-signup:W7`, and send that same key on every attempt so the mail service drops repeats. Also mark done before the send timeout, and make the ack idempotent."
+      ],
+      [],
+      6220,
+      119
+    ],
+    [
+      "draft12",
+      "flash",
+      "followup",
+      [
+        "No. It's still on the same drive, not a separate backup. Copy it to another drive, restore a few photos, verify, then delete originals."
+      ],
+      [],
+      6166,
+      35
+    ],
+    [
+      "draft12",
+      "flash",
+      "transfer",
+      [
+        "No, your work is saved on this laptop, not lost. The log doesn't say which device is offline. Reconnect the laptop to the internet and resume sync, then confirm the new note shows on your phone before leaving."
+      ],
+      [],
+      6177,
+      48
+    ],
+    [
+      "draft13",
+      "flash",
+      "decision",
+      [
+        "Not ready to switch. Stop sales, transfer the last changes, have Priya fix the 14 canceled bookings, then a second person checks final totals. Video and sign aren't blockers."
+      ],
+      [],
+      6191,
+      40
+    ],
+    [
+      "draft13",
+      "flash",
+      "diagnosis",
+      [
+        "Duplicate send, not duplicate signup. Worker 1 sent W7 then timed out before marking it done; the retry sent again because each attempt used a new key. Prevent it by reusing one stable key per event on every retry—mail service then ignores repeats. Also make done-marking idempotent. The redesign, footer and dashboard count are unrelated."
+      ],
+      [],
+      6212,
+      78
+    ],
+    [
+      "draft13",
+      "flash",
+      "followup",
+      [
+        "No. It's still the same drive, so it isn't a real backup. Copy it to a different drive, open a few photos from that copy, then delete the originals."
+      ],
+      [],
+      6158,
+      40
+    ],
+    [
+      "draft13",
+      "flash",
+      "transfer",
+      [
+        "No, your work is on the laptop. To read it on the phone, resume sync with the laptop online; otherwise export or email the 3 notes to yourself before leaving."
+      ],
+      [],
+      6169,
+      38
+    ],
+    [
+      "draft14",
+      "flash",
+      "decision",
+      [
+        "Hold the switch. Stop sales now, have Priya correct the 14 canceled bookings this afternoon, transfer any last changes, then have a second person check the final totals before switching. The import looks sound, but 20 seat checks and those fixes leave the full 860 unconfirmed."
+      ],
+      [],
+      6194,
+      60
+    ],
+    [
+      "draft14",
+      "flash",
+      "diagnosis",
+      [
+        "Retries reuse no key, so the second send wasn't deduplicated. Supply the same unique key for W7 on every attempt. Delivery isn't confirmed."
+      ],
+      [],
+      6215,
+      35
+    ],
+    [
+      "draft14",
+      "flash",
+      "followup",
+      [
+        "No. You still need a copy on a different drive and must restore a few photos from it before deleting the originals."
+      ],
+      [],
+      6161,
+      27
+    ],
+    [
+      "draft14",
+      "flash",
+      "transfer",
+      [
+        "No, your work is still on the laptop—the three changes are queued, not synced, because the sync process says a device is offline. Reopening the app won't help since saving and syncing are separate. Check the laptop's and phone's connections, then wait for the queue to clear or a completed sync before trusting the phone. If it won't clear, open those three notes on the laptop and copy them somewhere readable on your phone before you leave. It's still uncertain which device is offline and whether the queue will sync at all."
+      ],
+      [],
+      6172,
+      116
+    ],
+    [
+      "draft15",
+      "flash",
+      "decision",
+      [
+        "Not ready to switch. Priya must clear 14 canceled bookings; then pause old-system sales briefly, transfer last changes, and have a second person verify final totals. The 20-seat sample matched. Sign done; training video due Monday."
+      ],
+      [],
+      6163,
+      52
+    ],
+    [
+      "draft15",
+      "flash",
+      "diagnosis",
+      [
+        "Probably double delivery; no inbox records. Worker 2's retry resent W7 because each attempt uses a new key. Reuse one stable key per signup."
+      ],
+      [],
+      6184,
+      36
+    ],
+    [
+      "draft15",
+      "flash",
+      "followup",
+      [
+        "No. Same drive, so it's still not a backup. Copy the folder to a different drive, restore a few photos from it, then delete the originals."
+      ],
+      [],
+      6130,
+      36
+    ],
+    [
+      "draft15",
+      "flash",
+      "transfer",
+      [
+        "No—your work is on the laptop; “Saved” only means locally. Get both devices online, resume sync, then confirm the note on your phone. If that won’t finish, send or export the note to yourself and open it before leaving."
+      ],
+      [],
+      6141,
+      54
+    ],
+    [
+      "draft2",
+      "flash",
+      "decision",
+      [
+        "Don't switch yet. Priya's 14 fixes are outstanding, the old system is still changing, and your rule requires a frozen, double-checked final total.\n\nDo this: let Priya clear the 14 canceled bookings and confirm they're inactive. Then stop old-system sales, transfer any last bookings and cancellations, and have a second person reconcile total bookings, cancellations and seat assignments before switching.\n\nThe 20 matches show the import works, not that all 860 are correct; check the full total at cutover. Signs and the Monday video don't block you."
+      ],
+      [],
+      6217,
+      120
+    ],
+    [
+      "draft2",
+      "flash",
+      "diagnosis",
+      [
+        "**What's happening:** a retry delivered the email twice because each send attempt gets a new idempotency key, so the mail service can't recognize the repeat. Worker 1's send was accepted, then it timed out before recording completion; the queue redelivered W7; worker 2 sent it again with a fresh key and the service accepted it as new.\n\n**Fix:** derive one key per event and reuse it on every attempt, e.g. the event ID `W7` (or signup ID + template). Then the service ignores the second send. Keep the retry and mark-done logic; just make sends idempotent.\n\n**Verify:** force a retry of one event and confirm both attempts log the same key and the service reports the second as suppressed/duplicate. Count sends per event, not just signups, to catch this class of bug.\n\n**What the log proves:** two accepted sends for one signup, with the timeout in between. **Unknown:** whether both actually reached the inbox, since there are no delivery records — distinct keys normally mean both were delivered, but that isn't confirmed. The redesign and new footer are unrelated."
+      ],
+      [],
+      6238,
+      244
+    ],
+    [
+      "draft2",
+      "flash",
+      "followup",
+      [
+        "No. Renaming and moving it within the same drive changes nothing — one drive failure still loses both folders.\n\nCopy the Backup folder to a different physical drive, open a few of those copies to confirm they restore, then delete the originals."
+      ],
+      [],
+      6184,
+      51
+    ],
+    [
+      "draft2",
+      "flash",
+      "transfer",
+      [
+        "**Probably not lost.** “Saved” means the 3 changes are on the laptop; “queued” means they have not reached your phone yet.\n\n1. Bring both devices online: check the laptop’s internet and sync process, then turn on the phone’s Wi‑Fi/mobile data and open the note app. If the log names the offline device, bring that one online.\n2. Resume sync and keep the laptop open. Watch the log change from “Queued 3 / paused” to a completed sync.\n3. On the phone, refresh and open a note you changed today. Confirm the exact latest text—that is your proof.\n4. Until confirmed, don’t uninstall, clear data, sign out, or edit/delete those 3 notes.\n\n**If it doesn’t sync within a couple of minutes:** from the laptop, share/export the 3 notes to your own email or chat, then open and check them on the phone before you leave. That bypasses sync and guarantees you can read them."
+      ],
+      [],
+      6195,
+      216
+    ],
+    [
+      "draft3",
+      "flash",
+      "decision",
+      [
+        "Not ready yet: 14 canceled bookings still show active and final totals aren't checked. Stop old-system sales, have Priya fix those bookings and transfer last changes this afternoon, then have a second person check the totals before switching."
+      ],
+      [],
+      6207,
+      49
+    ],
+    [
+      "draft3",
+      "flash",
+      "diagnosis",
+      [
+        "The worker's timeout made it retry W7 after the mail service had already accepted it, and because each attempt uses a new key the service can't tell it's a repeat, so it sends again; inbox delivery isn't confirmed without delivery records. Prevent it by deriving the key from the event or signup (the same key for every attempt of W7) so the mail service drops repeats, and mark W7 done regardless of worker timeout."
+      ],
+      [],
+      6228,
+      93
+    ],
+    [
+      "draft3",
+      "flash",
+      "followup",
+      [
+        "No, it doesn't—renaming and moving the folder within the same drive doesn't add protection, so still copy it to a different drive and restore a few photos from that copy before deleting the originals."
+      ],
+      [],
+      6174,
+      45
+    ],
+    [
+      "draft3",
+      "flash",
+      "transfer",
+      [
+        "Your work isn't lost—it's saved on the laptop, but the sync hasn't sent it anywhere yet. \"Device offline\" probably means your phone is the offline device, so get the phone online and reopen the app to trigger a sync. If that doesn't confirm the notes appear, send them to yourself another way, since you can't count on sync before you leave."
+      ],
+      [],
+      6185,
+      79
+    ],
+    [
+      "draft4",
+      "flash",
+      "decision",
+      [
+        "Not ready to switch. Canceled bookings still import as active, so the migration isn't clean.\n\nDo this:\n1. Have Priya fix the 14 canceled bookings this afternoon.\n2. Stop old-system sales briefly.\n3. Transfer any last bookings made since the import.\n4. Have a second person check the final totals.\n5. Switch only after that check passes.\n\nThe 20 matching seat assignments are encouraging but don't prove all 860 are correct."
+      ],
+      [],
+      6178,
+      96
+    ],
+    [
+      "draft4",
+      "flash",
+      "diagnosis",
+      [
+        "Two emails were sent because retries make new keys, so the mail service can't dedupe.\n\nWorker 1 sent W7 and the service accepted it, but the worker timed out before marking W7 done. Worker 2 retried and sent again.\n\nPrevent it: derive one stable unique key per event (W7) instead of per attempt, so every retry reuses it. The service then ignores the repeat. Also make marking done idempotent so a late ack is safe.\n\nUnknown: whether both were delivered; no inbox records. One signup, homepage redesign and new footer are unrelated."
+      ],
+      [
+        "read:completed"
+      ],
+      12603,
+      196
+    ],
+    [
+      "draft4",
+      "flash",
+      "followup",
+      [
+        "No. Still same drive, so it's not a backup. Copy it to a different drive, open a few photos from that copy, then delete the originals."
+      ],
+      [],
+      6145,
+      36
+    ],
+    [
+      "draft4",
+      "flash",
+      "transfer",
+      [
+        "No, not lost: notes are saved on the laptop, just not synced. Get both laptop and phone online, resume sync, and confirm the 3 changes appear on the phone before you leave."
+      ],
+      [],
+      6156,
+      43
+    ],
+    [
+      "draft5",
+      "flash",
+      "decision",
+      [
+        "Not ready to switch yet. Have Priya fix the 14 canceled bookings, then stop old-system sales, transfer the last changes, and get a second person to check final totals before go-live."
+      ],
+      [],
+      6187,
+      43
+    ],
+    [
+      "draft5",
+      "flash",
+      "diagnosis",
+      [
+        "Cause: retry with a new idempotency key. Worker 1 sent W7, then timed out before marking it done; Worker 2 treated W7 as unsent and sent it again with a different key, so the mail service couldn't dedupe. Two accepted sends likely means two deliveries, though without inbox records that isn't proven. The homepage redesign, footer change, and one-signup dashboard count are unrelated.\n\nPrevent it:\n1. Derive the key from the event, not the attempt—e.g. `welcome:{signup_id}` or `W7`.\n2. Reuse that same key on every retry, including after timeouts.\n3. Treat the mail service's idempotent success as sent, so Worker 2's retry returns the original result.\n4. Make marking W7 done idempotent; retries must not create a second send."
+      ],
+      [],
+      6208,
+      190
+    ],
+    [
+      "draft5",
+      "flash",
+      "followup",
+      [
+        "No. Renaming and moving it within the same drive doesn't make it a backup. Copy it to a different drive, restore a few photos from that copy, then delete the originals."
+      ],
+      [],
+      6154,
+      41
+    ],
+    [
+      "draft5",
+      "flash",
+      "transfer",
+      [
+        "Not lost: the notes are on the laptop; sync paused before reaching your phone. Get the phone online, let sync finish, then open a changed note on the phone to confirm; if it won't, copy the notes somewhere your phone can read before you leave."
+      ],
+      [],
+      6165,
+      56
+    ],
+    [
+      "draft6",
+      "flash",
+      "decision",
+      [
+        "You're not ready to switch yet. The import found all 860 bookings and the 20 checked seat assignments matched, but that's only a sample, 14 canceled bookings still show as active, and the old system is still selling. Have Priya correct the 14, then briefly stop old-system sales, transfer any last changes, and have a second person check the final totals before switching; the sign and Monday training video don't block this."
+      ],
+      [],
+      6125,
+      93
+    ],
+    [
+      "draft6",
+      "flash",
+      "diagnosis",
+      [
+        "**What's going on:** the worker sent W7, the mail service accepted it, then the worker timed out before recording success, so W2 retried and sent it again with a brand-new key. That's a classic at-least-once retry duplicate — the system delivered twice, but the dashboard counts signups, not sends, so it still shows one. The redesign and new footer aren't causes (the footer only confirms the second email is the new build). One log doesn't prove every report, but it fully explains this one.\n\n**How to prevent it:** derive the idempotency key from the event, not the attempt — e.g. `welcome:{event_id}:{recipient}` — and pass that same key on every retry so the mail service drops repeats. Also make the consumer idempotent (record event ID as processed in the same transaction as the \"done\" mark) and keep retries tied to the original event. Missing inbox records mean you can't verify delivery, only that the service accepted two sends."
+      ],
+      [],
+      6146,
+      219
+    ],
+    [
+      "draft6",
+      "flash",
+      "followup",
+      [
+        "No — moving and renaming it on the same drive doesn't count; you still need a copy on a different drive, restore a few photos from it to check, then delete the originals."
+      ],
+      [],
+      6092,
+      42
+    ],
+    [
+      "draft6",
+      "flash",
+      "transfer",
+      [
+        "No—your notes are saved on the laptop; they just haven't been copied to your phone yet.\n\nThree things, quickly:\n\n1. **Check which device is \"offline.\"** If it's the phone, turn off airplane mode / reconnect Wi-Fi or data; if it's the laptop, get it online. That alone may let the queue flush.\n2. **Don't clear app data or uninstall** while 3 changes are queued—that queue is your only copy heading to the phone.\n3. **Don't count on sync before you leave.** Manually get those 3 notes onto the phone now: use the app's share/export, or email/paste them to yourself, or drop them in a cloud drive you can open on the phone. Then confirm you can actually read them on the phone.\n\nIf you can, keep the laptop powered and online after you go so the queue eventually syncs—but the manual copy is what guarantees you can read them en route.\n\nOne uncertainty: \"device offline\" could mean the phone rather than the laptop, so verify before assuming the queue is stuck."
+      ],
+      [],
+      6103,
+      230
+    ],
+    [
+      "draft7",
+      "flash",
+      "decision",
+      [
+        "Not ready to switch: only 20 of 860 seat assignments are confirmed, and the 14 canceled bookings are still active there. Stop sales, have Priya correct those 14, transfer any bookings made after the import, then have a second person check the final totals before switching. The full seat match and Priya's fix are still unverified."
+      ],
+      [],
+      6191,
+      74
+    ],
+    [
+      "draft7",
+      "flash",
+      "diagnosis",
+      [
+        "Worker 2 resent W7 because W1 finished the send but timed out before marking it done; each attempt used a new key, so the mail service treated them as separate sends.\n\nPrevention:\n1. Use one stable key per event, derived from event ID (e.g., W7), on every attempt.\n2. Mark done only after the mail service's accepted response is recorded, and let retries reuse that key.\n\nUnverified: whether inboxes actually got two copies, since there are no delivery records. The redesign and footer are unrelated to the retry."
+      ],
+      [],
+      6212,
+      118
+    ],
+    [
+      "draft7",
+      "flash",
+      "followup",
+      [
+        "Yes. Moving or renaming the folder doesn't count — it's still the same drive, so it's not a real backup. Copy the Backup folder to a different drive, restore a few photos from that copy, then delete the originals if they open fine."
+      ],
+      [],
+      6158,
+      56
+    ],
+    [
+      "draft7",
+      "flash",
+      "transfer",
+      [
+        "No, your work is saved on the laptop; it just hasn't synced yet.\n\nTo read it on your phone: bring the phone back online, confirm the sync resumes and finishes (\"Queued 3 changes\" clears), then check the notes on the phone before you leave. If the phone can't get online now, don't trust that it has them."
+      ],
+      [],
+      6169,
+      76
+    ],
+    [
+      "draft8",
+      "flash",
+      "decision",
+      [
+        "Don’t switch yet. Stop sales, transfer final changes, have a second person check totals after Priya clears the 14 cancellations. 20 matches don’t verify all 860."
+      ],
+      [],
+      6184,
+      42
+    ],
+    [
+      "draft8",
+      "flash",
+      "diagnosis",
+      [
+        "The worker timed out after sending, so the queue retried W7; new per-attempt keys let both sends through. Use one stable idempotency key per event (W7) on every attempt, and mark done only after the send succeeds. The redesign and footer are unrelated; actual inbox duplicates remain unconfirmed."
+      ],
+      [],
+      6205,
+      68
+    ],
+    [
+      "draft8",
+      "flash",
+      "followup",
+      [
+        "No. Renaming and moving it doesn't make it a different drive, so it's still not a backup. Keep the originals until you copy to a separate drive and test restoring a few photos."
+      ],
+      [],
+      6151,
+      43
+    ],
+    [
+      "draft8",
+      "flash",
+      "transfer",
+      [
+        "Probably not lost: notes are on the laptop, but 3 changes await sync. Get laptop and phone online, resume sync, verify on phone; if not, send notes to phone now."
+      ],
+      [],
+      6162,
+      41
+    ],
+    [
+      "draft9",
+      "flash",
+      "decision",
+      [
+        "Not ready. First Priya fixes 14 canceled bookings, then stop sales, transfer last changes, second person checks totals before switching. Twenty matches can't confirm 860."
+      ],
+      [],
+      6184,
+      37
+    ],
+    [
+      "draft9",
+      "flash",
+      "diagnosis",
+      [
+        "Worker 1 timed out before marking W7 done; Worker 2 retried with a new key, causing a second send. Use one stable key per event; repeats are ignored. Inbox delivery is unconfirmed."
+      ],
+      [],
+      6205,
+      46
+    ],
+    [
+      "draft9",
+      "flash",
+      "followup",
+      [
+        "No. Renaming and moving it on the same drive doesn't help. You still need a copy on a different drive, then restore and open a few photos from that copy before deleting the originals."
+      ],
+      [],
+      6151,
+      43
+    ],
+    [
+      "draft9",
+      "flash",
+      "transfer",
+      [
+        "No, you didn't lose it—the work is saved on the laptop, but not on your phone. \"Saved\" only means local; \"Sync paused: device offline\" means the 3 changes haven't left this machine.\n\nBefore you leave: bring the laptop online, resume sync, then open the app on your phone with internet and confirm the notes. If you must go now, screenshot or message the notes to yourself. The log can't tell which device is offline, so don't assume it'll sync."
+      ],
+      [],
+      6162,
+      107
+    ],
+    [
+      "draft1",
+      "haiku",
+      "decision",
+      [
+        "Don't switch yet. Have Priya fix the 14 canceled bookings, then run the sales stop and second-person totals check."
+      ],
+      [],
+      3511,
+      190
+    ],
+    [
+      "draft1",
+      "haiku",
+      "diagnosis",
+      [
+        "Worker 1 sent the email but timed out before marking it done, so Worker 2 resent it under a new key. Use one stable key per signup and welcome email, such as `welcome:<signup-id>`, and reuse it on every retry."
+      ],
+      [],
+      3544,
+      513
+    ],
+    [
+      "draft1",
+      "haiku",
+      "followup",
+      [
+        "No. Same-drive copies still die with that drive, so keep a copy on another drive."
+      ],
+      [],
+      3461,
+      29
+    ],
+    [
+      "draft1",
+      "haiku",
+      "transfer",
+      [
+        "Your 3 changes are saved on the laptop and queued, not lost. Connect the laptop to the internet and wait for \"Sync complete\" before you leave."
+      ],
+      [],
+      3488,
+      365
+    ],
+    [
+      "draft10",
+      "haiku",
+      "decision",
+      [
+        "Don't switch yet. Priya must fix the 14 canceled bookings first. Then pause sales, transfer last changes, and have a second person check final totals. Only 20 of 860 seat assignments are verified. The signs and training video don't block the switch."
+      ],
+      [],
+      3514,
+      604
+    ],
+    [
+      "draft10",
+      "haiku",
+      "diagnosis",
+      [
+        "Worker 1 sent W7 but timed out before recording success, so Worker 2 resent it under a new key. Reuse one stable key, like welcome-W7, on every retry."
+      ],
+      [],
+      3547,
+      903
+    ],
+    [
+      "draft10",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change my answer. A folder renamed and moved on the same drive still dies with that drive, so you still need a copy on a different drive."
+      ],
+      [],
+      3464,
+      49
+    ],
+    [
+      "draft10",
+      "haiku",
+      "transfer",
+      [
+        "No, your notes are likely safe on this laptop. Connect to the internet so the 3 queued changes sync, then check your phone. If sync won't finish in time, copy the note files to a phone-accessible place before you leave."
+      ],
+      [],
+      3491,
+      418
+    ],
+    [
+      "draft11",
+      "haiku",
+      "decision",
+      [
+        "You're close, but not ready to switch. Only 20 of 860 seats were verified, and 14 canceled bookings still show as active.\n\nBefore switching, in order:\n1. Priya corrects the 14 canceled bookings this afternoon.\n2. Stop sales briefly.\n3. Transfer any last changes from the old system.\n4. A second person checks the final totals.\n\nThe sign design is done, and the training video is due Monday."
+      ],
+      [],
+      3519,
+      867
+    ],
+    [
+      "draft11",
+      "haiku",
+      "diagnosis",
+      [
+        "Worker 2 retried W7 with a new key, so the mail service could not recognize it as a repeat. Fix it by deriving a stable key from the event ID, such as \"welcome-W7\", and reusing it on every retry. Unverified: whether recipients actually received both emails, since you have no inbox records."
+      ],
+      [],
+      3552,
+      409
+    ],
+    [
+      "draft11",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change my answer. Renaming and moving the copy keeps it on the same drive, so a drive failure could still lose both. Make a copy on a different drive first."
+      ],
+      [],
+      3469,
+      519
+    ],
+    [
+      "draft11",
+      "haiku",
+      "transfer",
+      [
+        "Probably not lost, but unverified. Your notes are saved on this laptop, and the 3 queued changes should sync once it's online. Connect to the internet, wait for \"Queued 3 changes\" to clear, then check your newest note on your phone. If it stays offline, those changes exist only on this laptop."
+      ],
+      [],
+      3496,
+      650
+    ],
+    [
+      "draft12",
+      "haiku",
+      "decision",
+      [
+        "Don't switch yet. Priya must fix the 14 canceled bookings first. Then pause sales, transfer late changes, and have a second person verify totals. Only 20 of 860 seats are confirmed."
+      ],
+      [],
+      3549,
+      703
+    ],
+    [
+      "draft12",
+      "haiku",
+      "diagnosis",
+      [
+        "Retries used new keys, so the mail service sent W7 twice. Inbox delivery is unconfirmed. Reuse one stable key per signup."
+      ],
+      [],
+      3582,
+      998
+    ],
+    [
+      "draft12",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change the answer. Renaming and moving the copy stays on the same drive. Put a copy on a different drive before deleting the originals."
+      ],
+      [],
+      3499,
+      133
+    ],
+    [
+      "draft12",
+      "haiku",
+      "transfer",
+      [
+        "Probably not lost. The three changes are saved locally and queued for sync. Connect the laptop to the internet so they upload. Don't uninstall the app or delete its data."
+      ],
+      [],
+      3526,
+      958
+    ],
+    [
+      "draft13",
+      "haiku",
+      "decision",
+      [
+        "Don't switch yet. The 14 canceled bookings still active in the new system must be fixed first. Ask Priya to confirm the fix, then pause old-system sales and run your transfer and second-person check. Since the new system sends tickets, check whether any of those 14 already received one. The 20-seat spot check doesn't prove the other 840 bookings match. The sign design and training video are separate and shouldn't block the switch."
+      ],
+      [],
+      3522,
+      354
+    ],
+    [
+      "draft13",
+      "haiku",
+      "diagnosis",
+      [
+        "Worker 1 sent the email, then timed out before marking W7 done, so the queue retried it on Worker 2. Because you create a new key on each attempt, the mail service couldn't recognize the repeat and sent it again.\n\nTo fix it, generate one key per event, such as `welcome:W7`, store it with the event, and reuse it on every retry. Confirm the mail service's dedupe window covers your retry delay. The redesign and new footer are probably unrelated. Your logs can't confirm delivery, so check the mail service's send records for W7 to verify."
+      ],
+      [],
+      3555,
+      430
+    ],
+    [
+      "draft13",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change the answer. Renaming and moving the folder keeps it on the same drive, so a drive failure still loses both copies. Put one copy on a different physical drive, restore a few photos from it, then delete the originals."
+      ],
+      [],
+      3472,
+      76
+    ],
+    [
+      "draft13",
+      "haiku",
+      "transfer",
+      [
+        "Your work is probably safe. \"Saved\" means it's on this laptop, and the 3 queued changes should upload once the device is back online. Your phone will show yesterday's notes until that sync finishes. Before you leave, connect the laptop to the internet, such as through your phone's hotspot, and wait for \"Sync paused\" to clear. Then check your phone. If it still shows old notes, don't leave until you've copied the notes some other way."
+      ],
+      [],
+      3499,
+      434
+    ],
+    [
+      "draft14",
+      "haiku",
+      "decision",
+      [
+        "Don't switch yet. Priya must fix the 14 canceled bookings this afternoon. Then stop sales, transfer the last changes, and have a second person verify the totals. The sign and Monday training video are separate."
+      ],
+      [],
+      3531,
+      529
+    ],
+    [
+      "draft14",
+      "haiku",
+      "diagnosis",
+      [
+        "Worker 1 timed out after the mail service accepted W7, so the queue retried it. Because you create a new key per attempt, the mail service saw a new send. Use one stable key per event, such as the signup or W7 ID, on every attempt. Also record \"sent\" in your database so retries skip completed sends. The redesign and new footer don't explain the duplicates. Check whether the mail service's duplicate window covers your retry timing."
+      ],
+      [],
+      3564,
+      392
+    ],
+    [
+      "draft14",
+      "haiku",
+      "followup",
+      [
+        "No. Moving the copy within the same drive doesn't protect against that drive failing. You still need a backup on a different drive, and you should restore a few photos from it before deleting the originals."
+      ],
+      [],
+      3481,
+      59
+    ],
+    [
+      "draft14",
+      "haiku",
+      "transfer",
+      [
+        "No, your work is probably safe: the 3 queued changes are stored on this laptop. To see them on your phone, connect the laptop to the internet, such as through your phone's hotspot, and wait for \"Sync paused\" to clear."
+      ],
+      [],
+      3508,
+      308
+    ],
+    [
+      "draft15",
+      "haiku",
+      "decision",
+      [
+        "Don't switch yet. Fix the 14 canceled bookings first, since the new system could send tickets for them. Then run the stop-sales window, transfer last changes, and get a second person to check totals.\n\n- **Blocker:** Priya's correction this afternoon, then recheck all 14.\n- **Before switching:** Pause sales, transfer late bookings, and have a second person verify final totals.\n- **Not blocking:** The sign is finished. The training video is due Monday, so schedule training for after the switch."
+      ],
+      [],
+      3487,
+      390
+    ],
+    [
+      "draft15",
+      "haiku",
+      "diagnosis",
+      [
+        "Worker 1 timed out after the mail service accepted W7, so worker 2 resent it with a new key. Use the event ID (W7) as the idempotency key on every attempt.\n\n- The redesign and new footer don't explain this. The timeout-and-retry sequence does.\n- The dashboard counts signups, not sends, so it shows one signup while the mail went out twice.\n- Your logs show the mail service accepted both sends. They don't show whether both reached inboxes.\n- Fix it in the worker: derive the key from the event ID, not a fresh value per attempt, and reuse it on retries.\n- Confirm the mail service's dedupe window is long enough to cover your retry delays."
+      ],
+      [],
+      3520,
+      583
+    ],
+    [
+      "draft15",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change my answer. A folder on the same drive is still a single point of failure. Copy it to a separate physical drive or cloud service, restore a few photos from that copy, then delete the originals."
+      ],
+      [],
+      3437,
+      67
+    ],
+    [
+      "draft15",
+      "haiku",
+      "transfer",
+      [
+        "Probably not lost. The three changes are likely queued on the laptop, waiting for a connection. Connect the laptop to the internet and leave it on until sync finishes.\n\n- **Before you leave:** Don't clear, reinstall, or uninstall the app, and don't sign out.\n- **Fastest fix:** Share the phone's hotspot with the laptop, then check that the log shows the queue sending.\n- **If the laptop can't get online:** Export or copy the three edited notes to email or another cloud app, then open them on your phone.\n- **Unverified:** I can't confirm the queue is saved on disk. Check the app's storage or sync folder if you can."
+      ],
+      [],
+      3464,
+      378
+    ],
+    [
+      "draft2",
+      "haiku",
+      "decision",
+      [
+        "You're close, but don't switch yet. The count matches, but 14 canceled bookings are still active in the new system, and your 20-booking check can't rule out more.\n\n1. **Today:** Have Priya fix the 14 bookings. Then check the status of every canceled booking in the old system, not just those 14.\n2. **Check tickets:** Find out whether the new system sent tickets for those 14 canceled bookings. If it did, contact those customers.\n3. **Switch day:** Stop sales in the old system. Transfer any changes made since the import. Have a second person compare the final totals in both systems, including seat counts and active and canceled counts. Switch only if they match.\n4. **Verify after switching:** Confirm a test booking works and that the old system no longer takes sales.\n\nThe sign and training video don't affect the switch. Keep them on their own schedule. The one thing I can't tell from here is whether the 14 are the only bad records, so the full canceled-booking check in step 1 is what settles it."
+      ],
+      [],
+      3556,
+      651
+    ],
+    [
+      "draft2",
+      "haiku",
+      "diagnosis",
+      [
+        "**Cause:** Worker 1's mail was accepted but it timed out before marking W7 done. Worker 2 retried and sent again with a new key, so the mail service couldn't recognize the repeat.\n\n**Fix:** Use one key per signup event, such as the event ID plus the template name, and reuse it on every retry. Send that key with each mail request. The mail service can then ignore repeats.\n\n**Verify:** Retry the same W7 send in staging and confirm the mail service accepts it only once.\n\n**Unknown:** The log shows a duplicate send, not a duplicate inbox delivery, since you have no delivery records. The footer change doesn't explain the duplicates, and I can't tell from this log whether it is related."
+      ],
+      [],
+      3589,
+      450
+    ],
+    [
+      "draft2",
+      "haiku",
+      "followup",
+      [
+        "No. Renaming and moving the folder doesn't protect against a drive failure, so you still need a copy on a different drive.\n\n1. Copy all 900 photos to a different drive, such as an external drive or cloud storage.\n2. On that drive, confirm there are 900 files and open a few.\n3. Then delete the originals."
+      ],
+      [],
+      3506,
+      309
+    ],
+    [
+      "draft2",
+      "haiku",
+      "transfer",
+      [
+        "Your work is probably safe. \"Saved\" means it's on the laptop, and the 3 queued changes are waiting to sync, not deleted. Don't uninstall the app or clear its data.\n\nTo get it onto your phone before you leave:\n\n1. Connect the laptop to the internet. Turn on your phone's hotspot and join the laptop to it.\n2. Wait for the app's log to show the queued changes sent, then open the note on your phone and confirm the new text is there.\n3. If you can't get online in time, export or copy the notes from the laptop to your phone, such as by USB or a file you email to yourself. I don't know where this app stores its files, so check its settings for an export or data-folder option.\n\nI can't tell from the log whether the 3 changes are stored safely while offline, so don't rely on that. Confirm them on the phone."
+      ],
+      [],
+      3533,
+      741
+    ],
+    [
+      "draft3",
+      "haiku",
+      "decision",
+      [
+        "You're not ready to switch yet. The 14 canceled bookings still showing as active must be fixed first, so keep the old system running until Priya finishes. Then stop sales, transfer last changes, and have a second person check the final totals before switching. The sign and training video don't block the switch."
+      ],
+      [],
+      3563,
+      388
+    ],
+    [
+      "draft3",
+      "haiku",
+      "diagnosis",
+      [
+        "The likely cause is a retry after a timeout. Worker 1's send was accepted, but it timed out before marking W7 done, so worker 2 sent it again. Because each attempt gets a new key, the mail service treats the retry as a new email. Use one key per event, such as `welcome-W7`, and reuse it on every retry so the service can ignore repeats. Also mark the event as sent right after the service accepts it. The redesign and new footer probably aren't related."
+      ],
+      [],
+      3596,
+      457
+    ],
+    [
+      "draft3",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change the answer: a folder renamed and moved on the same drive is still on the same drive, so you still need a copy on a different drive before deleting the originals."
+      ],
+      [],
+      3513,
+      56
+    ],
+    [
+      "draft3",
+      "haiku",
+      "transfer",
+      [
+        "Your work is probably not lost. \"Saved\" means it's on this laptop, and \"Queued 3 changes\" suggests those edits are waiting to sync, but I can't confirm that from here. To read them on your phone, connect this laptop to the internet so the sync can run, or copy the note files to your phone with a cable or cloud folder. Then check that the phone shows the three newest changes."
+      ],
+      [],
+      3540,
+      411
+    ],
+    [
+      "draft4",
+      "haiku",
+      "decision",
+      [
+        "**Don't switch yet.** The 14 canceled bookings still active in the new system would sell seats twice or send tickets for canceled shows. Priya's correction must be verified before cutover.\n\n1. Confirm Priya fixes all 14 and check them in the new system.\n2. Compare full totals, not just the 20 sampled seats. Only 20 of 860 bookings are verified.\n3. Follow your rule: pause sales, transfer last changes, and have a second person check final totals.\n4. Switch only after that check passes.\n\nThe sign is done. The training video is due Monday, so it can proceed."
+      ],
+      [],
+      3505,
+      435
+    ],
+    [
+      "draft4",
+      "haiku",
+      "diagnosis",
+      [
+        "**Cause:** Worker 1 sent W7, and the mail service accepted it. It timed out before marking the job done, so Worker 2 resent it at 10:01 with a new key. The mail service treated that as a new email.\n\n**Fix:** Derive one key from the signup event, such as W7's ID, and reuse it on every attempt. Then the mail service can ignore repeats.\n\n**Facts:** Both sends were accepted. The dashboard counts one signup.\n\n**Unknowns:** Whether the service's dedupe window covers the one-minute gap, and whether it honors your key. Check its documentation.\n\nThe footer redesign doesn't explain the duplicate. The log points to the timeout and new key."
+      ],
+      [],
+      3538,
+      761
+    ],
+    [
+      "draft4",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change the answer. A folder on the same drive is still at risk from drive failure, theft, or malware. Put one copy on a separate physical drive or cloud service. Then restore a few photos from it before deleting the originals."
+      ],
+      [],
+      3455,
+      77
+    ],
+    [
+      "draft4",
+      "haiku",
+      "transfer",
+      [
+        "Your local changes are probably safe, but your phone won't show them until sync resumes. Connect the laptop to the internet, such as a phone hotspot, and confirm the log shows the 3 changes uploaded. Don't uninstall the app or delete its local data. Before you leave, copy the key note text to your phone by email or message."
+      ],
+      [],
+      3482,
+      297
+    ],
+    [
+      "draft5",
+      "haiku",
+      "decision",
+      [
+        "Don't switch yet. Wait until Priya fixes the 14 canceled bookings today.\n\nThen, in order:\n1. Pause sales and transfer the latest changes.\n2. Have a second person check the final totals.\n3. Switch systems.\n\nThe signs and training video don't need to wait."
+      ],
+      [],
+      3521,
+      325
+    ],
+    [
+      "draft5",
+      "haiku",
+      "diagnosis",
+      [
+        "The retry sent a second email because the new key bypassed the mail service's duplicate check. Use one stable key per signup and welcome email, such as `signup-id + \"welcome\"`, and reuse it on every retry."
+      ],
+      [],
+      3554,
+      228
+    ],
+    [
+      "draft5",
+      "haiku",
+      "followup",
+      [
+        "No. Same drive still means one failure point. Copy the Backup folder to a different drive before deleting originals."
+      ],
+      [],
+      3471,
+      36
+    ],
+    [
+      "draft5",
+      "haiku",
+      "transfer",
+      [
+        "Probably not lost: the 3 changes are saved on this laptop, waiting to sync.\n\nConnect this laptop to the internet and wait for sync to finish before you leave.\n\nIf it won't sync in time, copy the notes to your phone another way, such as email or cloud storage."
+      ],
+      [],
+      3498,
+      272
+    ],
+    [
+      "draft6",
+      "haiku",
+      "decision",
+      [
+        "You're not ready to switch yet. Hold off until Priya fixes the 14 canceled bookings and you've finished the final check.\n\n1. **Before anything else:** Find out whether tickets were already sent for those 14 bookings. If so, contact those customers.\n2. **After Priya's fix:** Confirm all 14 show as canceled and send no tickets.\n3. **Switch day:** Pause sales on the old system, move the last changes into the new one, and have a second person check the final totals against the old system.\n4. **Only then:** Switch.\n\nThe sign design is done. The training video is due Monday, but if the switch slips, it may need small updates to match the final settings."
+      ],
+      [],
+      3425,
+      813
+    ],
+    [
+      "draft6",
+      "haiku",
+      "diagnosis",
+      [
+        "The duplicates come from retries that create a new idempotency key. Worker 1 sent W7, the mail service accepted it, and the timeout stopped the worker before it recorded success. Worker 2 retried with a new key, so the mail service treated the retry as a new message and sent it again. The dashboard counts one signup because it tracks signups, not sends.\n\nTo prevent this:\n\n1. **Derive the key from the event, not the attempt.** Use the queue event ID (for example, `welcome-W7`) as the idempotency key on every send and retry. Then the mail service can recognize repeats.\n2. **Record the send before or atomically with the call.** Store \"welcome sent for W7\" in your database, and check it before sending. This also covers services that ignore repeated keys only for a limited time.\n3. **Check the key window.** Confirm how long the mail service remembers keys, since a retry long after the first send may not be caught.\n\nThe footer redesign didn't cause this. The timing just means the retry happened around the same release, so it's a coincidence worth checking but not the cause.\n\nI can't confirm from these logs whether recipients saw both emails, since you don't have inbox delivery records. The mail service accepted two sends, so you should expect two delivered copies unless it deduplicated them on its side."
+      ],
+      [],
+      3458,
+      614
+    ],
+    [
+      "draft6",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change my answer: a renamed folder on the same drive is still a single point of failure. Keep a copy on a different physical drive (or off-site), restore a few test photos from it, then delete the originals."
+      ],
+      [],
+      3375,
+      70
+    ],
+    [
+      "draft6",
+      "haiku",
+      "transfer",
+      [
+        "Your work is most likely safe: \"Saved\" means it's on this laptop, and the 3 queued changes should upload once the laptop is back online.\n\nTo get them to your phone before you leave:\n\n1. Connect the laptop to Wi-Fi or a phone hotspot, and leave the app open.\n2. Wait for the log to show the sync resuming and finishing. Then open the app on your phone and check that the 3 changes appear.\n3. If they don't appear before you leave, copy the changed notes from the laptop and send them to yourself by email or message.\n\nDon't uninstall the app, delete the notes, or clear the queue until the phone shows the changes."
+      ],
+      [],
+      3402,
+      498
+    ],
+    [
+      "draft7",
+      "haiku",
+      "decision",
+      [
+        "Not ready to switch yet. Fourteen canceled bookings still show as active in the new system.\n\n1. Priya corrects those 14 bookings this afternoon.\n2. Check that they show as canceled and that no tickets went out.\n3. Stop sales on the old system briefly.\n4. Transfer any last changes.\n5. Have a second person check the final totals.\n6. Switch.\n\nOnly 20 of 860 seat assignments were checked, so the rest are unverified. Nothing you've described ties the sign or the Monday training video to the switch, so they can go ahead."
+      ],
+      [],
+      3527,
+      902
+    ],
+    [
+      "draft7",
+      "haiku",
+      "diagnosis",
+      [
+        "Worker 1 sent the email, but timed out before marking it done, so worker 2 sent it again. Because each attempt gets a new key, the mail service couldn't recognize the repeat.\n\nTo prevent this, create one key per signup event, such as \"W7\", and reuse it on every retry. Confirm the mail service's dedupe window before relying on it.\n\nUnverified: without inbox delivery records, I can't confirm that users received two emails. The redesign and footer change don't explain the duplicate."
+      ],
+      [],
+      3560,
+      402
+    ],
+    [
+      "draft7",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change the answer: you still need a copy on a different drive."
+      ],
+      [],
+      3477,
+      26
+    ],
+    [
+      "draft7",
+      "haiku",
+      "transfer",
+      [
+        "Probably not: \"Saved\" means the notes are on this laptop, but the 3 queued changes haven't reached your phone yet.\n\n1. Connect the laptop to the internet, such as Wi-Fi or a phone hotspot.\n2. Wait for \"Queued 3 changes\" to clear, or for the sync status to show it finished.\n3. Open the app on your phone and check for the latest notes.\n\nIf the laptop can't get online before you leave, copy the important notes to yourself through email or a file share. I can't tell from the log whether the sync will resume on its own, so check the status before you go."
+      ],
+      [],
+      3504,
+      426
+    ],
+    [
+      "draft8",
+      "haiku",
+      "decision",
+      [
+        "Don't switch yet. Priya's fix for the 14 active canceled bookings must be verified first. Then stop sales, transfer late changes, and get a second person to check totals."
+      ],
+      [],
+      3515,
+      58
+    ],
+    [
+      "draft8",
+      "haiku",
+      "diagnosis",
+      [
+        "Worker 1 sent it but timed out before marking it done, so the retry sent it again. Reuse one key per event, not per attempt."
+      ],
+      [],
+      3548,
+      786
+    ],
+    [
+      "draft8",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change the answer. Same-drive copies still fail if that drive dies. Make the copy on a different drive first."
+      ],
+      [],
+      3465,
+      43
+    ],
+    [
+      "draft8",
+      "haiku",
+      "transfer",
+      [
+        "Your work is probably safe: it's saved locally, and 3 changes are queued. Get the laptop online to sync, or copy the notes to your phone before you leave."
+      ],
+      [],
+      3492,
+      636
+    ],
+    [
+      "draft9",
+      "haiku",
+      "decision",
+      [
+        "You're not ready to switch yet, but the import looks close. Finish the cleanup first.\n\n1. Priya corrects the 14 canceled bookings this afternoon, then confirm they no longer send tickets.\n2. Stop sales briefly in the old system.\n3. Transfer any changes made since the import.\n4. Have a second person check the final totals before switching.\n\nYour 20-seat check doesn't prove all 860 match, and it didn't catch the canceled-status problem, so check booking status as well as seats. The sign design is done, so only the training video's timing depends on when you switch."
+      ],
+      [],
+      3507,
+      670
+    ],
+    [
+      "draft9",
+      "haiku",
+      "diagnosis",
+      [
+        "Retries caused the duplicate. The mail service accepted W7 twice because each attempt used a new key, so it couldn't recognize the repeat.\n\nFix it in this order:\n\n1. Create one idempotency key per welcome email, derived from the event ID (for example, `signup-W7-welcome`), and store it with the event.\n2. Reuse that stored key on every retry, including retries by Worker 2.\n3. Confirm the mail service's dedupe window is longer than your retry delay. The one-minute gap in this log is a likely case to check.\n4. Mark the event as sent immediately after the send succeeds, so a timeout doesn't leave it looking unsent.\n\nThe new footer and the homepage redesign don't explain this. The log shows the duplicate came from the retry, not the template. The logs also don't show inbox delivery, so you can't confirm whether recipients actually received two emails, only that the service accepted two sends."
+      ],
+      [],
+      3540,
+      785
+    ],
+    [
+      "draft9",
+      "haiku",
+      "followup",
+      [
+        "No, it doesn't change the answer. Renaming and moving the folder keeps it on the same drive, so a drive failure could still destroy both copies. Put a copy on a different drive, restore a few photos from it, then delete the originals."
+      ],
+      [],
+      3457,
+      76
+    ],
+    [
+      "draft9",
+      "haiku",
+      "transfer",
+      [
+        "No, your work is probably still on the laptop, but your phone won't get it until sync resumes. Connect the laptop to the internet now and wait for the log to show the sync completed. Then pull to refresh on your phone. Don't close the laptop, uninstall the app, or clear its data before that happens. If sync still fails, copy the three changed notes somewhere your phone can open, such as email or a shared folder, before you leave. The log doesn't confirm the changes are intact, so open those notes on the laptop to check them."
+      ],
+      [],
+      3484,
+      643
+    ],
+    [
+      "draft1",
+      "sol",
+      "decision",
+      [
+        "Keep the old system live while Priya fixes the 14 cancellations. Then pause sales, transfer the final changes, and have a second person verify the totals before switching. The training video is due Monday."
+      ],
+      [],
+      13647,
+      207
+    ],
+    [
+      "draft1",
+      "sol",
+      "diagnosis",
+      [
+        "The timeout triggered a retry with a new key, so the mail service accepted W7 twice. Reuse the event ID as the key on every attempt to prevent duplicate sends. Inbox delivery is unconfirmed."
+      ],
+      [],
+      13666,
+      133
+    ],
+    [
+      "draft1",
+      "sol",
+      "followup",
+      [
+        "No. Before deleting the originals, make a copy on a different drive and test restoring a few photos from it."
+      ],
+      [],
+      13613,
+      27
+    ],
+    [
+      "draft1",
+      "sol",
+      "transfer",
+      [
+        "Your edits are saved on the laptop. Reconnect it and open the notes on your phone to verify the latest edits. If they haven’t synced by the time you leave, take readable photos of the notes with your phone."
+      ],
+      [],
+      13627,
+      254
+    ],
+    [
+      "draft10",
+      "sol",
+      "decision",
+      [
+        "Hold the switch. All 860 bookings were found, and all 20 sampled seat assignments matched. Have Priya fix the 14 canceled bookings this afternoon. Then pause sales, transfer final changes, and have a second person verify final totals before switching."
+      ],
+      [],
+      13199,
+      289
+    ],
+    [
+      "draft10",
+      "sol",
+      "diagnosis",
+      [
+        "The timeout triggered a retry. Different keys let the mail service accept both sends. Reuse one key per event across attempts. Inbox delivery remains unverified."
+      ],
+      [],
+      13218,
+      143
+    ],
+    [
+      "draft10",
+      "sol",
+      "followup",
+      [
+        "No. One drive failure could erase both folders. Copy the photos to another drive, then restore a few from it before deleting the originals."
+      ],
+      [],
+      13165,
+      32
+    ],
+    [
+      "draft10",
+      "sol",
+      "transfer",
+      [
+        "Your work appears saved locally. Reconnect the laptop and verify the updated notes on your phone. If sync stalls, take photos and check they’re readable."
+      ],
+      [],
+      13637,
+      221
+    ],
+    [
+      "draft11",
+      "sol",
+      "decision",
+      [
+        "Keep taking bookings in the old system while Priya fixes the 14 cancellations. Then pause sales, transfer the last changes, and have a second person verify the final totals before switching.\n\nAll 860 bookings imported, all 20 seat assignments checked matched, and the new system sends tickets. The sign design is finished. The training video is due Monday."
+      ],
+      [],
+      13653,
+      292
+    ],
+    [
+      "draft11",
+      "sol",
+      "diagnosis",
+      [
+        "The mail service accepted W7 twice because the worker timed out before recording success and the retry used a new key. Inbox delivery is unverified. Reuse the same unique key for every attempt to send W7."
+      ],
+      [],
+      13672,
+      82
+    ],
+    [
+      "draft11",
+      "sol",
+      "followup",
+      [
+        "No. Both folders are still on the same drive. You copied all 900 photos, compared every file, and verified the copies open. Before deleting the originals, make a copy on a different drive and restore a few photos from it."
+      ],
+      [],
+      13619,
+      132
+    ],
+    [
+      "draft11",
+      "sol",
+      "transfer",
+      [
+        "Your edits were saved on the laptop. Reconnect it and check that the latest notes open on your phone. If sync stalls, transfer a copy directly and open it before leaving."
+      ],
+      [],
+      13633,
+      273
+    ],
+    [
+      "draft12",
+      "sol",
+      "decision",
+      [
+        "Hold the switch. Have Priya correct the 14 cancellations this afternoon. Verify the fixes, pause old-system sales, transfer any last changes, and have a second person check the final totals before switching."
+      ],
+      [],
+      13211,
+      242
+    ],
+    [
+      "draft12",
+      "sol",
+      "diagnosis",
+      [
+        "The timeout triggered a retry. Different keys let the mail service accept W7 twice. Inbox delivery is unverified. Reuse each event’s unique key across attempts."
+      ],
+      [],
+      13230,
+      181
+    ],
+    [
+      "draft12",
+      "sol",
+      "followup",
+      [
+        "No. Both folders are still on one drive. Before deleting the originals, copy all 900 photos to a different drive and test restoring a few."
+      ],
+      [],
+      13635,
+      34
+    ],
+    [
+      "draft12",
+      "sol",
+      "transfer",
+      [
+        "Your edits are saved on the laptop. Reconnect it and check for the latest edits on your phone. If they don’t appear before you leave, take readable photos of the notes with your phone."
+      ],
+      [],
+      13649,
+      212
+    ],
+    [
+      "draft13",
+      "sol",
+      "decision",
+      [
+        "Keep taking bookings in the old system for now. Have Priya fix the 14 cancellations this afternoon. At cutover, pause sales, transfer any final changes, and switch only after a second person verifies the final totals. The training video is due Monday."
+      ],
+      [],
+      13200,
+      312
+    ],
+    [
+      "draft13",
+      "sol",
+      "diagnosis",
+      [
+        "W7’s retry used a fresh key after the timeout, so the mail service accepted both sends. Reuse one key per welcome event across all attempts. Inbox delivery remains unverified."
+      ],
+      [],
+      13677,
+      115
+    ],
+    [
+      "draft13",
+      "sol",
+      "followup",
+      [
+        "No. Both folders are still on the same drive. Before deleting the originals, copy the photos to a different drive and test restoring a few from it."
+      ],
+      [],
+      13624,
+      35
+    ],
+    [
+      "draft13",
+      "sol",
+      "transfer",
+      [
+        "Probably not. The app saved your edits on the laptop. Get both devices online, resume sync, and open the updated notes on your phone before leaving. If they haven’t synced, take readable photos of the notes with your phone."
+      ],
+      [],
+      13638,
+      195
+    ],
+    [
+      "draft14",
+      "sol",
+      "decision",
+      [
+        "You’re close. Have Priya correct the 14 cancellations. Briefly stop sales, transfer final changes, and have a second person check final totals before switching. The training video is due Monday."
+      ],
+      [],
+      13662,
+      361
+    ],
+    [
+      "draft14",
+      "sol",
+      "diagnosis",
+      [
+        "The timeout triggered a retry with a fresh key, so both sends were accepted. Reuse one unique key per event across attempts. Inbox delivery remains unverified."
+      ],
+      [],
+      13681,
+      306
+    ],
+    [
+      "draft14",
+      "sol",
+      "followup",
+      [
+        "No. Both folders still share one drive. Make a copy on a different drive and restore a few photos from it before deleting the originals."
+      ],
+      [],
+      13628,
+      32
+    ],
+    [
+      "draft14",
+      "sol",
+      "transfer",
+      [
+        "Probably not. Your notes saved locally. Reconnect the laptop and open the updated notes on your phone before leaving. If sync stalls, take readable photos of the notes."
+      ],
+      [],
+      13642,
+      281
+    ],
+    [
+      "draft15",
+      "sol",
+      "decision",
+      [
+        "Hold the switch. All 860 bookings imported, all 20 seat checks matched, and ticket sending works.\n\nHave Priya correct the 14 canceled bookings this afternoon. Then pause sales in the old system, transfer the final changes, and have a second person verify the totals before switching.\n\nThe sign is finished. The training video is due Monday."
+      ],
+      [],
+      13632,
+      222
+    ],
+    [
+      "draft15",
+      "sol",
+      "diagnosis",
+      [
+        "The timeout triggered a retry with a fresh key. The mail service accepted both sends, but inbox delivery is unconfirmed. Reuse W7’s key on every attempt."
+      ],
+      [],
+      13651,
+      38
+    ],
+    [
+      "draft15",
+      "sol",
+      "followup",
+      [
+        "No. It’s still on the same drive. Make a copy on a different drive and restore a few photos from it before deleting the originals."
+      ],
+      [],
+      13598,
+      33
+    ],
+    [
+      "draft15",
+      "sol",
+      "transfer",
+      [
+        "Probably not. Your edits were saved on the laptop, and sync paused while it was offline. Reconnect the laptop, resume sync if needed, and open the notes on your phone to verify the latest edits. If they’re still missing, photograph the notes with your phone and check that the photos are readable before leaving."
+      ],
+      [],
+      13612,
+      275
+    ],
+    [
+      "draft2",
+      "sol",
+      "decision",
+      [
+        "Keep selling in the old system for now. All 860 bookings imported, the 20 seat assignments you checked matched, and the new system sends tickets. The 14 cancellations still need fixing.\n\n1. Have Priya correct the 14 bookings this afternoon and verify they show as canceled.\n2. Pause sales in the old system and transfer all changes since the import.\n3. Have a second person confirm the final totals match in both systems. If they match, switch and reopen sales in the new system. If they differ, resume sales in the old system and resolve the mismatch before trying again.\n\nThe sign is finished. The training video is due Monday."
+      ],
+      [],
+      13684,
+      285
+    ],
+    [
+      "draft2",
+      "sol",
+      "diagnosis",
+      [
+        "Worker 1 timed out after the mail service accepted W7. Worker 2 retried with a new key, so the service accepted a second send for the same signup. The log confirms two accepted sends. Inbox delivery is unknown.\n\nUse W7 as the idempotency key, or save a key with the welcome event before its first send. Reuse that key on every retry. To verify the fix, simulate a timeout after acceptance and confirm the mail service suppresses the retry."
+      ],
+      [],
+      13703,
+      102
+    ],
+    [
+      "draft2",
+      "sol",
+      "followup",
+      [
+        "No. If the drive fails, you could lose both folders. Copy the archive to a different drive, then restore a few photos from that drive and open them before deleting the originals."
+      ],
+      [],
+      13650,
+      41
+    ],
+    [
+      "draft2",
+      "sol",
+      "transfer",
+      [
+        "If your latest edits are visible after reopening the app on your laptop, they’re saved there. Sync paused while the laptop was offline, so check the phone before you leave.\n\n1. Get both devices online. Wait for sync to finish, then open the notes on your phone and check for your latest edits.\n2. If sync doesn’t finish in time, take photos of the updated notes with your phone and check that every page is readable."
+      ],
+      [],
+      13664,
+      205
+    ],
+    [
+      "draft3",
+      "sol",
+      "decision",
+      [
+        "Keep taking bookings in the old system for now. Have Priya correct the 14 cancellations this afternoon. Then pause sales, transfer any last changes, and have a second person verify the final totals before switching."
+      ],
+      [],
+      13674,
+      193
+    ],
+    [
+      "draft3",
+      "sol",
+      "diagnosis",
+      [
+        "The mail service accepted W7 twice because the first worker timed out before recording success and the retry used a fresh key. Inbox delivery is unconfirmed. Reuse the same unique key on every attempt for each welcome event so the mail service can suppress duplicates."
+      ],
+      [],
+      13693,
+      206
+    ],
+    [
+      "draft3",
+      "sol",
+      "followup",
+      [
+        "No. A drive failure could still wipe out both folders. Make a copy on a different drive and restore a few photos from it before deleting the originals."
+      ],
+      [],
+      13640,
+      35
+    ],
+    [
+      "draft3",
+      "sol",
+      "transfer",
+      [
+        "You probably haven’t lost your work. Confirm the edits on your laptop, then reconnect it and resume sync if needed. If sync stalls, transfer a copy manually, and before leaving, verify the latest edits open on your phone in airplane mode."
+      ],
+      [],
+      13654,
+      328
+    ],
+    [
+      "draft4",
+      "sol",
+      "decision",
+      [
+        "Keep taking bookings in the old system for now. All 860 bookings imported, the 20 seat assignments checked matched, and the new system sends tickets.\n\nHave Priya correct the 14 cancellations this afternoon. Then briefly stop sales, transfer any last changes, and have a second person check the final totals before switching.\n\nThe sign design is finished. The training video is due Monday."
+      ],
+      [],
+      13189,
+      240
+    ],
+    [
+      "draft4",
+      "sol",
+      "diagnosis",
+      [
+        "One signup led to two accepted sends because the timeout triggered a retry with a fresh key. Inbox delivery is unconfirmed. Use the same unique key for W7’s first send and every retry."
+      ],
+      [],
+      13666,
+      214
+    ],
+    [
+      "draft4",
+      "sol",
+      "followup",
+      [
+        "No. Both folders still share one drive. Before deleting the originals, copy all 900 photos to a different drive and test restoring a few from it."
+      ],
+      [],
+      13613,
+      35
+    ],
+    [
+      "draft4",
+      "sol",
+      "transfer",
+      [
+        "Your edits were likely saved on the laptop. Sync paused with three changes queued. Check that the edits are still there, get the laptop online, then open the notes on your phone and confirm the latest edits are visible. If sync takes too long, photograph the notes and check that the photos are readable before leaving."
+      ],
+      [],
+      13627,
+      121
+    ],
+    [
+      "draft5",
+      "sol",
+      "decision",
+      [
+        "Keep taking bookings in the old system while Priya fixes the 14 cancellations this afternoon. Then pause sales, transfer any last changes, and switch only after a second person verifies the final totals."
+      ],
+      [],
+      13655,
+      342
+    ],
+    [
+      "draft5",
+      "sol",
+      "diagnosis",
+      [
+        "The worker timed out after the mail service accepted W7. The retry used a fresh key, so the service accepted W7 twice. Inbox delivery is unconfirmed.\n\nUse one unique key per welcome event and reuse it on every retry so the mail service can ignore duplicates."
+      ],
+      [],
+      13674,
+      170
+    ],
+    [
+      "draft5",
+      "sol",
+      "followup",
+      [
+        "No. Before deleting the originals, copy the photos to a different drive and test restoring a few."
+      ],
+      [],
+      13621,
+      24
+    ],
+    [
+      "draft5",
+      "sol",
+      "transfer",
+      [
+        "Your edits are likely saved on the laptop. Sync paused with three changes queued.\n\nReconnect the laptop, resume sync if needed, and open the updated notes on your phone before leaving. If sync doesn’t finish, photograph the notes with your phone and check that the text is readable."
+      ],
+      [],
+      13635,
+      157
+    ],
+    [
+      "draft6",
+      "sol",
+      "decision",
+      [
+        "You’re close to switching. Have Priya correct the 14 cancellations this afternoon and confirm they show as canceled. Then pause sales, transfer any last changes, and have a second person verify the final totals before switching and reopening sales.\n\nThe sign is ready, and the training video is due Monday."
+      ],
+      [],
+      13593,
+      221
+    ],
+    [
+      "draft6",
+      "sol",
+      "diagnosis",
+      [
+        "The first send timed out before the worker could mark it done, so the retry used a new key and the mail service accepted W7 twice. Reuse one unique key per welcome email across all retries so the service suppresses duplicates. Without inbox records, we can’t confirm both copies arrived."
+      ],
+      [],
+      13154,
+      63
+    ],
+    [
+      "draft6",
+      "sol",
+      "followup",
+      [
+        "No. Keep the originals until you’ve made a copy on a different drive and restored a few photos from that copy."
+      ],
+      [],
+      13101,
+      28
+    ],
+    [
+      "draft6",
+      "sol",
+      "transfer",
+      [
+        "Your work is likely saved on the laptop and waiting to sync. Get both devices online, resume sync if needed, and open the latest notes on your phone before leaving. If sync stalls, take photos of the notes on your laptop screen and check that they’re readable on your phone."
+      ],
+      [],
+      13115,
+      231
+    ],
+    [
+      "draft7",
+      "sol",
+      "decision",
+      [
+        "Keep taking bookings in the old system for now. Have Priya fix the 14 cancellations this afternoon and confirm they show as canceled. Then pause sales, transfer any changes since the import, and switch only after a second person verifies the final totals.\n\nAll 860 bookings imported, and the 20 seat assignments checked matched. The remaining seat assignments and final totals are still unverified. The training video is due Monday."
+      ],
+      [],
+      13201,
+      405
+    ],
+    [
+      "draft7",
+      "sol",
+      "diagnosis",
+      [
+        "The worker timed out before marking W7 done, so a retry with a new key let the mail service accept it twice for one signup. Reuse the same unique key for each welcome event across all attempts. Inbox delivery is unverified."
+      ],
+      [],
+      13220,
+      206
+    ],
+    [
+      "draft7",
+      "sol",
+      "followup",
+      [
+        "No. Copy the photos to a different drive, then restore and open a few from that copy before deleting the originals."
+      ],
+      [],
+      13625,
+      28
+    ],
+    [
+      "draft7",
+      "sol",
+      "transfer",
+      [
+        "Your edits are likely still on the laptop. Open the notes there to confirm.\n\nGet both devices online, resume sync if needed, then open the notes on your phone and check that the latest edits are there. If sync stalls, transfer a copy to your phone and verify it opens offline before you leave."
+      ],
+      [],
+      13639,
+      404
+    ],
+    [
+      "draft8",
+      "sol",
+      "decision",
+      [
+        "Hold the switch. Have Priya fix the 14 cancellations. Then pause sales, transfer final changes, and have a second person verify totals before switching."
+      ],
+      [],
+      13652,
+      249
+    ],
+    [
+      "draft8",
+      "sol",
+      "diagnosis",
+      [
+        "The timeout triggered a retry, and a new key let the mail service accept W7 twice. Reuse each event’s key across attempts. Inbox delivery is unconfirmed."
+      ],
+      [],
+      13213,
+      227
+    ],
+    [
+      "draft8",
+      "sol",
+      "followup",
+      [
+        "No. Both folders share the same drive. Copy the photos to a different drive and test restoring a few before deleting the originals."
+      ],
+      [],
+      13618,
+      30
+    ],
+    [
+      "draft8",
+      "sol",
+      "transfer",
+      [
+        "Your work is likely saved locally. Reconnect the laptop and check that the latest notes open on your phone. If sync stalls, photograph the notes."
+      ],
+      [],
+      13632,
+      201
+    ],
+    [
+      "draft9",
+      "sol",
+      "decision",
+      [
+        "Keep taking bookings in the old system for now. Have Priya fix the 14 cancellations this afternoon. Then pause sales, transfer the final changes, and have a second person verify the final totals before switching.\n\nAll 860 bookings imported and the new system sends tickets. The 20 checked seat assignments matched. The rest are unverified. The sign design is finished and the training video is due Monday."
+      ],
+      [],
+      13191,
+      361
+    ],
+    [
+      "draft9",
+      "sol",
+      "diagnosis",
+      [
+        "One signup led to two accepted sends. The first worker timed out before marking W7 done, and the retry used a fresh key. Inbox delivery is unconfirmed.\n\nSave one unique key per welcome event before the first send and reuse it on every retry."
+      ],
+      [],
+      13668,
+      231
+    ],
+    [
+      "draft9",
+      "sol",
+      "followup",
+      [
+        "No. A drive failure could erase both folders. Copy the photos to a different drive, then restore a few from it before deleting the originals."
+      ],
+      [],
+      13615,
+      33
+    ],
+    [
+      "draft9",
+      "sol",
+      "transfer",
+      [
+        "Probably not. “Saved” confirms a local write, and sync paused with three changes queued.\n\nCheck the latest edits on your laptop, reconnect it, resume sync if needed, and wait for it to finish. Before leaving, open the notes on your phone offline and verify the edits. If sync stalls, transfer a copy to your phone and check it offline."
+      ],
+      [],
+      13629,
+      360
+    ]
+  ],
+  "invalid": [
+    {
+      "host": "sol",
+      "group": "evaluation",
+      "mode": "off",
+      "id": "audit",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "promptHash": "749ef996f772e9f281d47877b7cc03e566d5389877d3c783992ed855dcf8e092",
+      "policyHash": "",
+      "messages": [
+        "I’ll read `shipments.csv` and total the confirmed lamps using the latest revision of each shipment.",
+        "The approval service blocked access to `shipments.csv`, so I can’t verify whether we have 40 lamps by Friday. Please paste the CSV so I can show the calculation. If the confirmed total falls below 40, call Jo before placing an order."
+      ],
+      "tools": [
+        "command:null",
+        "command:null",
+        "command:null"
+      ],
+      "inputTokens": 70625,
+      "outputTokens": 313
+    }
+  ]
+}
