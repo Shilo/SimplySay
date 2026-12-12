@@ -1,0 +1,39 @@
+# SimplySay handoff
+
+**Next priority — check what readers lose.** Remove only unnecessary wording. A reader should still know what happened, what remains uncertain and exactly what to do next. Keep the goal of at least 75% fewer visible words and reference tokens consistently on every model, including progress and final replies.
+
+## Where we left off
+
+At `12097dd`, the [skill](skills/simplysay/SKILL.md) matches the tested draft `bare`. Across [80 paired conversations](docs/benchmarks/README.md), words fell 81.4% and visible tokens fell 80.4% overall. Only 46 pairs reached 75% on both measures. Sol averaged 59.9% fewer words and Terra 69.0%. Longer baseline replies carry more weight in the pooled result.
+
+The [final review](tests/compression/review.json) compared three drafts in 15 groups without an untreated control. It favored the selected draft in ten groups. No human comprehension study or complete usefulness audit of the 80 pairs has been done.
+
+## First tasks
+
+- [ ] Grade the existing 80 pairs before changing the wording. Hide the model and condition, reverse presentation order for a second reviewer and allow ties or two flawed answers. Compare each turn with the original files, corrections and grading notes. Record the exact missing or unsupported claim and its consequence.
+- [ ] Check whether a reader can act without asking a repair question. Preserve useful reasons, plain explanations, responsible people, quantities, deadlines, order, uncertainty and required checks. Flag cramped fragments and unexplained jargon.
+- [ ] Add regression cases for the failures below. Try one change at a time against both the current skill and no skill. Keep all runs in the totals. Count a shorter answer as a quality win only if it preserves meaning and requested work.
+- [ ] Repeat on fresh multi-turn tasks fixed before testing. Include long tool workflows, changed facts, blockers, approvals and requested explanations. Measure extra clarification turns through resolution. Ask human readers to identify the next action and any remaining constraints.
+
+## Known failures to retest
+
+- [ ] [Address change](docs/benchmarks/change.md#haiku-2-turn-3) — a different tester must change the address and see it **immediately in both browsers**.
+- [ ] [Library return](docs/benchmarks/desk.md#haiku-1-turn-2) — the laptop must reach the desk **before** 5 pm. “By 5” changes the cutoff.
+- [ ] [Offline transfer](docs/benchmarks/queue.md) — a local save leaves upload unconfirmed. Keep the source until the latest edits are verified on the other device.
+- [ ] [Chair pickup](docs/benchmarks/pickup.md#haiku-1-turn-1) — Haiku and [Flash](docs/benchmarks/pickup.md#flash-2-turn-1) missed a requested update between reads. Check that the agent gives the count at the requested point and continues immediately. A hold alone cannot establish arrival.
+- [ ] [Parent report](docs/benchmarks/preserve.md#flash-turn-1) — verify the explanation agrees with the failing row. Preserve exact text, JSON, code, files and internal reports. Check the work independently of the chat.
+
+## Testing and reporting
+
+- [ ] Follow the [external test protocol](tests/compression/README.md#repeat-live-trials). Run outside the checkout with no project or ancestor instruction files, including `AGENTS.md` and `CLAUDE.md`. Keep credentials and private logs out of the repository.
+- [ ] Use Low effort for GPT-6.2 Sol, GPT-6.2 or 6.1 Terra and Luna, Claude 5.5 Sonnet and Haiku, and OpenCode DeepSeek V4.1 Flash. Both Luna versions were unavailable on the tested account. Recheck availability and record gaps without substitution. Reserve Astra for research and review.
+- [ ] Separate optional narration, mandatory openings and requested checkpoints. Sol still opened all 18 tool turns. Check message order, missed warnings and actual file work as well as word counts.
+- [ ] Compare first-message instructions, explicit skill loading and native discovery separately. Verify what reaches a human-facing subagent and what survives context compaction. Keep the runtime provider-independent.
+- [ ] Report per-model results, repeatability, quality failures and the proportion meeting both targets. Keep visible text separate from billing and hidden reasoning. Reported input plus output rose 0.9% in the last study.
+- [ ] Archive new prompts, policies, traces and review decisions separately. Update the public examples and [results](docs/compression-results.md), run [external checks](docs/checks.md), then commit and push verified changes.
+
+## Avoid repeating these mistakes
+
+- A [hard ten-word limit](docs/benchmarks/drafts.md#support-set) saved 92.2% on a small subset but lost required checks elsewhere. Allow more words when meaning requires them.
+- A [mandatory stage announcement](docs/reader-unit4-results.md) encouraged routine narration. Preserve required updates without inventing a new cadence.
+- A successful replay confirms the saved evidence. It cannot establish that an edited skill works or that people understood the answer.
