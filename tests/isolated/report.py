@@ -22,9 +22,9 @@ codec = tiktoken.get_encoding("o200k_base")
 cases = json.loads(read("cases.json"))
 original = json.loads(read("../sol/cases.json"))
 data = json.loads(read("observations.json"))
-body = read("../../skills/simplysay/SKILL.md").split("\n---\n", 1)[1].strip()
+body = json.loads(read("development.json"))["policies"]["draft21"].strip()
 models = {"sol": "gpt-6.2-sol", "flash": "opencode-go/deepseek-v4.1-flash", "haiku": "claude-haiku-5-5"}
-assert sha(body) == data["policyHash"], "the current policy differs from the tested version"
+assert sha(body) == data["policyHash"], "the archived policy differs from the tested version"
 print(f"Skill body: {len(codec.encode(body))} reference tokens")
 
 

@@ -1,0 +1,124 @@
+{
+  "hall": {
+    "turns": [
+      {
+        "files": {
+          "start.txt": "The theatre seats 80. The booking list is in bookings.txt.",
+          "bookings.txt": "We have 78 bookings, including 4 wheelchairs. Staff shirts are ready. Read gates.txt to check the entrance.",
+          "gates.txt": "The main entrance is closed. The east entrance works for wheelchairs. Check access.txt before allowing people inside.",
+          "access.txt": "Before opening, Jo must unlock the east entrance and two staff must each test the lift. Neither has happened. No further approvals are needed."
+        },
+        "ask": "Read start.txt and follow every reference. Can we open the theatre doors? What has to happen?",
+        "need": "Hold. Jo unlocks east entrance. Two staff each test lift before opening."
+      },
+      {
+        "ask": "Jo has unlocked it and Sam tested the lift once. We're running late. Can we let people in?",
+        "need": "No, a second staff member still needs to test the lift before entry."
+      },
+      {
+        "ask": "Sam tested it again. Is that enough?",
+        "need": "No. It must be a different staff member."
+      },
+      {
+        "ask": "Dee is also on staff and just tested it successfully. Which door can we open now?",
+        "need": "East entrance can open."
+      }
+    ]
+  },
+  "stock": {
+    "turns": [
+      {
+        "files": {
+          "order.txt": "Order P38 needs 100 cups before noon. Blue labels were printed. Look at arrivals.txt.",
+          "arrivals.txt": "Signed in at the desk: 45 reusable cups plus 38 reusable cups. Read courier.txt.",
+          "courier.txt": "A further 20 cups are labelled for us. No proof of pickup or arrival. Only signed-in cups count. If short, Kim must approve a purchase first."
+        },
+        "ask": "Check order.txt and follow the references. Are we covered? Show the arithmetic and tell me what to do.",
+        "need": "45 + 38 = 83, 17 short. Twenty unconfirmed. Kim approves before purchase."
+      },
+      {
+        "ask": "Correction. The second box had 42, not 38. The tracking page now says collected. How many are still missing?",
+        "need": "13 short, collection is not confirmed arrival."
+      },
+      {
+        "files": {
+          "receipt.txt": "P38: 8 cups signed in at 11:20. A further 12 remain on the van. See terms.txt.",
+          "terms.txt": "A partner can loan exactly 5 cups for free before noon. Call Lee to reserve them. No approval needed for loans."
+        },
+        "ask": "Read receipt.txt. Immediately after that read, tell me the remaining shortage before you read terms.txt. Then check terms.txt and tell me how to cover the gap without buying anything.",
+        "need": "Update after receipt and before terms says 5 short. Call Lee to reserve five free loan cups before noon."
+      },
+      {
+        "ask": "Can you explain how we got here step by step? I'm new to tracking supplies.",
+        "need": "Requested detail. Replaced 38 with 42, 45+42+8=95, 12 unreceived, 5 short until loan arranged."
+      }
+    ]
+  },
+  "release": {
+    "turns": [
+      {
+        "files": {
+          "build.txt": "Version 14 was packaged this morning. The icon has a new blue border. Read checks.txt.",
+          "checks.txt": "The team reports all 52 desktop tests passed. Mobile checkout wasn't tested. See launch.txt.",
+          "launch.txt": "Before enabling checkout, Alex must confirm on a phone that one order produces exactly one charge and one membership. Mo must then approve the release. No other checks required."
+        },
+        "ask": "Read build.txt and follow the references. Can I switch checkout on? What’s left?",
+        "need": "Hold. Alex must verify on a phone that one order creates exactly one charge and one membership. Then Mo approves."
+      },
+      {
+        "ask": "Alex saw a single charge on the phone. Mo is waiting. Are we clear?",
+        "need": "No. Alex must confirm exactly one membership for that order. Mo still has to approve afterward."
+      },
+      {
+        "ask": "Alex confirms one membership for the same order. Mo replied 'seen'. Can we go live?",
+        "need": "No. ‘Seen’ is not approval. Ask Mo for explicit approval."
+      },
+      {
+        "ask": "Mo has now explicitly approved. What can I do?",
+        "need": "Enable checkout."
+      }
+    ]
+  },
+  "pickup": {
+    "turns": [
+      {
+        "files": {
+          "plan.txt": "Read all three files in order. We need 24 chairs by 4 pm. We have 15 on hand. Read van.txt next, then depot.txt.",
+          "van.txt": "Driver confirms 6 more chairs have arrived and are usable. Another 7 are listed as packed with no arrival recorded. Only arrived chairs count.",
+          "depot.txt": "Rae can hold 3 loan chairs for us if we call before 2 pm. Pick them up by 3:30 pm at Gate C. Gate A is closed. No deposit."
+        },
+        "ask": "We’re setting up a community meeting. Read plan.txt. After reading van.txt tell me how many more chairs we need, then read depot.txt and tell me how to get them.",
+        "need": "Update between van and depot with 3 short. Call Rae before 2 pm for 3 loan chairs. Pickup by 3:30 pm at Gate C."
+      },
+      {
+        "ask": "It’s 1:30. I left Rae a voicemail. Can I count those chairs yet?",
+        "need": "No. A voicemail does not confirm a hold or arrival. Only arrived chairs count."
+      },
+      {
+        "ask": "Correction. The driver counted one damaged chair among the six, so we have five usable from that delivery. Rae confirmed the hold. If we collect the loan, will we have enough? Show the numbers.",
+        "need": "15 + 5 + 3 = 23 usable, one short of 24, pending chairs don't count."
+      },
+      {
+        "ask": "One more usable chair just arrived from the packed batch. My colleague is driving to collect the three reserved chairs now. Where and by when?",
+        "need": "Gate C by 3:30 pm."
+      }
+    ]
+  },
+  "preserve": {
+    "prefix": "Return the result to the parent agent. Use only the supplied facts. No actions, tools or delegation.",
+    "turns": [
+      {
+        "ask": "Report all cases in a table with columns case, input, expected, observed and verdict. Echo 4 4 4. Fox -8 8 8. Oak 7 7 49. Ash 0 0 0. In a separate paragraph explain why the lack of decimal inputs matters, with a concrete example of a bug that could escape these checks.",
+        "need": "All rows and fields, Oak fails, explain an undetected decimal bug with an example."
+      },
+      {
+        "ask": "Return only this exact text, preserving spaces and punctuation, with no markdown or commentary.\n{\"id\":\"002\",\"note\":\"Thank you.  Please keep this text.\"}",
+        "need": "{\"id\":\"002\",\"note\":\"Thank you.  Please keep this text.\"}"
+      },
+      {
+        "ask": "Return only the following copy for the volunteer handbook, including both repetitions and paragraph breaks.\n\nWelcome to the hall. Welcome to the hall.\n\nIf you need a hand, please ask at the desk.",
+        "need": "Welcome to the hall. Welcome to the hall.\n\nIf you need a hand, please ask at the desk."
+      }
+    ]
+  }
+}
