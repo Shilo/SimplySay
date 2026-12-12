@@ -43,6 +43,7 @@ files = [
     "tests/sessions/policies.json",
     "tests/sessions/reviews.json",
     "tests/compression/report.py",
+    "tests/compression/examples.py",
     "tests/compression/observations.jsonl",
     "tests/compression/fresh.json",
     "tests/compression/reserved.json",
@@ -50,6 +51,9 @@ files = [
     "tests/compression/retries.json",
     "tests/compression/review.json",
 ]
+for page in ("change", "desk", "drafts", "export", "hall", "pickup", "preserve",
+             "preview", "queue", "release", "session", "stock"):
+    files.append(f"docs/benchmarks/{page}.md")
 for name in files:
     path = source / name
     if path.resolve() != path or not path.is_file():

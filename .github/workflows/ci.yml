@@ -24,6 +24,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.gitattributes
+            /docs/benchmarks/
             /simplysay.mjs
             /skills/
             /tools/stage-checks.py
@@ -72,7 +73,7 @@ jobs:
           python -m pip install --only-binary=:all: tiktoken==0.14.0
           python tests/isolated/report.py
           python tests/sessions/report.py
-          python tests/compression/report.py
+          python tests/compression/report.py --check-docs
 
       - name: Attach the verified skill ZIP
         if: runner.os == 'Linux' && github.event_name != 'pull_request'

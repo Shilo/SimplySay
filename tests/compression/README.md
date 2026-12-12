@@ -1,18 +1,22 @@
 # Whole-session compression checks
 
-[Results and limitations](../../docs/compression-results.md) · [Prompts and files](../sessions/scenarios.json) · [Support questions](fresh.json) · [Library and release questions](reserved.json)
+[Browse the conversations](../../docs/benchmarks/) · [Results and limitations](../../docs/compression-results.md) · [Prompts and files](../sessions/scenarios.json) · [Support questions](fresh.json) · [Library and release questions](reserved.json)
 
 ## Recount the evidence
 
 Use [the external staging instructions](../../docs/checks.md). From the new directory, run
 
 ```sh
-uv run --no-project --with tiktoken==0.14.0 python tests/compression/report.py
+uv run --no-project --with tiktoken==0.14.0 python tests/compression/report.py --check-docs
 ```
 
 The first invocation may download dependencies and tokenizer data. Leave Python assertions enabled. The replay uses no model. It checks the transcript hash, trial matrix, model labels, prompt and file hashes, archived policy bodies, response phases, required checkpoints and protected output. It prints tool anomalies, missed updates and preservation issues even when the trial itself completed. The historical match with the source skill is informational so a later edit cannot change a past result.
 
 Each output line shows the number of shorter sessions, how many cut at least 75% of words and how many cut at least 75% of reference tokens. The remaining columns give before and after totals. All assistant prose counts, including requested checkpoints and unsolicited preambles. [measure.py](../sessions/measure.py) implements the same counters as the previous study. Inspect the words against each task's `need` field before treating a short answer as useful.
+
+## Rebuild the public examples
+
+`--check-docs` compares the ten task pages, preservation examples and draft inventory with a fresh rendering from the validated data. Run the same command with `--write-docs` to regenerate those Markdown files in the external directory. The [renderer](examples.py) uses the replay's matched sessions, including replacements. Review the changes before copying generated pages back. The benchmark index, project README and findings are written separately.
 
 ## Reconstruct a comparison
 

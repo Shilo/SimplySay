@@ -41,7 +41,7 @@ For the [single-prompt](../tests/isolated/README.md) and [session](../tests/sess
 ```sh
 uv run --no-project --with tiktoken==0.14.0 python tests/isolated/report.py
 uv run --no-project --with tiktoken==0.14.0 python tests/sessions/report.py
-uv run --no-project --with tiktoken==0.14.0 python tests/compression/report.py
+uv run --no-project --with tiktoken==0.14.0 python tests/compression/report.py --check-docs
 ```
 
-The first run can fetch packages and the tokenizer vocabulary. These checks validate the archived inputs, traces and review pairings. Read flagged omissions and failures alongside the results. A successful replay doesn't establish the quality of new wording or prove automatic activation in any client.
+The first run can fetch packages and the tokenizer vocabulary. These checks validate the archived inputs, traces and review pairings. The last command also rebuilds the [published transcripts and draft results](benchmarks/) in memory and checks them against the staged pages. Read flagged omissions and failures alongside the results. A successful replay doesn't establish the quality of new wording or prove automatic activation in any client.

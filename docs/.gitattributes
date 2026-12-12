@@ -4,3 +4,5 @@ brand/**/*.zip binary
 brand/**/*.png binary
 brand/**/*.ico binary
 brand/**/*.svg text eol=lf
+benchmarks/*.md text eol=lf linguist-generated=true
+benchmarks/README.md linguist-generated=false

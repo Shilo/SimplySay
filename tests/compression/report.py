@@ -43,7 +43,7 @@ assert not fresh.keys() & reserved.keys()
 prior_runs = read(previous)
 prior_hash = sha(json.dumps(prior_runs, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
 assert prior_hash == load(previous / "reviews.json")["traceHash"]
-_, old, *_ = measure(prior_runs, prior_cases, load(previous / "policies.json"), header)
+prior_rows, old, *_ = measure(prior_runs, prior_cases, load(previous / "policies.json"), header)
 runs = read(base)
 rows, counts, anomalies, missed, protections = measure(runs, prior_cases | fresh | reserved, policies, header)
 # Keep the archived trial IDs intact. Normalize only the lookup used for pairing.
@@ -114,6 +114,14 @@ assert set(policies) == {k[3] for k in expected}
 
 # Share controls across drafts only within the same host, task and repetition.
 # Report file loads and protected copy separately.
+def control(host, case, trial, arm):
+    if case in fresh or case in reserved:
+        k = host, case, trial, "off"
+        return rows[k], counts[k]
+    k = key(host, case, trial if case in repeated else "1", "off")
+    return prior_rows[k], old[k]
+
+
 def report(label, pairs, detail=True):
     def line(name, group):
         a, b = (sum(column, Counter()) for column in zip(*group))
@@ -128,10 +136,7 @@ def report(label, pairs, detail=True):
 
     groups = {}
     for h, c, t, arm in pairs:
-        if c in fresh or c in reserved:
-            before = counts[h, c, t, "off"]
-        else:
-            before = old[key(h, c, t if c in repeated else "1", "off")]
+        _, before = control(h, c, t, arm)
         after = (old if arm == "minimal" else counts)[h, c, t, arm]
         groups.setdefault(h, []).append((before, after))
     if detail:
@@ -142,6 +147,7 @@ def report(label, pairs, detail=True):
 
 print("Words shorter | 75% words | 75% tokens | words | tokens | final | progress | updates | "
       "openings | opening words | checkpoints | input | output | reasoning where reported")
+screens = {}
 for arm in sorted(policies.keys() - {"package", "loaded", "off"}):
     for cases, label in ((development, "screen"), (fresh, "support")):
         group = []
@@ -150,12 +156,17 @@ for arm in sorted(policies.keys() - {"package", "loaded", "off"}):
             if c in cases and p == arm and key(h, c, "2" if c == "change" else "1", p) == k:
                 group.append(k)
         if group:
+            screens[arm, label] = group
             report(label + " / " + arm, group, False)
 
 def original_pairs(arm):
     return list(product(models, development + other, ["1"], [arm])) + list(
         product(models, repeated, ["2"], [arm])
     )
+
+
+def initial_pairs(arm):
+    return original_pairs(arm) + list(product(models, fresh | reserved, ["1", "2"], [arm]))
 
 
 for arm in ("minimal", *contenders):
@@ -168,16 +179,14 @@ for arm in contenders:
     for trials in (["1"], ["2"], ["1", "2"]):
         report("Reserved / " + arm + " / " + "+".join(trials),
                product(models, reserved, trials, [arm]), len(trials) == 2)
-    combined = original_pairs(arm)
-    combined += list(product(models, fresh | reserved, ["1", "2"], [arm]))
+    combined = initial_pairs(arm)
     report("All initial instructions / " + arm, combined)
     if arm == chosen:
         print("User turns per condition:", sum(len(rows[k]["turns"]) for k in combined))
         for metric in ("words", "tokens"):
             changes = []
             for h, c, t, p in combined:
-                control = counts if c in fresh or c in reserved else old
-                before = control[key(h, c, t, "off")][metric]
+                before = control(h, c, t, p)[1][metric]
                 changes.append(1 - counts[h, c, t, p][metric] / before)
             print(metric, f"median {median(changes):.1%}, min {min(changes):.1%}, max {max(changes):.1%}",
                   "at least 50%:", sum(x >= 0.5 for x in changes))
@@ -185,3 +194,12 @@ print("Unexpected tools or reads", anomalies)
 print("Missing or misplaced checkpoints", missed)
 print("Protected output flags", protections)
 print("Check transcripts against each task's requirements before interpreting reductions.")
+
+if sys.argv[1:]:
+    if sys.argv[1:] not in (["--write-docs"], ["--check-docs"]):
+        raise SystemExit("Usage: report.py [--write-docs | --check-docs]")
+    from examples import publish
+
+    publish(base.parents[1] / "docs/benchmarks", sys.argv[1] == "--write-docs",
+            prior_cases | fresh | reserved, initial_pairs(chosen), control, rows, counts,
+            screens, prior_runs, runs)
