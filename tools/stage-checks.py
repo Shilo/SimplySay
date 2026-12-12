@@ -35,6 +35,7 @@ files = [
     "tests/isolated/observations.json",
     "tests/isolated/reviews.json",
     "tests/sessions/report.py",
+    "tests/sessions/measure.py",
     "tests/sessions/blind.py",
     "tests/sessions/observations.jsonl",
     "tests/sessions/scenarios.json",
