@@ -1,4 +1,4 @@
-<h1>
+<h1 id="simplysay">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/artwork/logo-dark.svg">
     <img src="docs/brand/artwork/logo.svg" alt="SimplySay" width="296">
