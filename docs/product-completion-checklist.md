@@ -1,5 +1,7 @@
 # Finite product completion checklist
 
+> This historical plan predates the portable skill. The owner later authorized live testing on specific hosts. Marketplace publication remains separate. See the [current session results](session-results.md).
+
 Status: planning only. The final pilot does not authorize production implementation, final marketplace identities or publication. Do not add another pilot round automatically. Each item closes with recorded evidence or an explicit unresolved requirement; missing evidence never passes. Do not remove a requirement to declare completion.
 
 1. [ ] **Approve the evidence-based design.** Choose the smallest adequate chat-only policy and thin host-specific delivery; approve the exact scope and known limits before production edits. No requirement to outperform identical manual instructions. Document installation/automatic application benefits separately from communication-efficacy claims.

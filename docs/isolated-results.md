@@ -1,5 +1,7 @@
 # What readers had to read
 
+> This study used the earlier 10–20 word wording in single prompts. See the [current session results](session-results.md).
+
 December 12, 2026. Across **69 matched pairs**, SimplySay reduced visible chat from **9,229 words to 1,958**. The same text took **12,130 reference tokens without the skill and 2,524 with it**. Of the 69 replies, 68 were shorter and one matched the baseline word count.
 
 | Model and effort | Words before → after | Fewer words | Visible tokens before → after | Fewer visible tokens |

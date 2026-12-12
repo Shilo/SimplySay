@@ -2,11 +2,11 @@
 
 SimplySay trims repetition and routine narration from replies to people. It asks the agent to lead with the answer, keep the evidence needed to act, and expand when you ask for detail. It leaves code, files, copy-ready text, machine output and internal handoffs alone.
 
-When a gallery owner asked how to avoid confusing visitors with numeric dates, [one test reply](tests/isolated/observations.json) was
+After one staff member tested the lift twice, the organizer asked whether that was enough. [One reply](tests/sessions/observations.jsonl) was
 
-> Use October 11. Spelling out the month avoids ambiguity across regional date formats.
+> No. A different staff member still needs to test the lift.
 
-The [portable skill](skills/simplysay/SKILL.md) is one Markdown file. Its 10–20 word target is flexible. Required steps, uncertainty, safety and requested explanations take priority. It runs no hooks and calls no service. The host controls mandatory messages, tool displays and which instructions reach an agent.
+The [portable skill](skills/simplysay/SKILL.md) is one Markdown file. A simple answer may take 5–15 words. This is a suggestion, never a limit. Required steps, uncertainty, safety and requested explanations take priority. It runs no hooks and calls no service. The host controls mandatory messages, tool displays and which instructions reach an agent.
 
 ## Try it without project instructions
 
@@ -24,7 +24,9 @@ node simplysay.mjs enable ../my-project/AGENTS.md
 
 Start a **fresh session** in that project. The [setup helper](simplysay.mjs) inserts the skill body in a marked block. It creates the file if needed and preserves existing UTF-8 instructions. Run `enable` again after updating the skill. To undo the change, run `node simplysay.mjs disable ../my-project/AGENTS.md` and start a fresh session. Removal deletes a file created by the helper only if no other content remains.
 
-Use the instruction file your host loads. [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md) and [OpenCode](https://opencode.ai/docs/instructions/) use `AGENTS.md`. For [Claude Code](https://code.claude.com/docs/en/memory), use `CLAUDE.md` in the command. Avoid loading the same instructions twice. Check for overrides or disabled project instructions if the agent receives no guidance.
+[Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md) and [OpenCode](https://opencode.ai/docs/instructions/) use `AGENTS.md`. Check for a shadowing `AGENTS.override.md` in Codex. [Claude Code](https://code.claude.com/docs/en/memory) can read `AGENTS.md` when there are no applicable project Claude instructions. If you already use `CLAUDE.md`, target that file or import `@AGENTS.md` there. Load a single copy.
+
+The helper requires a regular UTF-8 file and uses a hard link to create new files safely. For a symlink, target the original instruction file. To recover from an interrupted edit, inspect the marked block and any `.simplysay.tmp` file before removing anything. You can always copy the body manually.
 
 ## Use it on demand
 
@@ -38,8 +40,8 @@ Copy just the [simplysay folder](skills/simplysay/) into the host's project skil
 
 ## What changed in testing
 
-Across 69 matched comparisons on GPT‑6.2 Sol, Claude Haiku 5.5 and OpenCode DeepSeek V4.1 Flash, SimplySay cut **78.8% of visible words** and **79.2% of visible tokens**. Each model cleared 50% on both measures. On 12 pairs using questions reserved until the final version, reductions were 82.7% and 82.5%.
+With the instructions supplied once in the first message, all 40 matched sessions were shorter. Across five models at Low effort, SimplySay cut **66.6% of visible words** and **66.1% of visible tokens**. This includes all progress and final messages. Progress fell from 727 words to 184. Sol averaged 49.4% fewer words and still announced every tool turn.
 
-Progress text shrank from 40 words to 16 across the file tasks. Both groups still sent three updates. Reviewers sometimes preferred longer responses, particularly for Sol. Fresh sessions also cost extra input tokens. [See the measurements and failures](docs/isolated-results.md) before estimating savings.
+Asking agents to read the file separately cut words by **54.4%** across ten comparisons. These agents sent more openings. Both delivery methods sometimes lost useful details. Total host token usage can rise. Automatic activation and nested-agent inheritance remain unverified.
 
-[Run the checks](tests/isolated/README.md) · [Previous Sol subagent study](docs/sol-results.md) · [Earlier experiments](docs/test-coverage-summary.md) · [Original design](docs/design.md)
+[Measurements, examples and failures](docs/session-results.md) · [Replay the evidence](tests/sessions/README.md) · [Earlier single-prompt study](docs/isolated-results.md) · [Earlier Sol subagent study](docs/sol-results.md) · [Design](docs/design.md)

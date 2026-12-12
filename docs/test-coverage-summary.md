@@ -1,5 +1,7 @@
 # Actual test coverage from existing records
 
+> This historical inventory predates the portable skill and later Claude and OpenCode trials. See the [current session results](session-results.md).
+
 Prepared for the owner's coverage request during the approved continuation. This is a log/source summary only: no extra trial, reviewer turn, model change or spending. Current trials/settings are unchanged. Missing metadata is unknown. Historical evidence is not final release validation.
 
 ## Agents producing test responses
