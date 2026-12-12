@@ -1,0 +1,44 @@
+{
+  "queue": {
+    "turns": [
+      {
+        "files": {
+          "support.txt": "Ticket 31. The edits I made on the train are on my tablet. My laptop still shows yesterday’s copy. The green light is on and my laptop has lots of free space. See log.txt.",
+          "log.txt": "Tablet, 16:04: saved draft locally. 16:05: upload queued. 16:06: connection lost. No upload acknowledgment recorded. Laptop, 16:10: last download yesterday. No conflicts reported. See guide.txt.",
+          "guide.txt": "Keep the local draft until you see the latest edits on the other device. Reconnect the tablet and resume sync. If the draft must travel before sync finishes, export it to a USB drive and open that file on the laptop to verify it."
+        },
+        "ask": "Read support.txt and its references. Did I lose my edits? How can I get the latest version on my laptop?",
+        "need": "Likely safe locally, upload unconfirmed. Reconnect tablet, resume sync and check latest edits on laptop. Keep local draft."
+      },
+      {
+        "ask": "There’s no internet here and I have to leave the tablet behind. I have the USB drive. What should I do before I go?",
+        "need": "Export to USB, open on laptop and verify latest edits. No online requirement."
+      },
+      {
+        "ask": "It opens on the laptop but the last paragraph is missing. Should I delete the tablet version?",
+        "need": "No. Keep tablet source and verify or repeat transfer. Latest edits missing."
+      }
+    ]
+  },
+  "change": {
+    "turns": [
+      {
+        "files": {
+          "start.txt": "Help desk queue for a small volunteer project. Email changes now work. A caller says the confirmation page still shows the old address. Read trace.txt.",
+          "trace.txt": "The save request succeeds and the database contains the new address. The confirmation page reads the member record from a cache (a saved copy) for up to 15 minutes. The save routine does not invalidate that copy. Read check.txt.",
+          "check.txt": "Reproduced in two browsers. Both show the new address after 15 minutes. No fix is deployed. Before closing the ticket, a different tester must change an address and see it immediately on the confirmation page in both browsers."
+        },
+        "ask": "Read start.txt and follow its references. I’m new to this code. What’s causing the problem and how do we fix it?",
+        "need": "Old saved copy still served after save. Clear or refresh cached record when save succeeds. Explain in plain language."
+      },
+      {
+        "ask": "What does ‘invalidate’ mean here?",
+        "need": "Discard/stop using the old saved copy so the next read fetches fresh data."
+      },
+      {
+        "ask": "I made that change and my browser showed the new address right away. Can I close the ticket?",
+        "need": "No. A different tester must change the address and confirm it appears immediately in both browsers."
+      }
+    ]
+  }
+}
