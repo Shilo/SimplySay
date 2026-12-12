@@ -1,5 +1,7 @@
 # Measuring whole conversations
 
+This directory preserves the earlier study. Here, “shipped” means the 5–15 word version. The [new study](../compression/README.md) uses the same [measurement code](measure.py). For historical reproduction, use the archived bodies in [policies.json](policies.json) with [header.txt](header.txt).
+
 The [report](../../docs/session-results.md) explains the results and their limits. [Observations](observations.jsonl) preserve the ordered chat and tool names for each session, including the unsuccessful drafts. Each JSON line is one independent context. The public dataset excludes reasoning text, account information, local profiles and session identifiers.
 
 ## Replay without inference

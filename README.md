@@ -2,17 +2,17 @@
 
 SimplySay trims repetition and routine narration from replies to people. It asks the agent to lead with the answer, keep the evidence needed to act, and expand when you ask for detail. It leaves code, files, copy-ready text, machine output and internal handoffs alone.
 
-After one staff member tested the lift twice, the organizer asked whether that was enough. [One reply](tests/sessions/observations.jsonl) was
+When the same staff member tested the lift twice, the organizer asked if that was enough. [Sonnet replied](tests/compression/observations.jsonl)
 
-> No. A different staff member still needs to test the lift.
+> No. Someone besides Sam must test the lift.
 
-The [portable skill](skills/simplysay/SKILL.md) is one Markdown file. A simple answer may take 5–15 words. This is a suggestion, never a limit. Required steps, uncertainty, safety and requested explanations take priority.
+The [portable skill](skills/simplysay/SKILL.md) is one Markdown file. A single word can be enough. The skill allows more room for necessary steps, uncertainty, safety and requested explanations.
 
-## Use it with any agent or provider
+## Use it with any agent, service or provider
 
 **Copy from [`# SimplySay`](skills/simplysay/SKILL.md#simplysay) through the end of the file.** Paste it into custom instructions, a project prompt or the first message of a chat. With Node.js, `node simplysay.mjs print` gives you the same text.
 
-This works as plain text wherever a service accepts instructions, including web chat, desktop apps, local models and APIs. The skill runs no code, needs no key and calls no service. Your host controls which instructions reach the model, required messages and tool displays.
+SimplySay is agent-agnostic. Use its plain text anywhere you can supply instructions, including web chat, desktop apps, local models and APIs. The skill runs no code, needs no key and calls no service. Your host controls which instructions reach the model, required messages and tool displays.
 
 Subagents can start with separate instructions. Give the same text to a child that replies directly to a person. Keep internal handoffs complete.
 
@@ -46,8 +46,8 @@ The helper also supports `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructi
 
 ## What changed in testing
 
-With the instructions supplied once in the first message, all 40 matched sessions were shorter. Across five models at Low effort, SimplySay cut **66.6% of visible words** and **66.1% of visible tokens**. This includes all progress and final messages. Progress fell from 727 words to 184. Sol averaged 49.4% fewer words and still announced every tool turn.
+Across 80 matched conversations, all were shorter with the instructions supplied once in the first message. Visible words fell **81.4%** and visible reference tokens **80.4%** overall. Progress fell from 1,046 words to 87. Reading the file separately saved **76.6%** of words on ten support comparisons.
 
-Asking agents to read the file separately cut words by **54.4%** across ten comparisons. These agents sent more openings. Both delivery methods sometimes lost useful details. Total host token usage can rise. Automatic activation and nested-agent inheritance remain unverified.
+**The 75% target held on three of five model averages.** Sol saved 59.9% of words and Terra 69.0%. Some answers lost details. Sol still announced every tool turn. Total reported input plus output rose 0.9%. Automatic activation and subagent inheritance remain unverified.
 
-[Measurements, examples and failures](docs/session-results.md) · [Replay the evidence](tests/sessions/README.md) · [Earlier single-prompt study](docs/isolated-results.md) · [Earlier Sol subagent study](docs/sol-results.md) · [Design](docs/design.md)
+[Results by model and limitations](docs/compression-results.md) · [Replay the evidence](tests/compression/README.md) · [Previous study](docs/session-results.md) · [Earlier single-prompt study](docs/isolated-results.md) · [Earlier Sol subagent study](docs/sol-results.md) · [Design](docs/design.md)

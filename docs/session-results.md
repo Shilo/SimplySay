@@ -1,10 +1,12 @@
 # Whole-session results
 
+> Historical study of the 5–15 word draft, archived as `minimal` in [policies.json](../tests/sessions/policies.json). See the [current results](compression-results.md) for the revised skill.
+
 December 12, 2026. **All 40 comparisons** using the body once at session start saved 66.6% of visible words in aggregate. **Explicitly opening the file** saved 54.4% across ten comparisons with the same controls. The first round and a separate longer test are reported below.
 
 ## First 35 comparisons
 
-The shipped [skill](../skills/simplysay/SKILL.md) shortened all **35 matched conversations** when supplied once with the first request. This includes every captured opening, progress message and final answer across 145 turns per condition. Word counts fell by **68.7%** and visible reference tokens by **68.0%**. The median conversation used 67.3% fewer words. Thirty-two pairs cleared 50% and six cleared 75% on words. Sol averaged just under 50%.
+That draft shortened all **35 matched conversations** when supplied once with the first request. This includes every captured opening, progress message and final answer across 145 turns per condition. Word counts fell by **68.7%** and visible reference tokens by **68.0%**. The median conversation used 67.3% fewer words. Thirty-two pairs cleared 50% and six cleared 75% on words. Sol averaged just under 50%.
 
 | Low effort, seven pairs each | All words before → after | Fewer words | Visible tokens before → after | Fewer tokens | Progress words | Progress messages |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

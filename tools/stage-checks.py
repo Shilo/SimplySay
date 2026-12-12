@@ -42,6 +42,13 @@ files = [
     "tests/sessions/header.txt",
     "tests/sessions/policies.json",
     "tests/sessions/reviews.json",
+    "tests/compression/report.py",
+    "tests/compression/observations.jsonl",
+    "tests/compression/fresh.json",
+    "tests/compression/reserved.json",
+    "tests/compression/policies.json",
+    "tests/compression/retries.json",
+    "tests/compression/review.json",
 ]
 for name in files:
     path = source / name

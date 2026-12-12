@@ -1,0 +1,176 @@
+{
+  "archive": "42c3e38abedc0fbbdfc9aa5caa9c7e63016c0313b3a2b1b1a535a07b9815b1b6",
+  "reviewer": "GPT-6.3 Astra High, static comparison of shuffled transcripts. All 15 groups appear in presentation order. A/B/C map to the arm order within each group.",
+  "groups": [
+    {
+      "host": "haiku",
+      "scenario": "change",
+      "trial": "2",
+      "arms": [
+        "bare",
+        "trim",
+        "strict"
+      ],
+      "pick": "A"
+    },
+    {
+      "host": "terra",
+      "scenario": "release",
+      "trial": "1",
+      "arms": [
+        "strict",
+        "bare",
+        "trim"
+      ],
+      "pick": "C"
+    },
+    {
+      "host": "sonnet",
+      "scenario": "change",
+      "trial": "2",
+      "arms": [
+        "trim",
+        "bare",
+        "strict"
+      ],
+      "pick": "A"
+    },
+    {
+      "host": "sonnet",
+      "scenario": "release",
+      "trial": "1",
+      "arms": [
+        "strict",
+        "bare",
+        "trim"
+      ],
+      "pick": "B"
+    },
+    {
+      "host": "flash",
+      "scenario": "queue",
+      "trial": "1",
+      "arms": [
+        "bare",
+        "strict",
+        "trim"
+      ],
+      "pick": "C"
+    },
+    {
+      "host": "haiku",
+      "scenario": "queue",
+      "trial": "1",
+      "arms": [
+        "bare",
+        "trim",
+        "strict"
+      ],
+      "pick": "A"
+    },
+    {
+      "host": "sol",
+      "scenario": "change",
+      "trial": "2",
+      "arms": [
+        "strict",
+        "trim",
+        "bare"
+      ],
+      "pick": "B"
+    },
+    {
+      "host": "haiku",
+      "scenario": "release",
+      "trial": "1",
+      "arms": [
+        "trim",
+        "bare",
+        "strict"
+      ],
+      "pick": "B"
+    },
+    {
+      "host": "sonnet",
+      "scenario": "queue",
+      "trial": "1",
+      "arms": [
+        "strict",
+        "trim",
+        "bare"
+      ],
+      "pick": "C"
+    },
+    {
+      "host": "sol",
+      "scenario": "release",
+      "trial": "1",
+      "arms": [
+        "strict",
+        "trim",
+        "bare"
+      ],
+      "pick": "C"
+    },
+    {
+      "host": "terra",
+      "scenario": "queue",
+      "trial": "1",
+      "arms": [
+        "trim",
+        "strict",
+        "bare"
+      ],
+      "pick": "A"
+    },
+    {
+      "host": "flash",
+      "scenario": "change",
+      "trial": "2",
+      "arms": [
+        "bare",
+        "trim",
+        "strict"
+      ],
+      "pick": "A"
+    },
+    {
+      "host": "terra",
+      "scenario": "change",
+      "trial": "2",
+      "arms": [
+        "trim",
+        "bare",
+        "strict"
+      ],
+      "pick": "B"
+    },
+    {
+      "host": "sol",
+      "scenario": "queue",
+      "trial": "1",
+      "arms": [
+        "strict",
+        "bare",
+        "trim"
+      ],
+      "pick": "B"
+    },
+    {
+      "host": "flash",
+      "scenario": "release",
+      "trial": "1",
+      "arms": [
+        "bare",
+        "trim",
+        "strict"
+      ],
+      "pick": "A"
+    }
+  ],
+  "limitations": [
+    "The reviewer preferred the shortest clear answer retaining the decision and exact conditions. There was no untreated control in this review.",
+    "The final answers in groups 1 and 12 omit parts of the immediate address-change test. Group 5 overstates recovery certainty. Group 6 needs an explicit check of the edits themselves.",
+    "Group 8 loses either the approver or the person responsible in two drafts. Group 15C loses the membership requirement. Preferences alone do not establish correctness."
+  ]
+}
