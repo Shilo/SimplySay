@@ -145,5 +145,34 @@
         "need": "No, both requirements met."
       }
     ]
+  },
+  "export": {
+    "turns": [
+      {
+        "files": {
+          "request.txt": "Our mailing list export should have one line per member. We have 300 members. The target is the Friday newsletter. Read log.txt.",
+          "log.txt": "300 distinct member IDs in the source, 900 data rows in the export. Export joined each member to three saved interests, each on a separate row. The email column is from the member record. No message was sent. Read policy.txt.",
+          "policy.txt": "Before sending, regenerate the file and verify it has exactly one row for each source member ID and no others. A different person must compare all exported email addresses to their source records. Addresses can be shared by household members. There is no other approval step."
+        },
+        "ask": "Please read request.txt and the files it names. Why did the export grow? What should I do before sending?",
+        "need": "Three interests multiplied each member into three rows. Regenerate once per member ID, verify exact IDs and one row each. Another person must compare every address with the source before sending."
+      },
+      {
+        "ask": "Would keeping one row for each email address fix it?",
+        "need": "No. Members can share addresses. Use member ID."
+      },
+      {
+        "ask": "I rebuilt it. The new file has 300 rows. Can I send?",
+        "need": "Not yet. Verify one row per source ID, no missing or extra IDs. A different person compares all addresses."
+      },
+      {
+        "ask": "The IDs match exactly with one row each, and Noor checked a random sample of 30 addresses. Is that sufficient?",
+        "need": "No. Noor or another independent reviewer still needs to check the remaining 270 addresses against the source."
+      },
+      {
+        "ask": "Noor finished checking the rest against the source and every address matched. Can I send it now?",
+        "need": "Yes."
+      }
+    ]
   }
 }
