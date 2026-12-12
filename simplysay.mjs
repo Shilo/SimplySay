@@ -18,7 +18,9 @@ const block = /^<!-- simplysay:begin (new|append) ([a-f0-9]{64}) -->\r?\n([\s\S]
 export function configure(original, action) {
   if (!['enable', 'disable'].includes(action)) throw new Error('Expected enable or disable');
   const text = original ?? '';
-  const matches = text.match(block);
+  // Editors may add a UTF-8 byte order mark before an existing block.
+  const offset = text.startsWith('\uFEFF') ? 1 : 0;
+  const matches = text.slice(offset).match(block);
   const markers = text.match(/<!-- simplysay:/g) ?? [];
   const newline = text.includes('\r\n') ? '\r\n' : '\n';
   let before = text;
@@ -26,11 +28,11 @@ export function configure(original, action) {
   let mode = original === null ? 'new' : 'append';
   if (markers.length) {
     if (!matches || markers.length !== 2 || digest(matches[1], matches[3].replace(/\r\n/g, '\n')) !== matches[2]) {
-      throw new Error('SimplySay block edited or duplicated. Review the file manually.');
+      throw new Error('SimplySay block edited or duplicated. Review the file and remove only the marked blocks manually.');
     }
     mode = matches[1];
-    before = text.slice(0, matches.index);
-    after = text.slice(matches.index + matches[0].length);
+    before = text.slice(0, offset + matches.index);
+    after = text.slice(offset + matches.index + matches[0].length);
     if (action === 'disable') {
       // Keep paragraph separation if the user added instructions below the block.
       if (!after && mode === 'append' && before.endsWith(newline.repeat(2))) {
@@ -48,7 +50,8 @@ export function configure(original, action) {
 
 function snapshot(path) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
-  if (stat && (!stat.isFile() || stat.nlink > 1)) throw new Error('Expected a regular, unlinked file');
+  if (stat?.isSymbolicLink()) throw new Error('Symbolic link. Run setup on the original instruction file instead.');
+  if (stat && (!stat.isFile() || stat.nlink > 1)) throw new Error('Expected a regular file without hard links.');
   const bytes = stat ? readFileSync(path) : null;
   const text = bytes?.toString('utf8') ?? null;
   if (bytes && (!Buffer.from(text).equals(bytes) || text.includes('\0'))) {
@@ -63,7 +66,13 @@ function update(path, action) {
   }
   // The staging file also excludes concurrent setup commands for this target.
   const temp = path + '.simplysay.tmp';
-  const fd = openSync(temp, 'wx', 0o600);
+  let fd;
+  try {
+    fd = openSync(temp, 'wx', 0o600);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw new Error(`Setup file exists (EEXIST). Wait for other setup commands to finish, then inspect ${temp} before removing it.`);
+  }
   let renamed = false;
   try {
     let original, next;
@@ -83,7 +92,7 @@ function update(path, action) {
       linkSync(temp, path);
     } else {
       const current = snapshot(path);
-      if (current.text !== original.text || current.stat.ino !== original.stat.ino ||
+      if (!current.stat || current.text !== original.text || current.stat.ino !== original.stat.ino ||
           current.stat.dev !== original.stat.dev || current.stat.ctimeMs !== original.stat.ctimeMs) {
         throw new Error('The instruction file changed during setup. Review it and retry.');
       }

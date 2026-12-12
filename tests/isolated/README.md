@@ -2,7 +2,7 @@
 
 ## Replay the saved evidence
 
-[report.py](report.py) reads the saved JSON and the canonical skill. It does no inference and never executes response text. Use Python with `tiktoken` 0.14.0. The first use can download the tokenizer vocabulary. For example, from the repository root run
+[report.py](report.py) reads the saved JSON and archived draft 21. It does no inference and never executes response text. Use Python with `tiktoken` 0.14.0. The first use can download the tokenizer vocabulary. From an external copy with the same relative paths run
 
 ```sh
 uv run --no-project --with tiktoken==0.14.0 python tests/isolated/report.py

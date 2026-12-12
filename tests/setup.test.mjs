@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -42,6 +42,9 @@ test('repeating enable and disable restores missing, empty, LF, CRLF and Unicode
 });
 
 test('upgrade replaces a managed version while retaining adjacent instructions', () => {
+  const withBom = '\uFEFF' + configure(null, 'enable') + 'Keep me';
+  assert.equal(configure(withBom, 'enable'), withBom);
+  assert.equal(configure(withBom, 'disable'), '\uFEFFKeep me');
   const hash = text => createHash('sha256').update('append\n' + text).digest('hex');
   const old = configure('Before', 'enable').replace(instructions, 'Old').replace(hash(instructions), hash('Old'));
   const updated = configure(old + 'After', 'enable');
@@ -73,7 +76,7 @@ test('CLI edits only the selected instruction file and removes its own newly cre
   const lock = agents + '.simplysay.tmp';
   writeFileSync(lock, 'busy');
   try {
-    assert.throws(() => run('enable', agents), /EEXIST/);
+    assert.throws(() => run('enable', agents), /inspect .*simplysay\.tmp/);
     assert.equal(readFileSync(lock, 'utf8'), 'busy');
     assert.deepEqual(readFileSync(agents), existing);
   } finally {
@@ -92,4 +95,31 @@ test('CLI edits only the selected instruction file and removes its own newly cre
   writeFileSync(agents, bad);
   assert.throws(() => run('enable', agents), /UTF-8/);
   assert.deepEqual(readFileSync(agents), bad);
+});
+
+test('setup leaves linked instructions alone and preserves existing permissions', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'simplysay-'));
+  const target = join(folder, 'AGENTS.md');
+  const alias = join(folder, 'CLAUDE.md');
+  t.after(() => {
+    for (const file of [alias, target]) {
+      try { unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    }
+    rmdirSync(folder);
+  });
+  writeFileSync(target, 'Keep', {mode: 0o640});
+  const mode = statSync(target).mode;
+  run('enable', target);
+  assert.equal(statSync(target).mode, mode);
+  run('disable', target);
+  linkSync(target, alias);
+  assert.throws(() => run('enable', alias), /hard links/);
+  unlinkSync(alias);
+  try { symlinkSync(target, alias); } catch (e) {
+    if (e.code !== 'EPERM') throw e;
+    t.diagnostic('Symlink creation unavailable');
+    return;
+  }
+  assert.throws(() => run('enable', alias), /original instruction file/);
+  assert.equal(readFileSync(target, 'utf8'), 'Keep');
 });
