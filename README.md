@@ -1,13 +1,13 @@
-<h1 id="simplysay">
+<h1 align="center" id="simplysay">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/artwork/logo-dark.svg">
-    <img src="docs/brand/artwork/logo.svg" alt="SimplySay" width="296">
+    <img src="docs/brand/artwork/logo.svg" width="296" alt="SimplySay">
   </picture>
 </h1>
 
 **Less to read, everything you need.** Always-on instructions that make AI agents reply in short, plain messages, with the answer first and only the details that matter.
 
-[Install](#install-it-once) · [See real replies](#before-and-after) · [Test results](#what-changed-in-testing) · [Setup guide](docs/install.md) · [Brand assets](docs/brand.md)
+**[Install](#install-it-once)** · [See real replies](#before-and-after) · [Test results](#what-changed-in-testing) · [Setup guide](docs/install.md) · [Brand assets](docs/brand.md)
 
 After a one-time setup, they load at the start of every session. Risks, deadlines and next steps stay in. Filler and routine progress updates go.
 

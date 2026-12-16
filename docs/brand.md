@@ -2,11 +2,9 @@
 
 Use these files to link to SimplySay, feature it in a project, or write about it.
 
-[Download the full kit](https://github.com/Shilo/SimplySay/raw/refs/heads/main/docs/brand/downloads/SimplySay-brand.zip) · [Download web icons only](https://github.com/Shilo/SimplySay/raw/refs/heads/main/docs/brand/downloads/SimplySay-web-icons.zip)
-
 ## Logos
 
-All logos have transparent backgrounds. The previews follow your theme. Choose the `-dark` file for a dark background and the plain filename for a light one.
+All logos have transparent backgrounds. The previews follow your theme. Choose the `-dark` file for a dark background and the plain filename for a light one. You can also download [the full kit](https://github.com/Shilo/SimplySay/raw/refs/heads/main/docs/brand/downloads/SimplySay-brand.zip) or [only the web icons](https://github.com/Shilo/SimplySay/raw/refs/heads/main/docs/brand/downloads/SimplySay-web-icons.zip).
 
 | Preview | Best for | Download |
 | --- | --- | --- |
