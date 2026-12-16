@@ -6,6 +6,7 @@ Choose one method. The same [skill file](../skills/simplysay/SKILL.md) works acr
 
 | I want to… | Use |
 | --- | --- |
+| Have my agent set it up | [Copy the prompt](../README.md#install-it-once) |
 | Use it in every new session | [Automatic setup](#automatic-setup) |
 | Install it in a supported agent | [Skills installer](#cross-agent-installer) |
 | Install without downloading an installer | [Folder copy or offline helper](#folder-copy-or-offline-helper) |
@@ -30,6 +31,20 @@ npx -y github:Shilo/SimplySay setup codex grok
 ```
 
 Start a new session afterward. Open sessions may keep their old instructions.
+
+### Steps for agents
+
+Follow these if a person asked you to set up SimplySay.
+
+1. **Check where you are running.** Setup changes only the computer it runs on. In a cloud or web session, offer a [project default](#project-defaults) instead. On a remote machine or in WSL, tell the person that only agents there are covered.
+2. **Check for Node.js and Git** with `node --version` and `git --version`. If one is missing, ask before installing it.
+3. **Run `npx -y github:Shilo/SimplySay setup`.** It writes to the home folder and needs network access, so request permission to run it outside your sandbox. An error such as `EPERM` or a connection reset usually means the sandbox blocked it. With npm 12, add `--allow-git=root` after `npx`. Run it once, without names, unless the person chose specific agents.
+4. **Read each line it prints.**
+   - `done` is finished.
+   - `skipped, not found` needs nothing.
+   - `needs an action` says what to do. Do it if you can. If it names a file the person edited, show them the file and ask before changing or deleting it. Pass on commands only they can type, such as `/plugin`.
+5. **Don't add the text anywhere else.** A second copy makes the agent read it twice. Don't write your own version of the instructions.
+6. **Report briefly.** Say which agents are ready, what the person still has to do and that they need a new session. If they use a chat app, give them the place setup printed for it. Mention that `npx -y github:Shilo/SimplySay remove` undoes it.
 
 ### Host support
 

@@ -16,13 +16,24 @@ In [live tests on four models](#what-changed-in-testing), replies had **62% fewe
 
 ## Install it once
 
-**Load it in every new session.** With Node.js and Git installed, run this once.
+**Let your agent do it (recommended).** Paste this into a coding agent on your computer, such as Claude Code or Codex.
+
+```text
+Set up SimplySay so it loads in every new session of the AI agents on this computer.
+
+1. Read the steps for agents at https://github.com/Shilo/SimplySay/blob/main/docs/install.md#steps-for-agents
+2. Run: npx -y github:Shilo/SimplySay setup
+3. Finish every line marked "needs an action" that you can. Ask me before changing anything I wrote or installing other software.
+4. Tell me which agents are ready, what I still need to do and what to restart.
+```
+
+**Or run it yourself.** With Node.js and Git installed, run this once.
 
 ```sh
 npx -y github:Shilo/SimplySay setup
 ```
 
-It finds the agents on your computer, including Claude Code, Codex, Gemini CLI, Antigravity, Grok, OpenCode, Cursor and Copilot, and tells you if any needs another step. Start a new session afterward. Your existing instructions stay in place, and `remove` instead of `setup` undoes it. See [what is tested for each agent](docs/install.md#host-support).
+Both ways load SimplySay in every new session. Setup finds the agents on your computer, including Claude Code, Codex, Gemini CLI, Antigravity, Grok, OpenCode, Cursor and Copilot, and tells you if any needs another step. Start a new session afterward. Your existing instructions stay in place, and `remove` instead of `setup` undoes it. See [what is tested for each agent](docs/install.md#host-support).
 
 **Or use it only when you ask.** Install the skill in a project, then start a new chat.
 

@@ -4,7 +4,7 @@
 
 - [ ] Raise the facts Haiku keeps (92% against 97% without instructions) and its wrong claims, about 0.6 per chat either way.
 - [ ] Get Haiku and DeepSeek to send a requested update between two file reads every time.
-- [ ] Decide on a [length setting](docs/versions.md#if-we-add-a-length-setting). Test a stricter version of the current text first.
+- [ ] **Later, not started:** add a Strict level for people who want even shorter replies, chosen at setup (for example `setup --level strict`). Shrink the limits in the current text instead of restoring `bare`. Aim for about 20 words per reply and at least 95% of needed facts, tested on new questions. See the [plan](docs/versions.md#if-we-add-a-length-setting).
 - [ ] Test with people, in very long sessions, after compaction and in subagents.
 - [ ] After pushing, run `npx -y github:Shilo/SimplySay setup` on a clean computer and check the desktop apps, Antigravity and Cursor by hand.
 
