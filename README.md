@@ -5,7 +5,9 @@
   </picture>
 </h1>
 
-**Less to read, everything you need.** A free, open-source agent skill that makes AI assistants and coding agents like Claude Code, Codex and OpenCode reply in short, easy-to-read messages that keep the important information, without changing the code or files they write.
+**Less to read, everything you need.** Always-on instructions that make AI agents reply in short, plain messages, with the answer first and only the details that matter.
+
+After a one-time setup, they load at the start of every session. Risks, deadlines and next steps stay in. Filler and routine progress updates go.
 
 - **Get the answer first.** See the decision, the reason and what you still need to do.
 - **Skip routine narration.** Keep requested updates, warnings, blockers and approval requests.
