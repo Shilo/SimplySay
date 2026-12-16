@@ -46,8 +46,13 @@ def downloads():
 
     web = assets("apple-touch-icon.png", "favicon.ico", "favicon.svg",
                  "site.webmanifest", "icons/*.svg", "icons/*.png")
-    full = web | assets("README.md", "index.html", "preview.png", "applications.png",
+    full = web | assets("index.html", "preview.png", "applications.png",
                         "SimplySay-imagegen.txt", "artwork/*.svg", "artwork/*.png", "output/pdf/*.pdf")
+    # The public page sits one level up, so its links lose the brand/ prefix inside the kit.
+    page = (BRAND.parent / "brand.md").read_bytes().replace(b"\r\n", b"\n")
+    for prefix in (b"](", b'src="', b'srcset="'):
+        page = page.replace(prefix + b"brand/", prefix)
+    full["README.md"] = page.replace(b"](../", b"](https://github.com/Shilo/SimplySay/blob/main/")
     archive("SimplySay-brand.zip", {f"SimplySay/{name}": data for name, data in full.items()})
 
     public = {f"SimplySay-web/public/{name}": data for name, data in web.items()}

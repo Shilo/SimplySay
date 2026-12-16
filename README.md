@@ -7,6 +7,8 @@
 
 **Less to read, everything you need.** Always-on instructions that make AI agents reply in short, plain messages, with the answer first and only the details that matter.
 
+[Install](#install-it-once) · [See real replies](#before-and-after) · [Test results](#what-changed-in-testing) · [Setup guide](docs/install.md) · [Brand assets](docs/brand.md)
+
 After a one-time setup, they load at the start of every session. Risks, deadlines and next steps stay in. Filler and routine progress updates go.
 
 - **Get the answer first.** See the decision, the reason and what you still need to do.
@@ -203,6 +205,6 @@ No people took part, so these results cannot prove faster reading. [Full compari
 
 The [earlier study of the previous wording](docs/compression-results.md) covered 80 conversations on five models. Its [transcripts](docs/benchmarks/) stay available.
 
-[Setup guide](docs/install.md) · [CI and local checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand/)
+[Setup guide](docs/install.md) · [CI and local checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand.md)
 
 [MIT License](LICENSE) © 2026 Shilo · [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md)
