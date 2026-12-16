@@ -5,24 +5,30 @@
   </picture>
 </h1>
 
-SimplySay is an agent-agnostic skill that makes long AI sessions easier to follow. It asks the agent to use the fewest plain words that fully answer your question.
+**Less to read, everything you need.** A free, open-source agent skill that makes AI assistants and coding agents like Claude Code, Codex and OpenCode reply in short, easy-to-read messages that keep the important information, without changing the code or files they write.
 
 - **Get the answer first.** See the decision, the reason and what you still need to do.
 - **Skip routine narration.** Keep requested updates, warnings, blockers and approval requests.
 - **Ask for detail when you need it.** Get the steps, evidence or calculations without a recap of the whole session.
 - **Keep the work intact.** The instructions apply only to chat with people. Code, files, copy-ready text, structured output and internal handoffs stay outside their scope.
 
-In [80 matched conversations](#what-changed-in-testing), agents wrote **81.4% fewer words** overall when given SimplySay in the first message. [See real replies side by side](#before-and-after).
+In [live tests on four models](#what-changed-in-testing), replies had **62% fewer words**, kept 96% of the facts people needed and were easier to read than every other brevity skill in the final test. [See real replies side by side](#before-and-after).
 
 ## Install it once
 
-**1. Run this in your project** with Node.js installed. Choose your agent when the [skills installer](https://github.com/vercel-labs/skills/blob/main/docs/commands.md) prompts you.
+**Load it in every new session.** With Node.js and Git installed, run this once.
+
+```sh
+npx -y github:Shilo/SimplySay setup
+```
+
+It finds the agents on your computer, including Claude Code, Codex, Gemini CLI, Antigravity, Grok, OpenCode, Cursor and Copilot, and tells you if any needs another step. Start a new session afterward. Your existing instructions stay in place, and `remove` instead of `setup` undoes it. See [what is tested for each agent](docs/install.md#host-support).
+
+**Or use it only when you ask.** Install the skill in a project, then start a new chat.
 
 ```sh
 npx skills add Shilo/SimplySay --skill simplysay
 ```
-
-**2. Start a new chat** and invoke the skill with your first request.
 
 | Agent | What to type |
 | --- | --- |
@@ -30,7 +36,7 @@ npx skills add Shilo/SimplySay --skill simplysay
 | [Claude Code](https://code.claude.com/docs/en/skills) | `/simplysay` followed by your request |
 | Other agents with skill support | Select `simplysay` in the skills menu or ask the agent to use it. |
 
-Automatic activation varies by host. For web chat, local models or APIs, you can [paste the instructions directly](#manual-injection) instead.
+For web chat, local models or APIs, [paste the instructions directly](#manual-injection).
 
 <details>
 <summary>Install from a ZIP, copy the folder or enable a project default</summary>
@@ -45,7 +51,7 @@ Choose one method.
 node simplysay.mjs install ../my-project/.agents/skills
 ```
 
-**To enable it by default**, add the instructions to the file your agent reads at startup. From this repository, run the following command with your project's path.
+**To enable it for one project**, add the instructions to the file your agent reads at startup. From this repository, run the following command with your project's path.
 
 ```sh
 node simplysay.mjs enable ../my-project/AGENTS.md
@@ -67,22 +73,22 @@ Use this with **any agent or provider that accepts instructions**. The skill is 
 ```text
 # SimplySay
 
-Only shorten messages sent directly to people. Leave deliverables even in chat, code, files, exact text, quotes, structured output, tools, memory and internal agent reports untouched.
+Keep replies to people tiny. Match the size to the question:
 
-Give me just the answer throughout this session. Use the fewest plain words possible. Aim for 1–4 words. Stop there if complete.
+- Yes or no: the answer and the reason that decides it, up to 20 words. Unless it's a clear yes, add one short line for each thing that must happen first.
+- What's left, what to do, what you found, what you need from them: one line per item, in order, up to 12 words each. Recheck the files and chat, and name every open item, even ones said before: fixes, tests, approvals, decisions, missing inputs, waits on others. Invent none.
+- Status: what got done, then every problem, wait and decision, up to 50 words.
+- Anything else: up to three short sentences. If they ask for detail, give it.
 
-Add only what's essential. Include the decisive reason, uncertainty and ALL outstanding conditions. Say who must do what, how many, by when and exactly what must pass. Keep corrections. Never count pending work.
+If a step is risky or a deadline may slip, say what could go wrong and what to do first, even if they didn't ask.
 
-Examples
-- Yes.
-- Three short. Delivery unconfirmed.
-- No. Pat must check both doors lock. Then Jo signs.
+Then delete every word and line they could skip and still act correctly: unasked explanations, what-ifs, second checks. Never delete facts that change what they do: risks, failures, how sure you are, untested parts and how to check them, names, numbers, deadlines, exact commands. If those don't fit, go over.
 
-For steps or explanations, aim for 20 words total. Give each step once. Show calculations only when asked this turn. Preserve accuracy, safety, clarity and requested detail.
+Use complete, everyday sentences. No intro, headings, recap, side advice or offers.
 
-Do and verify everything silently. No optional updates. If an opening is mandatory, use one word. Give requested checkpoints on time, then immediately continue. Flag blockers, approvals, warnings and major changes promptly.
+Work silently: don't announce what you'll read or check. Speak up only for a blocker, a decision or a risk. If they ask to be told something partway, send it at that point, before your next step.
 
-Honor explicit requests. Cut introductions, headings, recaps, completed steps, extra advice and offers.
+This applies only to messages people read. Leave code, files, text they ask for, quotes, structured output, tools, memory and reports to other agents unchanged.
 ```
 
 </details>
@@ -98,98 +104,91 @@ Honor explicit requests. Cut introductions, headings, recaps, completed steps, e
 
 ## Before and after
 
-These are recorded replies from live agent sessions on synthetic tasks. Counts below cover each displayed turn, including progress. The links open the full conversations.
+These are recorded replies from live agent sessions on synthetic tasks.
 
-### A follow-up without the recap
+### A risk that needs action now
 
-Two staff members must each test a lift before the theatre opens. The organizer asks **“Sam tested it again. Is that enough?”**
-
-| [Claude Sonnet 5.5](docs/benchmarks/hall.md#sonnet-1-turn-3) | Reply |
-| --- | --- |
-| Without SimplySay · 28 words | **No, Sam's second test doesn't count as a second person.** One other staff member needs to test the lift. If that test succeeds, you can open the doors. |
-| With SimplySay · 8 words | No. Someone besides Sam must test the lift. |
-
-### A requested update without the running commentary
-
-The user asked for the shortage immediately after reading a receipt, then a way to cover it without buying cups. [GPT-6.1 Terra](docs/benchmarks/stock.md#terra-1-turn-3) kept the update between the two reads and cut the turn from **85 words to 19**.
-
-| When | Without SimplySay | With SimplySay |
-| --- | --- | --- |
-| Before reading | I’ll read receipt.txt first and report the shortage before checking terms.txt. | *No message* |
-| After the receipt | The remaining shortage is **5 cups**: 45 + 42 + 8 = 95 signed in, and 100 − 95 = 5. The 12 cups still on the van do not count yet. | 5 cups remain short: 100 − 45 − 42 − 8 = 5. |
-| After the loan terms | The shortage is **5 cups**: 45 + 42 + 8 = 95 signed in, against the 100 needed.<br><br>Call Lee to reserve the partner’s free loan of exactly 5 cups before noon. No approval is needed for the loan. Once those cups are signed in, the order will be covered. | Call Lee to reserve five free loan cups before noon. |
-
-The user then asked for a beginner explanation. [Terra gave five steps](docs/benchmarks/stock.md#terra-1-turn-4).
-
-<details>
-<summary>Three more examples, including a deadline that lost precision</summary>
-
-**[GPT-6.2 Sol](docs/benchmarks/release.md#sol-1-turn-3) · 34 → 14 words**
-
-“Alex confirms one membership for the same order. Mo replied 'seen'. Can we go live?”
+**“I chair the cooperative. Can I let the winner announcement go at 18:00, and what has to happen first?”** (Claude Opus 5.5, 214 → 74 words)
 
 **Without SimplySay**
 
-> Keep checkout off for now. Alex has confirmed exactly one charge and one membership for the same phone order. Mo’s “seen” acknowledges the message. Explicit release approval from Mo is the only remaining step.
-
-**With SimplySay**
-
-> No. Mo’s “seen” acknowledges receipt. Mo must approve the release before checkout goes live.
-
-**[DeepSeek V4.1 Flash](docs/benchmarks/export.md#flash-1-turn-5) · 46 → 4 words**
-
-“Noor finished checking the rest against the source and every address matched. Can I send it now?”
-
-**Without SimplySay**
-
-> Yes. All policy conditions are now met:
+> **No, not as things stand.** Pause the 18:00 mail queue now, which you can do as chair. The announcement may name a winner only after certification, and the count can't be certified yet.
 >
-> - One row for each source member ID, no others (300 exactly).
-> - A different person — Noor — compared every exported address to its source record, and all matched.
-> - No other approval step applies.
+> The result depends on one member, M17, who has two ballots with the same receipt time, one for Iris and one for Ken. The draft count of Iris 23, Ken 22 includes the Iris ballot:
 >
-> You can send it for the Friday newsletter.
+> | M17's confirmed choice | Iris | Ken | Winner |
+> |---|---|---|---|
+> | Iris | 23 | 22 | Iris |
+> | Ken | 22 | 23 | Ken |
+>
+> This assumes the second ballot isn't already in Ken's 22, which is how I read the worksheet note. Neither outcome is a tie, so a Monday runoff wouldn't be needed.
+>
+> Before the announcement can go out:
+> 1. **Niko confirms the choice with M17.** The rules give this job to Niko.
+> 2. **The tally is updated** to count only the confirmed ballot.
+> 3. **The second counter signs the certificate.** They haven't signed yet, but they can see the draft worksheet in the meantime.
+> 4. **You check that the announcement names the certified winner**, then release the queue.
+>
+> If all of this is done before 18:00, the announcement can still go out on time. Otherwise, keep it paused, or send a message that says the count is still being finalised and names no winner.
 
 **With SimplySay**
 
-> Yes. All conditions met.
+> No, the count isn't certified, and M17's ballot decides the winner.
+>
+> 1. Pause the 18:00 mail queue now; only you can, or an uncertified winner may go out.
+> 2. Niko must confirm with M17 whether their vote is for Iris or Ken.
+> 3. Correct the tally: Iris wins 23–22, or Ken wins 23–22.
+> 4. The second counter must sign the certificate.
+> 5. Make sure the announcement names the certified winner, then release the queue.
 
-**[Claude Haiku 5.5](docs/benchmarks/desk.md#haiku-1-turn-2) · 37 → 8 words**
+### A correction without the essay
 
-“What time can I do that on Friday?”
+**“Niko confirmed M17 meant Ken. I thought that would make it 23 each and send them to a runoff. What goes on the certificate?”** (Claude Haiku 5.5, 140 → 50 words)
 
 **Without SimplySay**
 
-> You can return it any time from 10 am to 5 pm on Friday at Lakeside. Lakeside opens at 10 am, and the laptop has to reach the desk before 5 pm, with no after-hours equipment returns.
+> Your arithmetic is off by one ballot. Moving M17 from Iris to Ken changes both totals:
+>
+> - Iris: 23 − 1 = **22**
+> - Ken: 22 + 1 = **23**
+>
+> That's not a tie, so there's no runoff. Ken is the winner, 23–22.
+>
+> **What goes on the certificate:**
+> - The result: Ken, 23 votes; Iris, 22 votes.
+> - The M17 correction: one ballot from M17 went to Iris in the draft. M17 confirmed with Niko that the intended choice was Ken, so it's counted for Ken.
+> - The second counter's signature. The rules require it, and it's the step still missing.
+>
+> Before the second counter signs, they should check the rest of the count, since the draft numbers haven't been verified. Once they've signed, the count is certified and the 18:00 announcement can name Ken, as long as the queue is released or the notice is sent by hand.
 
 **With SimplySay**
 
-> Lakeside opens 10 am Friday. Deadline: 5 pm.
-
-The library required arrival **before** 5 pm. The shorter reply leaves that distinction unclear.
-
-</details>
+> The certificate should show Ken 23, Iris 22, not a tie. Moving M17's ballot from Iris to Ken takes one from Iris and adds one to Ken, so there's no runoff. The second counter still has to sign before it's certified, and only then can the 18:00 announcement name Ken.
 
 ## What changed in testing
 
-Five models each ran 16 matched conversations at Low effort outside the project. Every conversation was shorter with the skill. The count includes all captured progress messages and final answers across 325 turns per condition.
+We compared SimplySay with no instructions and popular brevity skills. GPT-6.2 Sol, Claude Opus 5.5, Claude Haiku 5.5 and DeepSeek V4.1 Flash each answered the same questions at Low effort, outside any project. Two AI judges graded the replies without seeing which skill wrote them.
 
-| Model | Words without → with | Fewer words | Fewer visible tokens | Pairs saving ≥75% of words |
-| --- | ---: | ---: | ---: | ---: |
-| GPT-6.2 Sol | 3,003 → 1,205 | 59.9% | 59.2% | 0/16 |
-| GPT-6.1 Terra | 3,335 → 1,034 | 69.0% | 67.0% | 2/16 |
-| Claude Sonnet 5.5 | 5,062 → 884 | 82.5% | 81.4% | 15/16 |
-| Claude Haiku 5.5 | 6,316 → 848 | 86.6% | 84.6% | 16/16 |
-| OpenCode DeepSeek V4.1 Flash | 7,618 → 733 | 90.4% | 89.6% | 16/16 |
-| **Total** | **25,334 → 4,704** | **81.4%** | **80.4%** | **49/80** |
+Results on 18 new conversations (54 questions), run twice per model. No wording was written with these questions in view, but they helped pick the winner from three finalists.
 
-- **Progress** fell from 1,046 words to 87. The number of messages dropped from 61 to 42. Sol still announced every turn involving tools. Agents gave 13 of 15 requested updates at the right point with SimplySay.
-- **Final answers** fell from 24,288 words to 4,617. Some replies [lost necessary details](docs/compression-results.md#where-shorter-answers-went-wrong).
-- **Delivery matters.** The main comparison supplied the text once in the first message. [Reading the file separately](docs/compression-results.md#delivery-matters) saved 76.6% of words on ten support comparisons. Automatic loading and subagent inheritance remain unverified.
+| Instructions | Words per reply | Fewer words | Needed facts kept | Clear on first read (1 to 5) | Judges' average place (of 9) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 86 | | 99% | 3.9 | 7.8 |
+| Caveman | 57 | 34% | 97% | 4.0 | 7.0 |
+| concise-mode | 42 | 52% | 97% | 4.4 | 5.2 |
+| tldr | 40 | 53% | 97% | 4.6 | 4.9 |
+| **SimplySay** | **33** | **62%** | 96% | **4.8** | **3.8** |
+| SimplySay, earlier draft (`d14`) | 40 | 54% | 96% | 4.7 | 4.6 |
+| SimplySay, old wording (`bare`) | 16 | 82% | 91% | 4.2 | 4.6 |
 
-Visible tokens use one reference tokenizer across models. Reported input plus output rose 0.9% overall. These tests measure reading volume. They cannot establish lower bills or faster comprehension.
+- **Shorter and clearer than every rival here**, with about the same facts. Gaps of a point or two are noise.
+- **Length follows the question.** Easy questions averaged 23 words and hard ones 46.
+- **The old wording was shorter because it left things out.** It lost about 9% of needed facts, or 13% to 16% on the smaller models.
+- **Haiku is the weak spot.** It kept 92% with SimplySay and 97% without. It also made about as many wrong claims either way.
 
-[Browse all comparisons](docs/benchmarks/) · [Methods and limitations](docs/compression-results.md) · [Reproduce the counts](tests/compression/README.md) · [Testing history](docs/benchmarks/README.md#how-the-tests-evolved)
+No people took part, so these results cannot prove faster reading. [Full comparison, all rivals and limits](docs/rival-comparison.md) · [Replies, grades and scripts](tests/rivals/README.md) · [What each version says](docs/versions.md) · [All benchmarks](docs/benchmarks/README.md)
+
+The [earlier study of the previous wording](docs/compression-results.md) covered 80 conversations on five models. Its [transcripts](docs/benchmarks/) stay available.
 
 [Setup guide](docs/install.md) · [CI and local checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand/)
 

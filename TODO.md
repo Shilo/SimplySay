@@ -1,5 +1,13 @@
 # SimplySay handoff
 
+**Update, December 16, 2026.** The skill was rewritten after a [comparison with other brevity skills](docs/rival-comparison.md). It keeps more facts than `bare` and adds words only where the question needs them. `setup` loads it in every new session. Sections below describe the earlier wording. Still open:
+
+- [ ] Raise the facts Haiku keeps (92% against 97% without instructions) and its wrong claims, about 0.6 per chat either way.
+- [ ] Get Haiku and DeepSeek to send a requested update between two file reads every time.
+- [ ] Decide on a [length setting](docs/versions.md#if-we-add-a-length-setting). Test a stricter version of the current text first.
+- [ ] Test with people, in very long sessions, after compaction and in subagents.
+- [ ] After pushing, run `npx -y github:Shilo/SimplySay setup` on a clean computer and check the desktop apps, Antigravity and Cursor by hand.
+
 **Next priority — check what readers lose.** Remove only unnecessary wording. A reader should still know what happened, what remains uncertain and exactly what to do next. Keep the goal of at least 75% fewer visible words and reference tokens consistently on every model, including progress and final replies.
 
 ## Where we left off

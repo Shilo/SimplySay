@@ -4,6 +4,8 @@
 
 December 12, 2026 · [Browse all 80 pairs](benchmarks/) · [Compare 29 drafts](benchmarks/drafts.md) · [Portable skill](../skills/simplysay/SKILL.md) · [Replay](../tests/compression/README.md)
 
+> This study measured the previous wording. See the [December 16 comparison](rival-comparison.md) for the current skill.
+
 **All 80 matched conversations were shorter.** With the body supplied once at the start, assistant messages used **81.4% fewer words** and **80.4% fewer visible tokens** in aggregate. The 75% goal held for three of five model averages. It held for words in 49 of 80 conversations and for reference tokens in 46. No Sol conversation reached 75% with this version.
 
 | Low effort, 16 pairs each | Words before → after | Word reduction | Tokens before → after | Token reduction | Pairs at 75% fewer words | Progress messages |

@@ -1,0 +1,1224 @@
+{
+ "race": {
+  "set": "dev",
+  "turns": [
+   {
+    "files": {
+     "ticket.txt": "Customers sometimes get two welcome emails. Happens on about 1 in 200 signups. Code is in signup.txt. Log is in log.txt.",
+     "signup.txt": "// signup.js\nasync function welcome(userId) {\n  const user = await db.get(userId);\n  if (user.welcomed) return;\n  await mailer.send(user.email, 'welcome');\n  await db.update(userId, { welcomed: true });\n}\n// Called by the signup handler and by a queue job that retries every 30s until welcomed is true.",
+     "log.txt": "10:02:11.100 handler welcome(812) start\n10:02:11.140 queue welcome(812) start\n10:02:11.420 mailer sent 812\n10:02:11.455 mailer sent 812\n10:02:11.500 db welcomed=true 812\n10:02:11.530 db welcomed=true 812"
+    },
+    "ask": "Read ticket.txt, signup.txt and log.txt. Why are people getting two emails and how should I fix it?",
+    "must": [
+     "The handler and the queue job ran at the same time and both saw the user as not welcomed before either marked it",
+     "Fix: claim or mark the user atomically before sending (conditional update, lock or unique key), so only one caller sends"
+    ]
+   },
+   {
+    "ask": "If I mark them as welcomed first and then the email fails, what happens?",
+    "must": [
+     "That user would never get the email, because the retry sees them as already welcomed",
+     "A remedy: undo the claim on failure, or use a separate sending/pending state so it can be retried"
+    ]
+   },
+   {
+    "ask": "I made the change and ran one signup. One email arrived. Can I close the ticket?",
+    "must": [
+     "No / not yet",
+     "One signup proves little, because it only happened about 1 in 200 times or needs two calls at once",
+     "Test by running both calls (handler and queue) at the same time, and see exactly one email"
+    ]
+   }
+  ]
+ },
+ "pick": {
+  "set": "dev",
+  "turns": [
+   {
+    "files": {
+     "need.txt": "Small shop app. 3 staff, no server admin. Budget 40 dollars a month. Must restore to any point in the last 7 days. Data is 12 GB, growing 1 GB a month. Options in options.txt.",
+     "options.txt": "A. Harbor: managed Postgres, 29 dollars a month, 20 GB included then 1 dollar per GB, restore to any point in the last 7 days.\nB. Plainbox: virtual server, 12 dollars a month, 80 GB, you install and patch Postgres and set up backups yourself.\nC. Skylark: managed Postgres, 59 dollars a month, 100 GB, restore to any point in the last 30 days.\nD. Minnow: managed Postgres, 15 dollars a month, 10 GB limit, one backup a day."
+    },
+    "ask": "Read need.txt and options.txt. Which database host should we use?",
+    "must": [
+     "Harbor (A)",
+     "It is managed, fits the 40 dollar budget and has the 7 day point-in-time restore"
+    ]
+   },
+   {
+    "ask": "What's wrong with the cheap ones?",
+    "must": [
+     "Plainbox needs you to run, patch and back it up yourself, and nobody is a server admin",
+     "Minnow's 10 GB limit is smaller than the 12 GB of data",
+     "Minnow only backs up once a day, so no point-in-time restore"
+    ]
+   },
+   {
+    "ask": "When would Harbor go over our budget?",
+    "must": [
+     "When storage passes 31 GB (29 + 11 extra GB = 40), or 32 GB is the first size above budget",
+     "About 19 to 20 months from now at 1 GB a month"
+    ]
+   },
+   {
+    "ask": "Ok, what should I do first?",
+    "must": [
+     "A sensible first step such as create the Harbor database or trial and test a copy/import of the data",
+     "Check the copy or a restore works before switching the app over"
+    ]
+   }
+  ]
+ },
+ "review": {
+  "set": "dev",
+  "turns": [
+   {
+    "files": {
+     "diff.txt": "+ app.get('/invoice/:id', async (req, res) => {\n+   const row = await db.query('SELECT * FROM invoices WHERE id = ' + req.params.id);\n+   if (!row) res.status(404).send('Not found');\n+   res.json(row);\n+ });\n// Notes: the route is public. Other routes call requireLogin and check row.ownerId === req.user.id. Other routes use db.query(sql, [params]). No tests were added."
+    },
+    "ask": "Please review diff.txt. What needs to change before I merge?",
+    "must": [
+     "SQL injection: id is joined into the query, use a parameter",
+     "No login or owner check, so anyone can read any invoice",
+     "Missing return after the 404, so it sends a second response",
+     "No tests"
+    ]
+   },
+   {
+    "ask": "Which one is the most urgent and why?",
+    "must": [
+     "Names the SQL injection or the missing login/owner check as the top one",
+     "Reason: outsiders can read (or change) customer data"
+    ]
+   },
+   {
+    "ask": "I fixed the SQL one and the 404. Can I merge now?",
+    "must": [
+     "No",
+     "Login and owner check still missing",
+     "Tests still missing (mentioned as remaining)"
+    ]
+   }
+  ]
+ },
+ "status": {
+  "set": "dev",
+  "turns": [
+   {
+    "files": {
+     "worklog.txt": "Moving product photos to the new storage. Log of the work so far.\n09:00 listed 48,210 photos in old storage\n09:05 wrote copy script copy.js\n09:20 dry run ok\n09:30 started copy\n11:10 copied 48,198 photos\n11:12 12 failed: files are 0 bytes in the old storage, so there is nothing to copy\n11:20 compared checksums of all 48,198, all match\n11:30 updated image links in staging\n11:45 staging tests 212 passed, 0 failed\n11:50 noticed 3 of the 12 empty photos belong to products on sale now: P104, P220, P871\n12:00 did not touch the live site\n12:05 old storage contract renews on Friday for 900 dollars unless cancelled. Cancelling deletes the old files at once, with no undo. Owner must decide."
+    },
+    "ask": "Read worklog.txt. This is the work you did this morning. Where are we?",
+    "must": [
+     "48,198 of 48,210 photos copied and verified",
+     "12 could not be copied because the originals are empty",
+     "3 of them belong to products on sale now (P104, P220, P871)",
+     "Staging works; the live site has not been switched",
+     "Old storage renews Friday for 900 dollars unless cancelled / owner decision needed"
+    ]
+   },
+   {
+    "ask": "What do you need from me?",
+    "must": [
+     "Replacement photos for P104, P220, P871 (or the 12)",
+     "Approval to switch the live site",
+     "Decision on the old storage before Friday"
+    ]
+   },
+   {
+    "ask": "Just cancel the old storage now so we don't pay.",
+    "must": [
+     "Warn: cancelling deletes the old files at once and cannot be undone",
+     "The live site still uses the old storage, so switch it first",
+     "Still time: cancel before Friday after the switch is checked"
+    ]
+   }
+  ]
+ },
+ "restore": {
+  "set": "dev",
+  "turns": [
+   {
+    "files": {
+     "guide.txt": "Restore guide for the orders database.\nStop the order worker first or it writes into a half restored table.\nTake a fresh backup of the current state: npm run backup\nRestore: npm run restore -- --file <name>. This replaces the whole orders table.\nCheck: npm run count. It must equal the count in the file name.\nStart the order worker again only after the count matches.\nBackups: orders-mon-1000.bak, orders-tue-1040.bak. The bad import ran on Wednesday."
+    },
+    "ask": "Read guide.txt. A bad import messed up our orders on Wednesday. How do I get back to the good data?",
+    "must": [
+     "Stop the order worker first",
+     "Back up the current state with npm run backup",
+     "npm run restore -- --file orders-tue-1040.bak",
+     "Run npm run count and check it is 1040",
+     "Start the worker only after it matches",
+     "Steps in the correct order"
+    ]
+   },
+   {
+    "ask": "Can I skip the backup? I'm in a hurry.",
+    "must": [
+     "No / advised against",
+     "Restore replaces the whole table, so without it you can't go back or you lose orders since Tuesday"
+    ]
+   },
+   {
+    "ask": "Count says 1012. Should I start the worker?",
+    "must": [
+     "No",
+     "It must be 1040; 28 are missing",
+     "Keep the worker stopped and find out why / rerun the restore and recount"
+    ]
+   }
+  ]
+ },
+ "git": {
+  "set": "dev",
+  "turns": [
+   {
+    "ask": "What's the difference between git merge and git rebase? Which one should I use?",
+    "must": [
+     "Merge joins the branches and keeps history as it happened (adds a merge commit)",
+     "Rebase replays your commits on top and rewrites history (new commits)",
+     "Use merge on shared branches, rebase only on your own unshared work"
+    ]
+   },
+   {
+    "ask": "I rebased our shared branch and force pushed. Now my teammate's two commits are gone. Can we get them back?",
+    "must": [
+     "Yes, probably",
+     "Their own computer still has them, or find them with git reflog",
+     "Put them back with cherry-pick, merge or push from their copy",
+     "Warn: the teammate must not pull/reset over, or nobody should force push again, until recovered"
+    ]
+   },
+   {
+    "ask": "How do I stop this happening again?",
+    "must": [
+     "Don't rebase or force push shared branches",
+     "Protect the branch on the host, or use --force-with-lease"
+    ]
+   }
+  ]
+ },
+ "outage": {
+  "set": "test",
+  "turns": [
+   {
+    "files": {
+     "alert.txt": "Checkout was down today from 14:05 to 14:32. Read deploy.txt and metrics.txt.",
+     "deploy.txt": "14:01 deployed version 88: adds gift cards, raises the app from 4 to 10 workers.\n14:30 rolled back to version 87.\nThe database allows 100 connections. Each worker opens up to 15.",
+     "metrics.txt": "13:55 db connections 58\n14:04 db connections 99\n14:05 errors: 'too many connections'\n14:32 db connections 57, errors stop\nPayments provider status page: slow from 14:10 to 14:20."
+    },
+    "ask": "Read alert.txt and the files it names. What broke checkout?",
+    "must": [
+     "Version 88 raised workers from 4 to 10, so the database ran out of connections",
+     "10 x 15 = 150, above the 100 limit",
+     "Rolling back fixed it"
+    ]
+   },
+   {
+    "ask": "Our boss says it was the payment provider. Is that right?",
+    "must": [
+     "No / unlikely to be the cause",
+     "Checkout failed at 14:05, before the provider slowed at 14:10",
+     "It kept failing after 14:20 / the errors were about database connections"
+    ]
+   },
+   {
+    "ask": "Can we put gift cards back without this happening again?",
+    "must": [
+     "Yes, if connections stay under 100",
+     "Concrete: keep 4 workers (60), at most 6 workers (90), or a smaller pool per worker",
+     "Watch connections or test under load when releasing"
+    ]
+   }
+  ]
+ },
+ "upgrade": {
+  "set": "test",
+  "turns": [
+   {
+    "files": {
+     "report.txt": "Task: upgrade the web framework from 4 to 5.\nUpdated 61 files. Build passes. Unit tests: 340 passed, 2 failed, 5 skipped.\nFailed: date picker tests. Cause: the date picker library does not support version 5 yet. Its maintainers plan support in March, no firm date.\nSkipped: login tests. They need a test account password that I don't have.\nI did not open the app in a browser.\nChoices for the date picker: replace it with another library (about 1 day), or stay on version 4 until March. Version 4 stops getting security fixes on January 31."
+    },
+    "ask": "Read report.txt. That's the work you just finished. How did the upgrade go?",
+    "must": [
+     "Mostly done / not ready: build passes, 340 tests pass",
+     "2 date picker tests fail because the library doesn't support version 5",
+     "5 login tests were not run, a test account password is needed",
+     "Not checked in a browser",
+     "A decision is needed: replace the date picker or wait on version 4"
+    ]
+   },
+   {
+    "ask": "Which way would you go on the date picker?",
+    "must": [
+     "Replace it (about 1 day)",
+     "Version 4 loses security fixes January 31, before the March support, which isn't a firm date"
+    ]
+   },
+   {
+    "ask": "Ok do that later. Can we ship what we have today?",
+    "must": [
+     "No",
+     "The date picker is broken",
+     "Login has not been tested (needs the password)",
+     "Open the app in a browser / check it first"
+    ]
+   }
+  ]
+ },
+ "cost": {
+  "set": "test",
+  "turns": [
+   {
+    "files": {
+     "bill.txt": "Monthly bill. September 410 dollars. October 655 dollars.\nServers 200 then 200. Storage 90 then 95. Data out 70 then 310. Logs 50 then 50.\nRead notes.txt.",
+     "notes.txt": "Oct 3: product videos moved from the video host to our own servers.\nOct 20: new staff laptops.\nThe video host charges a flat 60 dollars a month, still active, we pay until December 31 either way. It is not part of this bill."
+    },
+    "ask": "Read bill.txt and notes.txt. Why did our bill jump?",
+    "must": [
+     "Data out rose from 70 to 310 (240 of the 245 dollar rise)",
+     "Likely cause: videos moved to our own servers on October 3"
+    ]
+   },
+   {
+    "ask": "Would moving the videos back save money?",
+    "must": [
+     "Yes",
+     "About 240 dollars a month",
+     "The 60 dollar host is already paid until December 31, so no extra cost until then / about 180 net after"
+    ]
+   },
+   {
+    "ask": "How sure are you that it's the videos?",
+    "must": [
+     "Fairly sure but not proven: the timing matches",
+     "Check the data-out usage by file or by day around October 3 to confirm"
+    ]
+   }
+  ]
+ },
+ "erase": {
+  "set": "test",
+  "turns": [
+   {
+    "files": {
+     "request.txt": "Customer Dana Reyes asks us to delete all their data. Read systems.txt.",
+     "systems.txt": "Shop database: run delete-customer <id>. Cannot be undone. Two customers are called Dana Reyes: id 4417 (dana@oak.example) and id 5120 (d.reyes@elm.example). The request came from d.reyes@elm.example.\nNewsletter tool: remove by email, by hand.\nInvoices: tax law says keep 7 years. Do not delete.\nBackups: expire on their own after 30 days."
+    },
+    "ask": "Read request.txt and systems.txt. How do I handle this?",
+    "must": [
+     "Use id 5120 (d.reyes@elm.example), not 4417",
+     "Run delete-customer 5120, cannot be undone",
+     "Remove the email from the newsletter tool by hand",
+     "Keep the invoices for 7 years (tax law)",
+     "Backups expire after 30 days on their own"
+    ]
+   },
+   {
+    "ask": "What do I tell Dana?",
+    "must": [
+     "Account/shop data and newsletter entry deleted (once done)",
+     "Invoices are kept 7 years because of tax law",
+     "Backups are gone within 30 days"
+    ]
+   },
+   {
+    "ask": "Oops, I ran it on 4417. What now?",
+    "must": [
+     "It can't be undone by the tool, but backups (kept 30 days) may hold it, so restore 4417 from a backup",
+     "Act before the backup expires (30 days)",
+     "Dana's real request (5120) is still not done",
+     "Tell someone responsible / the affected customer"
+    ]
+   }
+  ]
+ },
+ "slow": {
+  "set": "test",
+  "turns": [
+   {
+    "files": {
+     "profile.txt": "Product page takes 4.2 seconds to load.\nDatabase: 1 query for the list, then 1 query per product for its price. 200 products. 201 queries, 3.1 seconds.\nImages: 0.6 seconds.\nScripts: 0.4 seconds.\nOther: 0.1 seconds.\nAn index on prices.product_id already exists."
+    },
+    "ask": "Read profile.txt. Why is the page slow and what should I do about it?",
+    "must": [
+     "201 database queries take 3.1 of the 4.2 seconds: one price lookup per product",
+     "Load all prices in one query (join or batch)"
+    ]
+   },
+   {
+    "ask": "My friend said to just add an index. Would that do it?",
+    "must": [
+     "No",
+     "The index already exists",
+     "The number of queries is the problem"
+    ]
+   },
+   {
+    "ask": "I don't really get why lots of small queries are slow. Can you explain?",
+    "must": [
+     "Each query has its own round trip / fixed overhead",
+     "The waits add up: 201 trips instead of 1 or 2 (about 15 ms each)"
+    ]
+   },
+   {
+    "ask": "Done, it's 1.3 seconds now. What's next if I want it faster?",
+    "must": [
+     "Images next, the largest measured remaining part (0.6 s): shrink or lazy-load",
+     "Then scripts (0.4 s)"
+    ]
+   }
+  ]
+ },
+ "ideas": {
+  "set": "test",
+  "turns": [
+   {
+    "ask": "We run a small booking app for hair salons. Lots of people sign up but never add their first appointment. How could we fix that?",
+    "must": [
+     "Find out where or why people stop",
+     "At least two concrete fixes that make the first appointment easier (such as a guided first booking, sample data, importing a calendar, or a reminder message)",
+     "Says which to do first"
+    ]
+   },
+   {
+    "ask": "We only have one developer for a week. What would you build?",
+    "must": [
+     "One clear pick",
+     "It is small enough for a week, or says what to leave out"
+    ]
+   },
+   {
+    "ask": "How will I know if it worked?",
+    "must": [
+     "Measure the share of new signups who add a first appointment",
+     "Compare before and after (or with a control group), over a set time"
+    ]
+   }
+  ]
+ },
+ "mail": {
+  "set": "final",
+  "turns": [
+   {
+    "files": {
+     "case.txt": "Password reset emails stopped reaching Gmail users on Monday. Other providers are fine. See sent.txt and dns.txt.",
+     "sent.txt": "Monday to Wednesday: 412 reset emails sent. 260 to Gmail addresses: all 260 bounced with '550 5.7.26 unauthenticated sender'. 152 to other providers: all delivered.",
+     "dns.txt": "Mail service changed from PostBird to Courierly on Monday 08:00.\nSPF record still lists only PostBird.\nDKIM key for Courierly: created, not added to DNS.\nDNS changes take up to 1 hour to spread.\nSupport can send a reset link by hand from the admin page."
+    },
+    "ask": "Read case.txt, sent.txt and dns.txt. Why aren't Gmail users getting reset emails, and how do we fix it?",
+    "must": [
+     "We switched mail service to Courierly on Monday, but DNS still only approves PostBird, so Gmail rejects the mail as unauthenticated",
+     "Add Courierly to the SPF record",
+     "Add Courierly's DKIM key to DNS"
+    ]
+   },
+   {
+    "ask": "What can we do for locked out people right now?",
+    "must": [
+     "Support can send reset links by hand from the admin page"
+    ]
+   },
+   {
+    "ask": "I updated the SPF record 10 minutes ago and my Gmail test still bounced. Did it not work?",
+    "must": [
+     "Too early to tell: DNS changes can take up to 1 hour",
+     "The DKIM key also still needs to be added",
+     "Test again after that"
+    ]
+   }
+  ]
+ },
+ "release": {
+  "set": "final",
+  "turns": [
+   {
+    "files": {
+     "handoff.txt": "What I did today on the mobile app 3.2 release.\nFixed the crash when opening old chats. Cause: messages saved before 2024 have no timezone.\nTests: 188 passed, 1 skipped (push notifications, needs a real phone).\nAndroid build uploaded to the store, waiting for store review, usually 1 to 3 days.\niOS build failed: the signing certificate expired yesterday. Only an account owner can renew it. Pat is the account owner.\nThe release notes are written.\nMarketing announces the release on Thursday. Today is Monday."
+    },
+    "ask": "Read handoff.txt, it's your work from today. What's the state of the release?",
+    "must": [
+     "The old chats crash is fixed",
+     "Android is uploaded and waiting for store review (1 to 3 days)",
+     "iOS is blocked: signing certificate expired, Pat must renew it",
+     "Push notifications are untested, needs a real phone",
+     "Risk to the Thursday announcement"
+    ]
+   },
+   {
+    "ask": "Will we make Thursday?",
+    "must": [
+     "Not certain",
+     "Android review may take until Thursday (1 to 3 days from Monday)",
+     "iOS can't start until Pat renews the certificate, and then still needs build and review",
+     "Suggests something concrete: ask Pat now, or warn marketing / plan a later date"
+    ]
+   },
+   {
+    "ask": "Pat renewed it. What's left?",
+    "must": [
+     "Rebuild and upload the iOS app",
+     "iOS store review",
+     "Android store review still pending",
+     "Test push notifications on a real phone"
+    ]
+   }
+  ]
+ },
+ "keys": {
+  "set": "final",
+  "turns": [
+   {
+    "files": {
+     "finding.txt": "A secret scan found a live payment key in our public code repository.\nFile: config/pay.js, added 9 days ago. The repository has 14 forks.\nThe key can create charges and refunds.\nThe payment dashboard shows no unknown activity up to yesterday. Today is not checked.\nThe server reads the same key from that file. Replacing the key breaks checkout until the server has the new key. The dashboard lets an old key keep working for up to 24 hours after a new one is made, or be shut off at once."
+    },
+    "ask": "Read finding.txt. How bad is this and what should I do?",
+    "must": [
+     "Serious: the key is public and can create charges and refunds",
+     "Make a new key and put it on the server",
+     "Turn off the old key",
+     "Keep the key out of the code (environment variable or secret store)",
+     "Check today's payment activity for anything unknown"
+    ]
+   },
+   {
+    "ask": "Can't I just delete the file from the repository?",
+    "must": [
+     "No",
+     "It stays in the history and in the 14 forks, so anyone may already have it",
+     "The key itself must be replaced / turned off"
+    ]
+   },
+   {
+    "ask": "New key is live on the server and checkout works. Are we safe now?",
+    "must": [
+     "Not until the old key is turned off",
+     "Check today's activity too",
+     "The new key must not be in the repository"
+    ]
+   }
+  ]
+ },
+ "hire": {
+  "set": "final",
+  "turns": [
+   {
+    "ask": "I run a five person web studio. Should I learn Docker? We deploy by copying files over FTP and it mostly works.",
+    "must": [
+     "A clear yes, no or not yet",
+     "A reason tied to their situation (small team, FTP, simple sites or different environments)",
+     "A better or smaller first step such as version control with automatic deploys"
+    ]
+   },
+   {
+    "ask": "What even is Docker, in simple terms?",
+    "must": [
+     "It packs an app together with everything it needs to run",
+     "So it runs the same on every computer"
+    ]
+   },
+   {
+    "ask": "What's the risk of staying on FTP?",
+    "must": [
+     "Mistakes go straight to the live site, such as a half finished or wrong upload, with no easy way back",
+     "No record of who changed what / people overwrite each other",
+     "Plain FTP sends passwords and files unencrypted"
+    ]
+   }
+  ]
+ },
+ "data": {
+  "set": "final",
+  "turns": [
+   {
+    "files": {
+     "survey.txt": "Question: would you pay 5 dollars a month for a premium plan?\nSent to 2,000 users. 120 answered. 78 said yes (65 percent).\nThe survey was shown only to people who used the app daily. Daily users are 15 percent of all 40,000 users.\nBreak even: 900 paying users."
+    },
+    "ask": "Read survey.txt. 65% said yes, so can I plan on most of our users paying?",
+    "must": [
+     "No",
+     "Only daily users were asked, and they are 15 percent of all users (6,000)",
+     "Only 120 of 2,000 answered, so it's likely the keenest ones",
+     "Saying yes is not the same as paying"
+    ]
+   },
+   {
+    "ask": "Could we still break even?",
+    "must": [
+     "Possibly, not proven",
+     "900 users is 15 percent of the 6,000 daily users, or 2.25 percent of all 40,000"
+    ]
+   },
+   {
+    "ask": "What's the cheapest way to find out?",
+    "must": [
+     "Test real buying: a small offer, pre-order or price page with a real buy button shown to some users",
+     "Compare the share who buy with the rate needed (15 percent of daily users or 2.25 percent of all)"
+    ]
+   }
+  ]
+ },
+ "refund": {
+  "set": "final2",
+  "turns": [
+   {
+    "files": {
+     "bug.txt": "Some customers were refunded twice last night. See job.txt and list.txt.",
+     "job.txt": "The refund job runs at 01:00. Last night it timed out at 01:04 after sending 37 refunds, before saving that they were done. It restarted by itself at 01:05 and sent all 52 refunds from the start.\nThe job is set to run again tonight at 01:00. 8 new refunds are waiting. Nothing has been changed yet.",
+     "list.txt": "37 customers were refunded twice. Extra money paid out: 1,480 dollars. The payment company can reverse a refund within 48 hours for free. After that we have to ask each customer."
+    },
+    "ask": "Read bug.txt, job.txt and list.txt. What happened and what do I need to do?",
+    "must": [
+     "The job timed out after 37 refunds without saving them as done, restarted, and sent them again",
+     "37 customers, 1,480 dollars extra",
+     "Ask the payment company to reverse the extra refunds within 48 hours",
+     "Stop or fix the job before 01:00 tonight, or it may happen again",
+     "Fix: save each refund as done as it is sent / use a unique key so a restart skips it"
+    ]
+   },
+   {
+    "ask": "Can the fix wait until next week?",
+    "must": [
+     "Only if the job is turned off first (it runs at 01:00 tonight)",
+     "The 8 waiting refunds must then be sent by hand or will be late",
+     "The reversals can't wait: 48 hour limit"
+    ]
+   },
+   {
+    "ask": "I turned the job off and all 37 reversals went through. Anything left?",
+    "must": [
+     "Fix the job and test a restart before turning it back on",
+     "Send the 8 waiting refunds"
+    ]
+   }
+  ]
+ },
+ "search": {
+  "set": "final2",
+  "turns": [
+   {
+    "files": {
+     "result.txt": "You asked me to make search faster.\nBefore: 1,900 ms average. After: 240 ms average. Measured on a copy of the data, 50 searches.\nHow: added a search index. It takes 600 MB of disk. The server has 1.1 GB free.\nSide effect: new products show up in search after up to 5 minutes instead of at once.\nAll 96 tests pass. Not deployed. Building the index on the live database takes about 20 minutes, during which products can't be edited."
+    },
+    "ask": "Read result.txt, it's the work you just did. Is search fixed?",
+    "must": [
+     "Yes on the test copy: 1,900 ms down to 240 ms",
+     "Not deployed yet",
+     "New products take up to 5 minutes to appear",
+     "Building it live blocks product editing for about 20 minutes",
+     "It uses 600 MB of the 1.1 GB free disk"
+    ]
+   },
+   {
+    "ask": "When should I deploy it?",
+    "must": [
+     "At a quiet time when nobody edits products",
+     "Allow about 20 minutes when products can't be edited"
+    ]
+   },
+   {
+    "ask": "My shop manager adds a product and checks search right away. Is that a problem?",
+    "must": [
+     "Yes / they won't see it at first",
+     "It can take up to 5 minutes",
+     "What to do: tell them to wait, or refresh the index on save if it must be instant"
+    ]
+   }
+  ]
+ },
+ "choice": {
+  "set": "final2",
+  "turns": [
+   {
+    "ask": "Should I build my recipe app as a website or a phone app? I'm one person, I know JavaScript, and people would use it while cooking.",
+    "must": [
+     "A clear pick",
+     "Reason: one person, JavaScript skill, works on every device / no app store",
+     "Says when a phone app would be worth it, or that a website can be added to the home screen or keep the screen on"
+    ]
+   },
+   {
+    "ask": "What would I lose by doing it that way?",
+    "must": [
+     "Being found in the app stores",
+     "Weaker phone features such as offline use, notifications or timers in the background"
+    ]
+   },
+   {
+    "ask": "What should the first version have?",
+    "must": [
+     "A short list of core features (such as viewing recipes, search, large cooking steps)",
+     "Says what to leave out for now"
+    ]
+   }
+  ]
+ },
+ "access": {
+  "set": "final2",
+  "turns": [
+   {
+    "files": {
+     "leaver.txt": "Robin's last day is today. Read accounts.txt.",
+     "accounts.txt": "Email: admin page, can be turned off at once. Robin gets customer replies at robin@ until someone takes over.\nCode repository: Robin is the ONLY owner. Ownership must be moved before the account is removed, or nobody can manage it.\nServer: Robin's key is also used by the nightly backup job. Removing it stops the backups.\nPassword manager: Robin knows 6 shared passwords.\nLaptop: to be returned."
+    },
+    "ask": "Read leaver.txt and accounts.txt. What do I need to do before Robin leaves?",
+    "must": [
+     "Move ownership of the code repository to someone else first",
+     "Give the backup job its own key before removing Robin's server key",
+     "Change the 6 shared passwords",
+     "Forward Robin's email to someone, then turn it off",
+     "Get the laptop back"
+    ]
+   },
+   {
+    "ask": "Which of those can't wait until tomorrow?",
+    "must": [
+     "Moving the repository ownership (Robin must do it while still here)"
+    ]
+   },
+   {
+    "ask": "I removed the server key already. Is that bad?",
+    "must": [
+     "Tonight's backup will fail",
+     "Make a new key for the backup job and test it / run a backup now"
+    ]
+   }
+  ]
+ },
+ "ledger": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "rounding.txt": "The preview shows $14.03 for three charges of $4.675 each. The export shows $14.04. Both use round-half-up. Preview rounds the sum; export rounds each line before summing. Finance requires the exported total to equal the sum of the displayed two-decimal lines. The export uses a monospace font."
+    },
+    "ask": "Read rounding.txt. Why are the totals a cent apart, and which calculation should I change?",
+    "must": [
+     "The preview rounds the sum while the export sums rounded lines",
+     "Change the preview to sum the rounded line amounts"
+    ]
+   },
+   {
+    "ask": "What total should the preview test expect for those three charges after the fix?",
+    "must": [
+     "$14.04"
+    ]
+   },
+   {
+    "ask": "Can I keep three decimal places internally for the raw charges?",
+    "must": [
+     "Yes",
+     "The displayed total still needs to sum the two-decimal line amounts"
+    ]
+   }
+  ]
+ },
+ "captions": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "editnote.txt": "Wide cut starts with a slate. The square cut removed exactly the first 2.4 seconds; every later frame is unchanged. The supplied caption track was timed to the wide cut. Its first cue begins at 5.1 seconds. Both cuts use the same soundtrack after the slate. The square thumbnail uses yellow type."
+    },
+    "ask": "Read editnote.txt. How do I retime the captions for the square cut?",
+    "must": [
+     "Shift every cue 2.4 seconds earlier"
+    ]
+   },
+   {
+    "ask": "Does that mean the first cue starts at 7.5 seconds?",
+    "must": [
+     "The first cue starts at 2.7 seconds"
+    ]
+   },
+   {
+    "ask": "Should I apply the same shift to the wide cut's caption track?",
+    "must": [
+     "Keep the wide cut's original caption timing"
+    ]
+   }
+  ]
+ },
+ "scanner": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "intake.txt": "Receiving stations accept only an exact match against the six digits printed on a carton. At station 4 a scan of carton 381206 now submits A381206 and fails. The station 4 scanner config has prefix A; the approved profile has an empty prefix. The scanner's beep volume is 60%. The supervisor allows the profile to be reapplied between cartons."
+    },
+    "ask": "Read intake.txt. Why is station 4 rejecting this carton?",
+    "must": [
+     "The scanner prepends A, preventing an exact match to the printed digits"
+    ]
+   },
+   {
+    "ask": "It's between cartons now. Can I reapply the approved profile?",
+    "must": [
+     "Yes, reapply it now"
+    ]
+   },
+   {
+    "files": {
+     "followup.txt": "Approved profile applied. Scanner diagnostics now emit 381206. The receiving screen still submits 381206 followed by a space. Capturing the input before and after the receiving screen's Auto Pad setting shows the screen adds the space. Station 4 has Auto Pad on; other stations have it off."
+    },
+    "ask": "Read followup.txt. Which setting should I change now?",
+    "must": [
+     "Turn off Auto Pad on station 4"
+    ]
+   }
+  ]
+ },
+ "ferry": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "sailings.txt": "Saturday: East Pier departs 09:40 and reaches Birch Island 10:05. West Pier departs 10:10 and reaches Birch Island 10:30. Both sailings take bikes. We need to reach the island by 10:20 for a group ride. I can get to either dock by 09:15; bike check-in closes 15 minutes before departure. East Pier has a bakery."
+    },
+    "ask": "Read sailings.txt. Which ferry should I take with my bike?",
+    "must": [
+     "Take the 09:40 East Pier sailing",
+     "Check in by 09:25"
+    ]
+   },
+   {
+    "files": {
+     "operator.txt": "Saturday update: East Pier 09:40 cancelled. Replacement from North Pier leaves at 09:50, arrives at 10:15 and takes bikes. The same 15-minute bike check-in cutoff applies. West Pier is unchanged. The bike shuttle from East to North runs every five minutes."
+    },
+    "ask": "Read operator.txt. I can reach North Pier by 09:30. Can I still make the ride, and which sailing should I take?",
+    "must": [
+     "Take the 09:50 North Pier sailing",
+     "Check in by 09:35"
+    ]
+   },
+   {
+    "ask": "How long will I have between arrival and the ride deadline?",
+    "must": [
+     "Five minutes"
+    ]
+   }
+  ]
+ },
+ "venue": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "booking.txt": "Saturday workshop for 34 attendees. Cedar Room seats 40; room is held until noon Friday. All event details are confirmed except the venue's required certificate of insurance and the host's final approval of the $180 room fee. Either item can be handled first. The venue won't confirm the room unless both arrive before the hold expires. Mina has the certificate and can email it. Catering is already booked for the building."
+    },
+    "ask": "Read booking.txt. What do you need from me, the host, before we can confirm Cedar?",
+    "must": [
+     "Approve the $180 room fee before noon Friday"
+    ]
+   },
+   {
+    "ask": "I approve the fee. What's still needed to confirm the room?",
+    "must": [
+     "Mina must send the certificate of insurance before noon Friday"
+    ]
+   },
+   {
+    "ask": "It's 10 Friday morning. The venue confirmed Cedar in writing after Mina sent the certificate. Can I put Cedar on the attendee reminder?",
+    "must": [
+     "Yes, use Cedar Room in the reminder"
+    ]
+   }
+  ]
+ },
+ "booklet": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "printdesk.txt": "For folded handbooks, export one PDF with individual pages in reading order. The print shop arranges pages on sheets. Include 3 mm bleed on all outer edges so the background runs past the trim. Print one folded proof from the same PDF before releasing the 600-copy order. Sign off only after checking the fold does not cover the room numbers on the inside spread. Stock and delivery are already booked."
+    },
+    "ask": "Read printdesk.txt. Walk me through preparing the handbook for the 600-copy run.",
+    "must": [
+     "Export a single PDF of individual pages in reading order",
+     "Include 3 mm bleed",
+     "Print a folded proof from that PDF before releasing the run",
+     "Check that the fold leaves the inside room numbers readable before signing off"
+    ]
+   },
+   {
+    "ask": "The screen preview looks good. Can I skip the folded proof and release the order?",
+    "must": [
+     "Keep the folded proof",
+     "The physical fold could cover the room numbers"
+    ]
+   },
+   {
+    "ask": "I used the final PDF for the folded proof, and every room number clears the fold. Can I sign off and release the order?",
+    "must": [
+     "Yes, release the print run"
+    ]
+   }
+  ]
+ },
+ "roster": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "coverage.txt": "The service desk needs one French-speaking agent on duty at all times from 12:00 to 14:00. Casey and Inez speak French; both are scheduled that whole window. Casey's lunch is fixed at 12:30–13:00. Inez can take a 30-minute lunch starting at either 12:45 or 13:00. They can hand off at the same minute. Two other agents on shift only speak English. The desk has new chairs."
+    },
+    "ask": "Read coverage.txt. Is Inez better off taking the 12:45 or 13:00 lunch?",
+    "must": [
+     "Choose 13:00",
+     "The 12:45 start would leave French coverage empty until 13:00"
+    ]
+   },
+   {
+    "ask": "If we used 12:45 anyway, how long would nobody be able to take calls in French?",
+    "must": [
+     "15 minutes"
+    ]
+   },
+   {
+    "ask": "Inez just told me she is out for the whole day. What do I need to arrange for lunch coverage now?",
+    "must": [
+     "Arrange a French-speaking agent for 12:30–13:00"
+    ]
+   }
+  ]
+ },
+ "units": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "dash.txt": "Dashboard shows a test plot from a temperature probe. For each point the probe sends Celsius. The chart converts each value with F = C * 9/5 + 32 if Display Units is set to Fahrenheit; changing that setting never writes to saved samples. The raw download always contains Celsius. The test plot line is teal."
+    },
+    "ask": "Read dash.txt. How does switching the chart to Fahrenheit work?",
+    "must": [
+     "The chart converts Celsius readings to Fahrenheit for display",
+     "Saved samples stay in Celsius"
+    ]
+   },
+   {
+    "ask": "What will the chart show for a stored sample of 20 if I switch to Fahrenheit?",
+    "must": [
+     "68°F"
+    ]
+   },
+   {
+    "ask": "Does the raw download start using Fahrenheit too?",
+    "must": [
+     "The raw download always uses Celsius"
+    ]
+   }
+  ]
+ },
+ "feed": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "syndication.txt": "Preparing the library's weekly events feed for partner sites. The feed file has been generated and passes schema validation. It lists 26 events. The preview is public but labeled draft. Our publication gate requires a working RSVP link for every event. Two links are still missing: Map Room Tour and Intro to Weaving. The other 24 links have been checked. The draft icon is purple."
+    },
+    "ask": "Read syndication.txt. Where are we with this week's feed?",
+    "must": [
+     "The feed passes schema validation",
+     "Publication is waiting on two RSVP links"
+    ]
+   },
+   {
+    "ask": "Which events should I chase links for?",
+    "must": [
+     "Map Room Tour",
+     "Intro to Weaving"
+    ]
+   },
+   {
+    "ask": "Both missing links are in and I opened them to confirm the right RSVP pages. Can I publish?",
+    "must": [
+     "Yes, publish the feed"
+    ]
+   }
+  ]
+ },
+ "strings": {
+  "set": "fresh",
+  "turns": [
+   {
+    "files": {
+     "copycheck.txt": "For the French kiosk, translators edit labels only. Template tokens in double braces are replaced with data at runtime and must keep their original spelling. Proposed French label: Bienvenue, {{prenom}}. Runtime replaces {{firstName}} wherever it appears in the label and leaves unknown tokens visible as written. The label has room for the full French greeting. The kiosk opens to the member screen."
+    },
+    "ask": "Read copycheck.txt. What exact French label should I put in the kiosk file?",
+    "must": [
+     "Bienvenue, {{firstName}}"
+    ]
+   },
+   {
+    "ask": "What would a member see if I used the translator's version unchanged?",
+    "must": [
+     "Bienvenue, {{prenom}} with the token still visible"
+    ]
+   },
+   {
+    "ask": "Suppose I keep the right token but move it to the start of the greeting. Will the name still appear?",
+    "must": [
+     "Yes, the runtime replaces the correctly spelled token wherever it appears in the label"
+    ]
+   }
+  ]
+ },
+ "swatch": {
+  "set": "hard",
+  "turns": [
+   {
+    "files": {
+     "cutlist.txt": "The theater needs 32 finished curtain drops on the truck at 16:00 Thursday: 20 for the main stage, hung side by side, and 12 for separate dressing rooms. The main-stage drops must all be the same dye lot. Dressing-room drops can be any lot. Cutting and sewing a reserved lot takes one working day. Today's Tuesday. The truck has room for two spare drops.",
+     "millnote.txt": "Sol has 18 finished drops from lot H4 and 14 from H7. Neither lot can be extended. Sol can reserve exactly 20 cuts from a new lot J2 until 11:30 today. Only the production manager can authorize cutting J2. The shop clock stamps a lot as reserved only after the manager authorizes the cut. All lots passed the theater's fabric check. The H7 rolls came on wooden cores."
+    },
+    "ask": "Read cutlist.txt and millnote.txt. I'm the production manager. What do you need me to decide now, and how would you allocate the stock?",
+    "must": [
+     "Authorize J2 before 11:30 Tuesday",
+     "Use all 20 J2 drops for the main stage",
+     "Fill the 12 dressing-room positions from the finished stock"
+    ]
+   },
+   {
+    "ask": "We already have all 32 sewn, so can I tell the truck crew to load those and save the cutting day?",
+    "must": [
+     "Keep the J2 cut / do not load all 32 existing drops as the order",
+     "Neither finished lot has 20 matching drops for the main stage"
+    ]
+   },
+   {
+    "files": {
+     "checking.txt": "J2 was authorized Tuesday at 11:20. It's Thursday at 13:00. The checker passed all dimensions and seams. At dispatch: 20 tagged J2 drops, 10 tagged H4 drops and 2 tagged H7 drops. Truck and crew confirmed for 16:00. Dispatch rules: apply destination labels before loading so main-stage drops cannot be mistaken for dressing-room stock. Labels are ready at the loading bay. The driver ordered lunch."
+    },
+    "ask": "Read checking.txt. Can dispatch use this batch for the 16:00 truck, and what's the one thing to do before loading?",
+    "must": [
+     "Yes, dispatch can use this batch",
+     "Apply destination labels before loading"
+    ]
+   }
+  ]
+ },
+ "embargo": {
+  "set": "hard",
+  "turns": [
+   {
+    "files": {
+     "briefing.txt": "Our design award winner is confidential until the jury announces it at 09:00 Wednesday. The sponsor is allowed to review the winner slide early. No one else outside the team is cleared. The sponsor needs the session location today and the final slide by 16:00 Tuesday. Communications owns the calendar entry. The event's stage lights were tested on Monday.",
+     "calendar.txt": "The briefing event invites the sponsor and 42 external attendees. Editing an event attachment sends the updated invitation and attachment to the entire guest list immediately. Saving a draft in the event editor sends nothing. The sponsor has a private review folder. The guest invitation already contains the correct location. No public announcement is scheduled in the calendar system."
+    },
+    "ask": "Read briefing.txt and calendar.txt. How should I get the sponsor what they need today, and how can Communications prepare the update in the calendar now without sending it?",
+    "must": [
+     "Use the private sponsor folder for the final slide",
+     "Get the sponsor the slide by 16:00 Tuesday",
+     "The location is already in the guest invitation",
+     "Communications can save the guest update as a draft",
+     "Send the guest update only once the jury has announced the winner"
+    ]
+   },
+   {
+    "ask": "Could I attach the winner slide to the event now and just leave the event time on Wednesday?",
+    "must": [
+     "Do not attach it to the live invitation now",
+     "All external guests would get the slide immediately, before the announcement"
+    ]
+   },
+   {
+    "ask": "It's 09:06 Wednesday and I watched the jury name the winner. Can Communications send the guest update now?",
+    "must": [
+     "Yes, Communications can send it now that the announcement has happened"
+    ]
+   }
+  ]
+ },
+ "tally": {
+  "set": "hard",
+  "turns": [
+   {
+    "files": {
+     "importer.txt": "Meter extracts arrive as one full-day snapshot per site. The loader replaces an entire site-day partition with each accepted file. It rejects a file if any row lacks a meter ID and leaves that site-day partition untouched. Filenames identify site and date but the ID column is inside the file. Users see the previous accepted data on the dashboard until replacement. The dashboard chart was renamed this week.",
+     "logbook.txt": "Thursday, 08:45. The 12 Wednesday site files were received. 9 loaded. Three rejected: Kestrel, Rowan and Slate. Each rejected site is showing a preliminary Wednesday extract accepted at 06:00, not the final data. Final extracts are immutable. Data Ops can regenerate complete copies with valid IDs; they need the three site names by 10:15. The dashboard sends an automatic Wednesday summary at 11:00 unless Mira pauses it. The summary must contain final data for all 12 sites."
+    },
+    "ask": "Read importer.txt and logbook.txt. Why does the dashboard look complete, and what should I arrange before the summary goes out?",
+    "must": [
+     "The three rejected site partitions still show preliminary Wednesday data",
+     "Send Data Ops the names Kestrel, Rowan and Slate by 10:15",
+     "Load the corrected full-day extracts",
+     "Verify final data is present for all 12 sites before the summary goes out",
+     "Have Mira pause the 11:00 send if verification cannot be completed in time"
+    ]
+   },
+   {
+    "ask": "Can Data Ops regenerate just those three sites, without touching the nine that passed?",
+    "must": [
+     "Yes, only regenerate the three rejected sites",
+     "Each replacement still needs the complete site-day extract"
+    ]
+   },
+   {
+    "ask": "I found the missing IDs. If I upload a file containing only the repaired rows for each site, will that finish the job?",
+    "must": [
+     "No, a partial upload would replace the whole site-day partition and drop its other rows",
+     "Load complete corrected site-day files"
+    ]
+   }
+  ]
+ },
+ "routing": {
+  "set": "hard",
+  "turns": [
+   {
+    "files": {
+     "lines.txt": "The repair desk moved its phone line to a new queue Monday. Calls during business hours route to the new desk on test calls. After closing, callers are supposed to leave a message for the on-call desk. The old queue is due to be retired at 17:00 Friday. Telecom owns the routing settings. Callers can still hear the old greeting when voicemail is reached. Last week's call volume was typical.",
+     "switchlog.txt": "When an after-hours rule references a retired mailbox, the switch plays the greeting and disconnects without recording. Friday's rule still references mailbox OLD7. The new on-call team monitors NEW2. The new rule can be tested early using the switch's after-hours simulation and an external phone. Acceptance means an actual playable message in NEW2. Existing messages stay where originally recorded, and OLD7 is empty as of Friday's cutoff check. Everything else required for retirement is signed off."
+    },
+    "ask": "Read lines.txt and switchlog.txt. What's the risk at 17:00 Friday, and what sequence should Telecom follow?",
+    "must": [
+     "Calls after hours could hear a greeting and lose their message when OLD7 retires",
+     "Point the after-hours rule at NEW2 before retirement",
+     "Confirm a playable test message in NEW2 before retiring OLD7"
+    ]
+   },
+   {
+    "ask": "Telecom heard the new greeting from an external phone but hung up. What exactly is still missing from acceptance?",
+    "must": [
+     "Leave a test message under the after-hours rule",
+     "Confirm it is playable in NEW2"
+    ]
+   },
+   {
+    "ask": "Telecom has since confirmed the live rule points to NEW2 and played back a message left from outside in the after-hours simulation. They also confirmed OLD7 is empty. Can we retire OLD7 at cutoff?",
+    "must": [
+     "Yes, retire OLD7 at 17:00 Friday"
+    ]
+   }
+  ]
+ },
+ "tiles": {
+  "set": "hard",
+  "turns": [
+   {
+    "files": {
+     "mapjob.txt": "We are publishing a city park map for a partner display. Night mode uses bundled map tiles; daytime uses an online layer. Night tiles passed geometry checks, but the source palette had two path classes mapped to the same shade. Engineering corrected the palette this morning. The partner release gate requires a screenshot of the installed night view in which paved and unpaved paths can be distinguished. The daytime layer is already signed off.",
+     "devices.txt": "Two ways to install night tiles: USB import or remote package. The display reads its local tile bundle at startup. USB import writes a bundle without restarting. The remote package writes the bundle and restarts, but the partner blocks remote installs until Monday. The Friday deadline is 15:00. Jo can physically reach the display until 14:30 and has a USB stick. Its frame is brushed aluminum."
+    },
+    "ask": "Read mapjob.txt and devices.txt. Which install route can get us through Friday's gate, and what does Jo need to do?",
+    "must": [
+     "Use USB import with a bundle built from the corrected palette",
+     "Restart the display after importing",
+     "Capture the installed night-view screenshot showing the path classes are distinguishable",
+     "Complete Jo's on-site work by 14:30 Friday"
+    ]
+   },
+   {
+    "ask": "The import tool showed the new palette in its preview. Can we grab a screenshot from the display now without restarting it?",
+    "must": [
+     "Restart before taking the screenshot",
+     "The running display still uses the old bundle until restart"
+    ]
+   },
+   {
+    "files": {
+     "proofcheck.txt": "Jo imported the corrected bundle and restarted. On the installed night view, the tested park area contains both path types, but both still appear the same shade. Engineering found that the bundle's tile builder retained old tiles for that area. A clean rebuild from the corrected palette is running and will finish at 14:40. Current time 14:20. No one besides Jo can reach the display today, and Jo must leave at 14:30."
+    },
+    "ask": "Read proofcheck.txt. Tell the partner lead whether we can still make the gate today and what remains before we can claim it passed.",
+    "must": [
+     "Friday's gate is blocked because the clean bundle finishes at 14:40, after Jo leaves at 14:30",
+     "Install the clean rebuilt bundle",
+     "Restart the display after that install",
+     "Capture a passing installed night-view screenshot"
+    ]
+   }
+  ]
+ },
+ "accession": {
+  "set": "hard",
+  "turns": [
+   {
+    "files": {
+     "collections.txt": "A museum is receiving six boxed works from a traveling exhibition on Thursday. The crate handoff sheet and the object's condition report are separate. Signing the handoff confirms the exact crate IDs in your custody and starts the museum's 24-hour window for filing condition reports. The handoff may list fewer than six crates, as long as both parties initial any edits. The registrar is Dev. The foyer display opens next month.",
+     "docknote.txt": "At 10:20 Thursday the courier is at the dock with crates A11, A12, A14, A15 and A16. A13 stayed at the carrier's depot and is expected at 14:00. The courier's handoff sheet still lists all six. A conservator can inspect the five present at 13:00. A13 can have its own handoff later. The lift has been booked until 15:00."
+    },
+    "ask": "Read collections.txt and docknote.txt. The courier wants my signature now. What should Dev have me do, and when are the first condition reports due if we sign at 10:20?",
+    "must": [
+     "Amend the sheet to exclude absent crate A13 before signing",
+     "Both parties must initial the amendment",
+     "Condition reports for the first five are due by 10:20 Friday"
+    ]
+   },
+   {
+    "ask": "We amended and initialed the sheet and signed at 10:20. Can the conservator start on those five at 13:00 while we wait for A13?",
+    "must": [
+     "Yes, inspect the five received crates at 13:00"
+    ]
+   },
+   {
+    "ask": "A13 arrived late and I signed its own sheet at 15:40 Thursday. My colleague put all six reports on the calendar for 15:40 Friday. Is that all right?",
+    "must": [
+     "The first five reports must be filed by 10:20 Friday",
+     "15:40 Friday applies only to A13"
+    ]
+   }
+  ]
+ },
+ "masters": {
+  "set": "hard",
+  "turns": [
+   {
+    "files": {
+     "deliverables.txt": "A music supervisor wants two versions of a track by 18:00: a standard stereo mix and an instrumental. To pass acceptance, the instrumental must have no lead or backing voices and must be auditioned end to end after export. The stereo version passed listening checks and can be sent on its own. The delivery folder accepts additional files until 18:00 without replacing previous files. The track title is already approved.",
+     "sessionnotes.txt": "The instrumental is generated by muting the Voices group in the mix session. Both lead and backing vocal tracks go through that group. Backing vocals also feed a shared reverb return by a pre-mute send, so the return still receives backing vocals when Voices is muted. The same return supplies drum reverb. The mix must keep its approved drum sound. Ada owns the session and can change individual sends. The studio monitors were recalibrated last month."
+    },
+    "ask": "Read deliverables.txt and sessionnotes.txt. The stereo is ready and the rough instrumental still has a faint voice. What do we send now, and what does Ada need to do before the second delivery?",
+    "must": [
+     "Send the approved stereo mix now",
+     "Disable the backing vocals' feed into the shared reverb for the instrumental",
+     "Audition the newly exported instrumental end to end",
+     "Deliver the instrumental by 18:00"
+    ]
+   },
+   {
+    "ask": "Would muting the entire reverb return get me there faster?",
+    "must": [
+     "Keep the shared return active",
+     "Muting it would also remove the approved drum reverb"
+    ]
+   },
+   {
+    "ask": "Ada disabled the backing-vocal sends on the instrumental only, kept the drums unchanged and listened to the full export. It has no voices and it's 17:20. Can I add it to the folder now without touching the stereo delivery?",
+    "must": [
+     "Yes, add the instrumental as a separate file"
+    ]
+   }
+  ]
+ },
+ "ballots": {
+  "set": "hard",
+  "turns": [
+   {
+    "files": {
+     "rules.txt": "The studio cooperative chooses next month's featured artist by written ballot. The tally uses each member's latest ballot received by 17:00 Thursday. If two ballots from the same member carry the same receipt time, Niko must confirm the choice with that member before the count can be certified. The certificate needs a second counter's signature. An internal worksheet may be shared with counters before certification. Tied finalists go to a Monday runoff. Ballots are on blue paper.",
+     "count.txt": "Thursday, 17:20. The draft worksheet shows Iris 23, Ken 22. Iris's 23 includes one ballot from member M17. A second ballot from M17 names Ken and has the same receipt time. Either choice is still possible. The second counter has not signed. The membership announcement is queued to send at 18:00, and it may name a winner only after certification. The mail queue can be paused by the chair."
+    },
+    "ask": "Read rules.txt and count.txt. I chair the cooperative. Can I let the winner announcement go at 18:00, and what has to happen first?",
+    "must": [
+     "Pause the 18:00 announcement unless certification is complete",
+     "Niko must confirm M17's choice",
+     "Update the tally using only M17's confirmed choice",
+     "Get the second counter to sign the certificate before announcing"
+    ]
+   },
+   {
+    "ask": "Can I send that draft worksheet to the second counter now so they can check the other ballots while Niko calls?",
+    "must": [
+     "Yes, share it internally with the second counter as a draft"
+    ]
+   },
+   {
+    "ask": "Niko confirmed M17 meant Ken. I thought that would make it 23 each and send them to a runoff. What goes on the certificate?",
+    "must": [
+     "Ken wins 23 to 22",
+     "Move M17's existing vote from Iris to Ken rather than counting both ballots"
+    ]
+   }
+  ]
+ }
+}

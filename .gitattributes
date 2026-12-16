@@ -16,6 +16,7 @@
 # Keep the portable skill and measured inputs stable across checkouts.
 /AGENTS.md text eol=lf
 /LICENSE text eol=lf
+/simplysay.mjs text eol=lf
 /skills/simplysay/LICENSE text eol=lf
 /skills/simplysay/SKILL.md text eol=lf
 /tests/sol/*.json text eol=lf
@@ -26,3 +27,5 @@
 /tests/sessions/header.txt text eol=lf
 /tests/compression/*.json text eol=lf
 /tests/compression/*.jsonl text eol=lf
+/tests/rivals/*.json text eol=lf
+/tests/rivals/*.jsonl text eol=lf

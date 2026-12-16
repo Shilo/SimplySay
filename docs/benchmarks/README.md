@@ -2,6 +2,8 @@
 
 # SimplySay benchmarks
 
+**Newest results:** [SimplySay against other brevity skills](../rival-comparison.md) tests the current wording on four models. It used 62% fewer words, kept 96% of needed facts and was clearer than every rival. The study below covers the previous wording.
+
 **What would you actually have to read?** These are real responses to synthetic tasks. Start with a [short follow-up](hall.md#sonnet-1-turn-3), a [requested update between two file reads](stock.md#terra-1-turn-3) or a [deadline that became less precise](desk.md#haiku-1-turn-2).
 
 [Results by model](../compression-results.md) · [All 29 drafts](drafts.md) · [Testing history](#how-the-tests-evolved) · [Recount the results](../../tests/compression/README.md)
