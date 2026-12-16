@@ -51,7 +51,7 @@ def downloads():
     archive("SimplySay-brand.zip", {f"SimplySay/{name}": data for name, data in full.items()})
 
     public = {f"SimplySay-web/public/{name}": data for name, data in web.items()}
-    public["SimplySay-web/head.html"] = full["README.md"].split(b"```html\n", 1)[1].split(b"```", 1)[0]
+    public["SimplySay-web/head.html"] = b"<link rel=\"icon\"" + full["README.md"].split(b"```html\n<link rel=\"icon\"", 1)[1].split(b"```", 1)[0]
     public["SimplySay-web/README.txt"] = (
         b"Copy the contents of public to your web root. Adjust the paths in head.html for nested pages.\n"
         b"For an existing PWA, merge only the icons array into your manifest. Keep the app ID, "

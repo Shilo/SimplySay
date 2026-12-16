@@ -1,36 +1,105 @@
-# SimplySay logo and icons
+# SimplySay brand assets
 
-![SimplySay logo and home screen icon. Less to read, everything you need.](preview.png)
+Use these files to link to SimplySay, feature it in a project, or write about it.
 
-[Download the full kit](https://github.com/Shilo/SimplySay/raw/refs/heads/main/docs/brand/downloads/SimplySay-brand.zip) · [Download PWA icons and favicons](https://github.com/Shilo/SimplySay/raw/refs/heads/main/docs/brand/downloads/SimplySay-web-icons.zip)
+[Download the full kit](https://github.com/Shilo/SimplySay/raw/refs/heads/main/docs/brand/downloads/SimplySay-brand.zip) · [Download web icons only](https://github.com/Shilo/SimplySay/raw/refs/heads/main/docs/brand/downloads/SimplySay-web-icons.zip)
 
-The S joins three lines of text into a reply. The orange full stop sits on the first line because SimplySay puts the answer first.
+## Logos
 
-Open [the gallery](index.html) locally to download individual files or see [six examples](applications.png). The wordmark uses custom outlines and needs no installed font.
+All logos have transparent backgrounds. The previews follow your theme. Choose the `-dark` file for a dark background and the plain filename for a light one.
 
-| Use | Light background | Dark background | One ink | Minimum width |
-| --- | --- | --- | --- | --- |
-| Header | [Horizontal](artwork/logo.svg) | [Reversed](artwork/logo-dark.svg) | [Black](artwork/logo-black.svg) · [White](artwork/logo-white.svg) | 120 px or 28 mm |
-| Narrow space | [Stacked](artwork/stacked.svg) | [Reversed](artwork/stacked-dark.svg) | [Black](artwork/stacked-black.svg) · [White](artwork/stacked-white.svg) | 96 px or 23 mm |
-| Avatar | [Symbol](artwork/symbol.svg) | [Reversed](artwork/symbol-dark.svg) | [Black](artwork/symbol-black.svg) · [White](artwork/symbol-white.svg) | 16 px or 5 mm |
-| Name only | [Wordmark](artwork/wordmark.svg) | [White](artwork/wordmark-white.svg) | [Black](artwork/wordmark-black.svg) | 96 px or 23 mm |
+| Preview | Best for | Download |
+| --- | --- | --- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="artwork/logo-dark.svg"><img src="artwork/logo.svg" width="190" alt="SimplySay horizontal logo"></picture> | README headers, navigation bars and footers | Dark background [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/logo-dark.svg) · [PNG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/logo-dark.png)<br>Light background [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/logo.svg) · [PNG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/logo.png)<br>One ink [Black](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/logo-black.svg) · [White](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/logo-white.svg) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="artwork/stacked-dark.svg"><img src="artwork/stacked.svg" width="140" alt="SimplySay stacked logo"></picture> | Cards and narrow spaces | Dark background [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/stacked-dark.svg)<br>Light background [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/stacked.svg) · [PNG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/stacked.png)<br>One ink [Black](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/stacked-black.svg) · [White](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/stacked-white.svg) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="artwork/wordmark-white.svg"><img src="artwork/wordmark.svg" width="160" alt="SimplySay wordmark"></picture> | Places that already show the symbol | Dark background [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/wordmark-white.svg)<br>Light background [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/wordmark.svg)<br>One ink [Black](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/wordmark-black.svg) |
 
-Keep one full stop’s diameter clear on each side. Preserve the spacing and proportions. Place the logo on a quiet background. Use the supplied white artwork on dark surfaces, where thinner strokes help the gaps stay open.
+## Icons
 
-**Transparent PNGs** are available for the [horizontal logo](artwork/logo.png), [dark backgrounds](artwork/logo-dark.png), [stacked logo](artwork/stacked.png) and [symbol](artwork/symbol.png). The [social image](preview.png) is 1280 × 640.
+The app icon has its own pine background. The symbol is transparent. The favicon has a larger dot so it stays clear in a browser tab.
 
-## Color and print
+| Preview | Best for | Download |
+| --- | --- | --- |
+| <img src="icons/icon.svg" alt="SimplySay app icon" width="72"> | Avatars, launchers and square links | [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/icon.svg) · [PNG 1024 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/icon-1024.png) · [512 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/icon-512.png) · [192 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/icon-192.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="artwork/symbol-dark.svg"><img src="artwork/symbol.svg" width="64" alt="SimplySay symbol"></picture> | Compact links and inline marks | Dark background [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/symbol-dark.svg)<br>Light background [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/symbol.svg) · [PNG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/symbol.png)<br>One ink [Black](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/symbol-black.svg) · [White](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/artwork/symbol-white.svg) |
+| <img src="favicon.svg" alt="SimplySay favicon" width="32"> | Browser tabs and bookmarks | [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/favicon.svg) · [ICO 16, 32 and 48 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/favicon.ico) · [PNG 16 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/favicon-16.png) · [32 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/favicon-32.png) · [48 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/favicon-48.png) |
+| <img src="apple-touch-icon.png" alt="SimplySay home screen icon" width="56"> | A shortcut saved to a home screen | [Apple touch icon, 180 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/apple-touch-icon.png)<br>Maskable [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/maskable.svg) · [512 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/maskable-512.png) · [192 px](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/maskable-192.png) |
+| <img src="icons/pinned-tab.svg" alt="SimplySay pinned tab icon" width="32"> | Pinned tabs and one-color icons | [SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/icons/pinned-tab.svg) |
 
-| Color | Hex | RGB | CMYK starting values (%) |
-| --- | --- | --- | --- |
-| Pine | `#122E2B` | 18, 46, 43 | 83, 58, 67, 65 |
-| Orange | `#F45124` | 244, 81, 36 | 0, 84, 96, 0 |
+## Social preview
 
-Use orange for the full stop. The [vector PDF](output/pdf/SimplySay-print.pdf) contains the horizontal logo, symbol, stacked logo and wordmark in that order. Pages 1–4 use process color. Pages 5–8 use black ink. Proof the colors on the intended stock and match any Pantone ink against a physical guide.
+The GitHub repository uses this 1280 × 640 image. [Download PNG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/preview.png).
 
-## Web and home screens
+<img src="preview.png" alt="SimplySay logo and app icon with the line Less to read, everything you need." width="640">
 
-The [gallery](index.html) uses the [manifest](site.webmanifest) and icons in this folder. Its launch URL and scope are relative to the manifest. For an existing app, copy the [icons](icons/), [favicon](favicon.svg), [ICO](favicon.ico) and [Apple touch icon](apple-touch-icon.png) to its public directory. Merge the [icon entries](site.webmanifest) into the app’s manifest and keep its existing ID, launch URL and scope.
+## Colors
+
+| Name | Hex | Use |
+| --- | --- | --- |
+| Pine | `#122E2B` | Symbol and lettering on light backgrounds, and the app icon background |
+| White | `#FFFFFF` | Symbol and lettering on dark backgrounds |
+| Orange | `#F45124` | The full stop |
+
+## Link to SimplySay
+
+Save both horizontal SVGs in your site's `/brand/` folder. This link follows the reader's color preference. If your header stays dark in both themes, use `logo-dark.svg` throughout.
+
+```html
+<a href="https://github.com/Shilo/SimplySay">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="/brand/logo-dark.svg">
+    <img src="/brand/logo.svg" alt="SimplySay" width="212" height="40">
+  </picture>
+</a>
+```
+
+For a square link, save `icon.svg` in the same folder.
+
+```html
+<a href="https://github.com/Shilo/SimplySay">
+  <img src="/brand/icon.svg" alt="SimplySay" width="48" height="48">
+</a>
+```
+
+## Usage guidelines
+
+- Write **SimplySay** as one word with two capital letters. Use `simplysay` for the skill and the command.
+- Leave at least the width of the orange full stop clear around the artwork.
+- Keep the proportions and colors intact. Don't stretch, rotate, recolor or add effects to the artwork.
+- Use a plain background with enough contrast. On dark surfaces, use the supplied dark or white files, whose thinner strokes keep the gaps open.
+- Keep the horizontal logo at least 120 px or 28 mm wide, the stacked logo and wordmark 96 px or 23 mm, and the symbol 16 px or 5 mm.
+- Don't use the artwork as your own mark or suggest that SimplySay endorses or sponsors your project.
+
+SimplySay uses the [MIT license](../../LICENSE). For questions about the artwork, [open an issue](https://github.com/Shilo/SimplySay/issues/new).
+
+---
+
+## Maintaining the brand artwork
+
+The S joins three lines of text into a reply. The orange full stop sits on the first line because SimplySay puts the answer first. The wordmark uses custom outlines and needs no installed font.
+
+Open [the gallery](index.html) locally to see every file, or see [six examples](applications.png) of the artwork in use.
+
+To regenerate the logo PNGs, icons, ICO and both ZIP downloads, run the [export script](../../tools/export-brand.py) from the repository root with Python 3.9+ and ImageMagick 7 with librsvg.
+
+```sh
+python tools/export-brand.py
+```
+
+After changing [preview.png](preview.png), upload that exact file under **Settings → General → Social preview** on GitHub.
+
+### Print
+
+The [vector PDF](output/pdf/SimplySay-print.pdf) contains the horizontal logo, symbol, stacked logo and wordmark in that order. Pages 1–4 use process color. Pages 5–8 use black ink. Proof the colors on the intended stock and match any Pantone ink against a physical guide.
+
+| Color | RGB | CMYK starting values (%) |
+| --- | --- | --- |
+| Pine | 18, 46, 43 | 83, 58, 67, 65 |
+| Orange | 244, 81, 36 | 0, 84, 96, 0 |
+
+### Web and home screens
+
+The [gallery](index.html) uses the [manifest](site.webmanifest) and icons in this folder. Its launch URL and scope are relative to the manifest. For an existing app, copy the [icons](icons/), [favicon](favicon.svg), [ICO](favicon.ico) and [Apple touch icon](apple-touch-icon.png) to its public directory. Merge the [icon entries](site.webmanifest) into the app's manifest and keep its existing ID, launch URL and scope.
 
 For a page next to these files, use the following markup in `<head>`. Adjust paths if the page lives elsewhere.
 
@@ -43,14 +112,4 @@ For a page next to these files, use the following markup in `<head>`. Adjust pat
 <meta name="theme-color" content="#122E2B">
 ```
 
-| Use | Files |
-| --- | --- |
-| Browser tabs | [SVG](favicon.svg) · [ICO](favicon.ico) · [16 px](icons/favicon-16.png) · [32 px](icons/favicon-32.png) · [48 px](icons/favicon-48.png) |
-| Pinned tabs and monochrome icons | [Black SVG](icons/pinned-tab.svg) on transparency |
-| Apple home screen | [180 px](apple-touch-icon.png) |
-| Standard app icon | [SVG](icons/icon.svg) · [192 px](icons/icon-192.png) · [512 px](icons/icon-512.png) · [1024 px](icons/icon-1024.png) |
-| Maskable app icon | [SVG](icons/maskable.svg) · [192 px](icons/maskable-192.png) · [512 px](icons/maskable-512.png) |
-
-The favicon has a larger dot for small tabs. The pinned tab uses [one black layer](https://developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariWebContent/pinnedTabs/pinnedTabs.html). The maskable versions keep the full design inside the [central safe circle](https://web.dev/articles/maskable-icon).
-
-To regenerate the logo PNGs, icons, ICO and both ZIP downloads, run `python tools/export-brand.py` from the repository root with Python 3.9+ and ImageMagick 7 with librsvg. The portable skill stays a single Markdown file.
+The pinned tab uses [one black layer](https://developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariWebContent/pinnedTabs/pinnedTabs.html). The maskable versions keep the full design inside the [central safe circle](https://web.dev/articles/maskable-icon).

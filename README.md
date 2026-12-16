@@ -191,6 +191,6 @@ Visible tokens use one reference tokenizer across models. Reported input plus ou
 
 [Browse all comparisons](docs/benchmarks/) · [Methods and limitations](docs/compression-results.md) · [Reproduce the counts](tests/compression/README.md) · [Testing history](docs/benchmarks/README.md#how-the-tests-evolved)
 
-[Setup guide](docs/install.md) · [CI and local checks](docs/checks.md) · [Design](docs/design.md) · [Logo and icons](docs/brand/)
+[Setup guide](docs/install.md) · [CI and local checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand/)
 
 [MIT License](LICENSE) © 2026 Shilo · [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md)
