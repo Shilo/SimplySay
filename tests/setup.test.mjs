@@ -21,7 +21,8 @@ const run = (...args) => execFileSync(process.execPath, [tool, ...args], {
 
 test('the package, manual instructions, printed text and project default use the same body', () => {
   const folder = new URL('../skills/simplysay/', import.meta.url);
-  assert.deepEqual(readdirSync(folder), ['SKILL.md']);
+  assert.deepEqual(readdirSync(folder).sort(), ['LICENSE', 'SKILL.md']);
+  assert.deepEqual(readFileSync(new URL('LICENSE', folder)), readFileSync(join(stage, 'LICENSE')));
   const file = readFileSync(new URL('SKILL.md', folder), 'utf8').replace(/\r\n/g, '\n');
   assert.match(file, /^---\nname: simplysay\ndescription: \S[^\n]{0,1023}\n---\n/);
   const body = file.slice(file.indexOf('\n---\n') + 5).trim();
@@ -134,15 +135,17 @@ test('setup leaves linked instructions alone and preserves existing permissions'
   assert.equal(readFileSync(target, 'utf8'), 'Keep');
 });
 
-test('portable install and removal use one exact file and preserve local changes', t => {
+test('portable install and removal use exact files and preserve local changes', t => {
   const project = mkdtempSync(join(stage, 'project with spaces-'));
   const root = join(project, '.agents', 'skills');
   const folder = join(root, 'simplysay');
   const file = join(folder, 'SKILL.md');
+  const license = join(folder, 'LICENSE');
   const extra = join(folder, 'other.md');
   const source = readFileSync(join(stage, 'skills', 'simplysay', 'SKILL.md'));
+  const licenseText = readFileSync(join(stage, 'LICENSE'));
   t.after(() => {
-    for (const name of [extra, file]) if (existsSync(name)) unlinkSync(name);
+    for (const name of [extra, file, license]) if (existsSync(name)) unlinkSync(name);
     for (const dir of [folder, root, dirname(root), project]) if (existsSync(dir)) rmdirSync(dir);
   });
   assert.match(run('uninstall', root), /Unchanged/);
@@ -152,8 +155,21 @@ test('portable install and removal use one exact file and preserve local changes
   assert.match(run('install', root), /Installed/);
   assert.match(run('install', root), /Unchanged/);
   assert.deepEqual(readdirSync(root), ['simplysay']);
-  assert.deepEqual(readdirSync(folder), ['SKILL.md']);
+  assert.deepEqual(readdirSync(folder).sort(), ['LICENSE', 'SKILL.md']);
   assert.deepEqual(readFileSync(file), source);
+  assert.deepEqual(readFileSync(license), licenseText);
+  // Copies installed before the license was added still upgrade and uninstall.
+  unlinkSync(license);
+  assert.match(run('install', root), /Installed/);
+  assert.deepEqual(readFileSync(license), licenseText);
+  unlinkSync(license);
+  assert.match(run('uninstall', root), /Uninstalled/);
+  run('install', root);
+  writeFileSync(license, 'Edited');
+  for (const action of ['install', 'uninstall']) assert.throws(() => run(action, root), /License file differs/);
+  assert.equal(readFileSync(license, 'utf8'), 'Edited');
+  assert.deepEqual(readFileSync(file), source);
+  writeFileSync(license, licenseText);
   writeFileSync(extra, 'Private');
   assert.throws(() => run('uninstall', root), /unexpected files/);
   assert.equal(readFileSync(extra, 'utf8'), 'Private');

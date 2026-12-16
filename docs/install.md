@@ -33,7 +33,7 @@ The [Agent Skills format](https://agentskills.io/specification) keeps the metada
 node simplysay.mjs install ../my-project/.agents/skills
 ```
 
-This creates `../my-project/.agents/skills/simplysay/SKILL.md`. It needs no package install, network connection or provider credentials. Pass a personal directory instead if you want the skill available across projects.
+This creates `SKILL.md` and `LICENSE` in `../my-project/.agents/skills/simplysay/`. It needs no package install, network connection or provider credentials. Pass a personal directory instead if you want the skill available across projects.
 
 | Agent | Project directory | Personal directory |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ python -m zipfile -c simplysay.zip skills/simplysay
 python -m zipfile -l simplysay.zip
 ```
 
-The only file should be `simplysay/SKILL.md`. Check the listing before uploading. Use the host's skill settings or API to add and enable it. Account permissions, tool requirements and provider charges still apply.
+The only files should be `simplysay/LICENSE` and `simplysay/SKILL.md`. Check the listing before uploading. Use the host's skill settings or API to add and enable it. Account permissions, tool requirements and provider charges still apply.
 
 For any API or local model that accepts instructions, use the [body](#plain-instructions) in your application's existing instruction field. Keep it with the conversation state. When each request is independent, include it once in each request. Use a supported message role and preserve your existing application instructions. A local install alone cannot change remote requests.
 
@@ -100,12 +100,12 @@ Use the same route and scope you installed with. Save local edits before updatin
 | Method | Update | Remove |
 | --- | --- | --- |
 | Pasted text or hosted upload | Replace the old text or upload the new version. | Remove only the pasted text or disable the hosted skill. |
-| Copied folder | Compare your copy with the new file and replace it after review. | Remove the copied `SKILL.md` and its folder if empty. |
+| Copied folder | Compare your copy with the new file and replace it after review. | Remove the copied `SKILL.md` and `LICENSE`, then the folder if empty. |
 | skills CLI | `npx skills update -p simplysay` | `npx skills remove simplysay`. For a personal install use `-g` on both commands in place of the project scope. |
 | Local skill helper | Repeat `install` with the same skills directory. | `node simplysay.mjs uninstall ../my-project/.agents/skills` |
 | Project default | Repeat `enable` with the same instruction file. | `node simplysay.mjs disable ../my-project/AGENTS.md` |
 
-**Different installed skill.** The local helper keeps the skill byte-for-byte identical to the source, with no extra tracking files. If a previous copy differs, `install` stops and prints its SHA-256. Compare the files and save any edits. To replace precisely the version you reviewed, repeat the command with the printed `--replace` argument. A different hash stops the write. Removal also stops on differences. Review and remove an older copy manually if necessary.
+**Different installed skill.** The local helper keeps the skill and its license byte-for-byte identical to the source, with no extra tracking files. If a previous copy differs, `install` stops and prints its SHA-256. Compare the files and save any edits. To replace precisely the version you reviewed, repeat the command with the printed `--replace` argument. A different hash stops the write. Removal also stops on differences. Review and remove an older copy manually if necessary.
 
 **Edited project block.** `enable` updates an intact, marked block. `disable` removes it, deleting a helper-created file only when no other content remains. For a damaged or duplicated block, inspect the file and remove only the affected SimplySay sections manually.
 

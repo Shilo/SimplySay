@@ -24,6 +24,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.gitattributes
+            /LICENSE
             /README.md
             /docs/benchmarks/
             /simplysay.mjs
@@ -59,8 +60,9 @@ jobs:
           import sys
           run([sys.executable, "-m", "zipfile", "-c", "simplysay.zip", "skills/simplysay"], check=True)
           with ZipFile("simplysay.zip") as bundle:
-              assert bundle.namelist() == ["simplysay/", "simplysay/SKILL.md"]
-              assert bundle.read("simplysay/SKILL.md") == Path("skills/simplysay/SKILL.md").read_bytes()
+              assert bundle.namelist() == ["simplysay/", "simplysay/LICENSE", "simplysay/SKILL.md"]
+              for name in ("LICENSE", "SKILL.md"):
+                  assert bundle.read(f"simplysay/{name}") == Path("skills/simplysay", name).read_bytes()
 
       - name: Replay saved Sol checks
         working-directory: ${{ runner.temp }}/simplysay

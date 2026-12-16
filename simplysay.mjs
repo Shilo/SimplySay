@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const source = fileURLToPath(new URL('./skills/simplysay/SKILL.md', import.meta.url));
 const skill = readFileSync(source, 'utf8');
+const license = readFileSync(new URL('./skills/simplysay/LICENSE', import.meta.url), 'utf8');
 export const instructions = skill.replace(/\r\n/g, '\n').match(/^---\n[\s\S]*?\n---\n([\s\S]+)$/)?.[1].trim();
 if (!instructions) throw new Error('Missing SimplySay instructions');
 
@@ -122,11 +123,12 @@ function update(path, action) {
   return action === 'enable' ? 'Enabled' : 'Disabled';
 }
 
-// Install a byte-for-byte copy. Keep receipts, metadata and helper code out of
+// Install byte-for-byte copies of the skill and its license. Keep receipts, metadata and helper code out of
 // the host's skill directory. Only replace a different copy by its reviewed hash.
 function install(root, action, replace) {
   const folder = join(root, 'simplysay');
   const path = join(folder, 'SKILL.md');
+  const licensePath = join(folder, 'LICENSE');
   let ancestor = folder;
   while (!lstatSync(ancestor, { throwIfNoEntry: false }) && ancestor !== dirname(ancestor)) {
     ancestor = dirname(ancestor);
@@ -143,10 +145,17 @@ function install(root, action, replace) {
     if (!stat && replace) throw new Error('No existing skill to replace.');
   }
   if (action === 'install') mkdirSync(folder, { recursive: true });
-  if (readdirSync(folder).some(file => file !== 'SKILL.md')) {
+  if (readdirSync(folder).some(file => !['SKILL.md', 'LICENSE'].includes(file))) {
     throw new Error(`Review unexpected files in ${folder} before changing the skill.`);
   }
-  const changed = editFile(path, current => {
+  const editLicense = current => {
+    if (current !== null && current !== license) {
+      throw new Error(`License file differs. Review ${licensePath} and move or remove it before changing the skill.`);
+    }
+    return action === 'install' ? license : null;
+  };
+  editLicense(snapshot(licensePath).text); // Check before changing the skill.
+  const skillChanged = editFile(path, current => {
     if (action === 'uninstall') {
       if (current !== null && current !== skill) {
         throw new Error(`Installed skill differs. Review ${path} before removing it manually.`);
@@ -162,7 +171,8 @@ function install(root, action, replace) {
     }
     return skill;
   });
-  if (!changed) return 'Unchanged';
+  const licenseChanged = editFile(licensePath, editLicense);
+  if (!skillChanged && !licenseChanged) return 'Unchanged';
   if (action === 'uninstall') rmdirSync(folder); // Never remove other files or the skills root.
   return action === 'install' ? 'Installed' : 'Uninstalled';
 }
