@@ -24,9 +24,12 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.gitattributes
+            /.claude-plugin/
             /LICENSE
             /README.md
             /docs/benchmarks/
+            /gemini-extension.json
+            /package.json
             /simplysay.mjs
             /skills/
             /tools/stage-checks.py

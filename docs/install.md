@@ -6,11 +6,84 @@ Choose one method. The same [skill file](../skills/simplysay/SKILL.md) works acr
 
 | I want to… | Use |
 | --- | --- |
+| Use it in every new session | [Automatic setup](#automatic-setup) |
 | Install it in a supported agent | [Skills installer](#cross-agent-installer) |
 | Install without downloading an installer | [Folder copy or offline helper](#folder-copy-or-offline-helper) |
 | Try it in one chat or use custom instructions | [Manual injection](#plain-instructions) |
 | Upload a ZIP or integrate my app | [Hosted skills and APIs](#hosted-skills-and-apis) |
 | Use it by default in a project | [Project instructions](#project-defaults) |
+
+## Automatic setup
+
+An installed skill loads when the agent or you choose it. Setup configures the host to load the full text automatically where its active profile and settings allow. With [Node.js](https://nodejs.org) and Git installed, run
+
+```sh
+npx -y github:Shilo/SimplySay setup
+```
+
+With npm 12, add `--allow-git=root` after `npx`. The GitHub command uses the repository's default branch. To use your checkout, run `node simplysay.mjs setup`.
+
+Setup looks for the agents on your computer and prints one line for each: done, needs an action or skipped. It then lists where to paste the text in chat apps. To choose agents yourself, add their names.
+
+```sh
+npx -y github:Shilo/SimplySay setup codex grok
+```
+
+Start a new session afterward. Open sessions may keep their old instructions.
+
+### Host support
+
+**Tested** means the real program sent the full text to a stand-in model in a new session on Windows. **From documentation** means the host documents the route and it still needs a SimplySay session test.
+
+| Host | Name | What you do | Where the text goes | Evidence |
+| --- | --- | --- | --- | --- |
+| Claude Code CLI | `claude` | Make Node.js available on Claude Code's PATH | SimplySay plugin, which adds the text when a session starts | Tested the SessionStart route in 2.1.348 with a locally installed plugin and its earlier shell hook |
+| Claude desktop, local Code sessions | `claude` | Nothing if the `claude` command is installed. Otherwise run the printed `/plugin` command once | Same plugin | [From documentation](https://code.claude.com/docs/en/desktop) |
+| Codex CLI | `codex` | Nothing | Marked block in `~/.codex/AGENTS.md`, or in `AGENTS.override.md` if that has text | Tested, 0.178.0 |
+| Codex desktop and IDE, local sessions | `codex` | Nothing | Same file | [From documentation](https://learn.chatgpt.com/docs/agent-configuration/agents-md) |
+| Gemini CLI | `gemini` | Nothing | Marked block in `~/.gemini/GEMINI.md` | Tested, 0.52.0 |
+| Antigravity | `antigravity` | Nothing | Same file as Gemini CLI | [From documentation](https://antigravity.google/docs/rules/) |
+| Grok Build CLI | `grok` | Nothing | `~/.grok/rules/simplysay.md` | Tested, 2.0.21 |
+| Cursor and Grok Build Agents Window | `cursor` | Reload the window once | Local plugin in `~/.cursor/plugins/local/simplysay` | [From documentation](https://docs.grok.com/build/agents-window/plugins) |
+| OpenCode | `opencode` | Nothing | `~/.config/opencode/plugins/simplysay.js` | Tested, 2.2.6 |
+| GitHub Copilot CLI | `copilot` | Nothing | `~/.copilot/instructions/simplysay.instructions.md` | Tested, 1.0.127 |
+| Copilot sessions in VS Code | `copilot` | Nothing | Same file | [From documentation](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference). VS Code's separate Local agent doesn't read it |
+| Devin Local and CLI | `devin` | Nothing | `~/.devin/rules/simplysay.md` | [From documentation](https://docs.devin.ai/desktop/devin-local/customizations#rule-files) |
+| Kiro | `kiro` | Nothing | `~/.kiro/steering/simplysay.md` | [From documentation](https://kiro.dev/docs/steering/) |
+| Cline | `cline` | Nothing | `~/.cline/rules/simplysay.md` | [From documentation](https://docs.cline.bot/customization/cline-rules) |
+| Amp | `amp` | Nothing | Marked block in `~/.config/amp/AGENTS.md` | [From documentation](https://ampcode.com/docs/customize/agents-md) |
+| T3 Code | None | Set up the agents it runs | Uses the normal Claude Code and Codex settings | From its source. A custom Claude home is not covered |
+| Claude chat and Cowork, ChatGPT, Gemini app, Grok app | None | Paste the text yourself | Setup prints the place for each | No local setup exists |
+
+Cloud sessions, remote machines and WSL don't see files on this computer. Run setup there, or use a [project default](#project-defaults).
+
+Good to know:
+
+- Setup keeps your existing text. It stops on a hand-edited SimplySay file or block and tells you which one.
+- It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `GROK_HOME`, `XDG_CONFIG_HOME`, `COPILOT_HOME` and `CLINE_DIR` when they're set.
+- If you start using a Codex `AGENTS.override.md` later, run setup again. Codex then ignores `AGENTS.md`.
+- For OpenCode it adds a plugin file, because a new global `AGENTS.md` could hide your `~/.claude/CLAUDE.md`.
+- Claude Code adds the text at startup, after `/clear` and after compaction. Disabling hooks or using a managed policy can stop this.
+- If a project already has a SimplySay block, the agent may receive the text twice there.
+- Subagents and scripted runs can also receive the text on the file routes. The text asks agents to leave reports and structured output alone.
+
+You can also install directly through Claude Code or Gemini CLI. The Claude hook still needs Node.js. Choose one installation route per host.
+
+```sh
+claude plugin install simplysay --marketplace Shilo/SimplySay
+gemini extensions install https://github.com/Shilo/SimplySay
+```
+
+### Update or remove automatic setup
+
+Run setup again to update. This replaces the SimplySay text with the current version and leaves the rest alone.
+
+```sh
+npx -y github:Shilo/SimplySay setup
+npx -y github:Shilo/SimplySay remove
+```
+
+Without names, `remove` checks every supported local route. It removes intact SimplySay blocks and files and keeps other instructions. Empty folders can remain. Gemini CLI and Antigravity share one file when Gemini uses its default home, so removing that block affects both. Delete pasted text yourself. If you used the Gemini extension, use `gemini extensions update simplysay` or `gemini extensions uninstall simplysay`.
 
 ## Install an Agent Skill
 
@@ -49,7 +122,7 @@ These are documented locations. Availability depends on the client, version and 
 
 ### Start using the skill
 
-After installation, open a fresh session and check the skills list. In Codex CLI, mention `$simplysay`. In Claude Code, type `/simplysay`. Elsewhere, ask the agent to load `simplysay` by name. Some agents decide when to load instructions based on the description. To supply the text from the first message onward, use [plain instructions](#plain-instructions) or a [project default](#project-defaults).
+After installation, open a fresh session and check the skills list. In Codex CLI, mention `$simplysay`. In Claude Code, type `/simplysay`. Elsewhere, ask the agent to load `simplysay` by name. Some agents decide when to load instructions based on the description. To supply the text from the first message onward, use [automatic setup](#automatic-setup), [plain instructions](#plain-instructions) or a [project default](#project-defaults).
 
 ## Plain instructions
 
@@ -99,6 +172,7 @@ Use the same route and scope you installed with. Save local edits before updatin
 
 | Method | Update | Remove |
 | --- | --- | --- |
+| Automatic setup | Run `setup` again. | Run `remove`. See [automatic setup](#update-or-remove-automatic-setup). |
 | Pasted text or hosted upload | Replace the old text or upload the new version. | Remove only the pasted text or disable the hosted skill. |
 | Copied folder | Compare your copy with the new file and replace it after review. | Remove the copied `SKILL.md` and `LICENSE`, then the folder if empty. |
 | skills CLI | `npx skills update -p simplysay` | `npx skills remove simplysay`. For a personal install use `-g` on both commands in place of the project scope. |

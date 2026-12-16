@@ -1,0 +1,11 @@
+{
+  "name": "simplysay",
+  "version": "0.1.0",
+  "description": "Short, plain replies in every agent session.",
+  "license": "MIT",
+  "repository": "github:Shilo/SimplySay",
+  "type": "module",
+  "bin": "simplysay.mjs",
+  "files": ["skills"],
+  "engines": { "node": ">=18.17" }
+}

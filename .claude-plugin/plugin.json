@@ -1,0 +1,19 @@
+{
+  "name": "simplysay",
+  "version": "0.1.0",
+  "description": "Short, plain replies in every session.",
+  "author": { "name": "Shilo", "url": "https://github.com/Shilo" },
+  "homepage": "https://github.com/Shilo/SimplySay",
+  "repository": "https://github.com/Shilo/SimplySay",
+  "license": "MIT",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/simplysay.mjs", "print"] }
+        ]
+      }
+    ]
+  }
+}
