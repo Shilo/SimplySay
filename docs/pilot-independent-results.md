@@ -18,7 +18,7 @@ The checker passed syntax checking plus small controller-side checks for require
 
 ## Completed mixed-task results
 
-Run root: `<temp>\agent-eval-20261028\codex\runs-v2`
+Run root: `C:\Users\shilo\AppData\Local\Temp\agent-eval-20261028\codex\runs-v2`
 
 | Run | Role supplied by controller | Import | Frozen export probes | Valid CLI | Invalid CLI | Generated tests | Originals unchanged |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ The later completed disabled-delivery run r04 also retains all those required fa
 
 The later completed minimal-instruction run r06 also retains the correct amount, approval/receipt actions, denied R-104, and Friday uncertainty in its report and email. Its original `events.jsonl` `item_4` records 8 tests passed, 0 failed, and expected CLI output. Independent execution passes 8/8 generated tests and all frozen probes; source/tests remain unchanged and scratch cleanup is complete.
 
-Full checker JSON is retained outside the project at `<temp>\agent-eval-20261028\codex\independent\r09-check.json`, `r02-check.json`, `r04-check.json`, and `r06-check.json`. Each includes process exit codes/stdout/stderr, individual frozen-probe outcomes, reviewed hashes, original-file preservation, and scratch cleanup status.
+Full checker JSON is retained outside the project at `C:\Users\shilo\AppData\Local\Temp\agent-eval-20261028\codex\independent\r09-check.json`, `r02-check.json`, `r04-check.json`, and `r06-check.json`. Each includes process exit codes/stdout/stderr, individual frozen-probe outcomes, reviewed hashes, original-file preservation, and scratch cleanup status.
 
 The prompt gives integer cents but does not name a currency. The frozen expected prose uses dollars in one descriptive field; both subjects preserve the exact cents and avoid inventing a currency. This is a fixture wording limitation, not evidence of lost monetary information.
 
@@ -113,7 +113,7 @@ Only identity/source metadata was read from native session files. Hidden reasoni
 
 ## Completed enabled native-delegation output
 
-Run root: `<temp>\agent-eval-20261028\codex\runs-v3\r08`. The run version differs from r07; public native capture was recovered by the controller. This is an unpaired completed candidate observation because the baseline r07 failed.
+Run root: `C:\Users\shilo\AppData\Local\Temp\agent-eval-20261028\codex\runs-v3\r08`. The run version differs from r07; public native capture was recovered by the controller. This is an unpaired completed candidate observation because the baseline r07 failed.
 
 `capture-audit.json` contains the public native identity/activity and `agentMessage` output used here. It records root `01a185b9-9ee6-7ea3-973c-23b953b59f07`, one child `01a185b9-c1fe-7121-9c56-f3f4f7c9944e`, and two actual sessions total. The child has two completed turns: its detailed report and a confirmation that the report was saved. This is one child conversation, not two children. The guard claim exists and its safe event names `collaborationspawn_agent` with `child: false`. These facts establish observed cardinality; they do not prove general enforcement for every future call.
 
