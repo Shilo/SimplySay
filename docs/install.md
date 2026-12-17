@@ -83,7 +83,7 @@ Good to know:
 - Setup keeps your existing text. It stops on a hand-edited SimplySay file or block and tells you which one. Save and close these files first, because a change saved by another program at the same moment can be lost.
 - It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `GROK_HOME`, `XDG_CONFIG_HOME`, `COPILOT_HOME` and `CLINE_DIR` when they're set.
 - If you start using a Codex `AGENTS.override.md` later, run setup again. Codex then ignores `AGENTS.md`, and `status` reports the text as hidden.
-- Codex gets a block in `AGENTS.md` instead of a plugin hook, because Codex skips a new or changed hook until you review and trust it.
+- Codex gets a block in `AGENTS.md` instead of a plugin hook, because Codex skips a new or changed hook until you review and trust it. See [why, and how the plugin would work](codex-plugin-hook.md).
 - For OpenCode it adds a plugin file, because a new global `AGENTS.md` could hide your `~/.claude/CLAUDE.md`.
 - Claude Code adds the text at startup, after `/clear` and after compaction. Disabling hooks or using a managed policy can stop this.
 - If a project already has a SimplySay block, the agent may receive the text twice there.
