@@ -17,28 +17,45 @@ if (!instructions) throw new Error('Missing SimplySay instructions');
 
 const digest = (mode, text) => createHash('sha256').update(mode + '\n' + text).digest('hex');
 const end = '<!-- simplysay:end -->';
-const block = /^<!-- simplysay:begin (new|append) ([a-f0-9]{64}) -->\r?\n([\s\S]*?)\r?\n<!-- simplysay:end -->(?:\r?\n|$)/m;
+// Only LF and CRLF end a line here. The m flag would also accept characters such as U+2028.
+const block = /(?<![^\n])<!-- simplysay:begin (new|append) ([a-f0-9]{64}) -->\r?\n([\s\S]*?)(?:\r?\n)?(?<![^\n])<!-- simplysay:end -->(?:\r?\n|$)/;
 
-// null means no file. An empty file owned by the user must survive removal.
-export function configure(original, action) {
-  if (!['enable', 'disable'].includes(action)) throw new Error('Expected enable or disable');
-  const text = original ?? '';
+// A block is intact if its text still matches its hash, also when an older version wrote it.
+// It is edited if both markers stand but the text changed, and damaged if a marker is missing or repeated.
+function findBlock(text) {
+  const markers = text.match(/<!-- simplysay:/g)?.length ?? 0;
+  if (!markers) return { state: 'missing' };
   // Editors may add a UTF-8 byte order mark before an existing block.
   const offset = text.startsWith('\uFEFF') ? 1 : 0;
-  const matches = text.slice(offset).match(block);
-  const markers = text.match(/<!-- simplysay:/g) ?? [];
+  const match = text.slice(offset).match(block);
+  if (!match || markers !== 2) {
+    const where = kind => text.split('\n').flatMap((line, index) => line.includes('<!-- simplysay:' + kind) ? [index + 1] : []).join(', ');
+    return { state: 'damaged', lines: `begin marker: ${where('begin') ? 'line ' + where('begin') : 'none'}, end marker: ${where('end') ? 'line ' + where('end') : 'none'}` };
+  }
+  const [whole, mode, hash, content] = match;
+  const body = content.replace(/\r\n/g, '\n');
+  const start = offset + match.index;
+  return { state: digest(mode, body) === hash ? 'intact' : 'edited', mode, body, start, stop: start + whole.length };
+}
+
+// null means no file. An empty file owned by the user must survive removal.
+// "discard" also removes an edited block, so save a copy first.
+export function configure(original, action) {
+  if (!['enable', 'disable', 'discard'].includes(action)) throw new Error('Expected enable, disable or discard');
+  const text = original ?? '';
+  const found = findBlock(text);
+  if (found.state === 'damaged' || (found.state === 'edited' && action !== 'discard')) {
+    throw new Error('SimplySay block edited or duplicated. Review the file and remove only the marked blocks manually.');
+  }
   const newline = text.includes('\r\n') ? '\r\n' : '\n';
   let before = text;
   let after = '';
   let mode = original === null ? 'new' : 'append';
-  if (markers.length) {
-    if (!matches || markers.length !== 2 || digest(matches[1], matches[3].replace(/\r\n/g, '\n')) !== matches[2]) {
-      throw new Error('SimplySay block edited or duplicated. Review the file and remove only the marked blocks manually.');
-    }
-    mode = matches[1];
-    before = text.slice(0, offset + matches.index);
-    after = text.slice(offset + matches.index + matches[0].length);
-    if (action === 'disable') {
+  if (found.state !== 'missing') {
+    mode = found.mode;
+    before = text.slice(0, found.start);
+    after = text.slice(found.stop);
+    if (action !== 'enable') {
       // Keep paragraph separation if the user added instructions below the block.
       if (!after && mode === 'append' && before.endsWith(newline.repeat(2))) {
         before = before.slice(0, -2 * newline.length);
@@ -46,7 +63,7 @@ export function configure(original, action) {
       return mode === 'new' && !before && !after ? null : before + after;
     }
   } else {
-    if (action === 'disable') return original;
+    if (action !== 'enable') return original;
     if (text) before += newline.repeat(2);
   }
   const start = `<!-- simplysay:begin ${mode} ${digest(mode, instructions)} -->`;
@@ -247,14 +264,74 @@ function changeHostFile(path, action, transform) {
   return editFile(path, transform);
 }
 const ownContent = (path, content, action) => current => {
-  if (current !== null && current !== content && !signed(current)) {
+  if (current !== null && current.replace(/\r\n/g, '\n') !== content && !signed(current)) {
     throw new Error(`${path} was edited. Save your changes, delete that file and retry.`);
   }
   return action === 'setup' ? content : null;
 };
 const ownFile = (path, content, action) => changeHostFile(path, action, ownContent(path, content, action));
-const sharedFile = (path, action) =>
-  changeHostFile(path, action, text => configure(text, action === 'setup' ? 'enable' : 'disable'));
+
+// Removing an edited block would lose those edits, so keep a copy of the whole file next to it.
+function saveBackup(path, text) {
+  for (let count = 1; ; count++) {
+    const backup = path + '.simplysay-backup' + (count > 1 ? '-' + count : '');
+    try {
+      writeFileSync(backup, text, { flag: 'wx', mode: statSync(path).mode & 0o777 });
+      return backup;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
+}
+function checkBlock(path, text, action) {
+  const found = findBlock(text ?? '');
+  if (found.state === 'damaged') {
+    throw new Error(`The SimplySay markers in ${path} are incomplete, repeated or not on their own lines (${found.lines}). Open the file, remove only the SimplySay text and markers, then retry.`);
+  }
+  if (found.state === 'edited' && action !== 'remove') {
+    throw new Error(`The SimplySay text in ${path} was edited. To replace it, run "remove" and then "setup". Remove saves a backup first.`);
+  }
+  return found;
+}
+// "move" removes a block that setup replaced elsewhere, and refuses an edited one.
+function sharedFile(path, action) {
+  let backup, changed;
+  try {
+    changed = changeHostFile(path, action, text => {
+      const found = checkBlock(path, text, action);
+      if (action === 'setup') return configure(text, 'enable');
+      if (found.state === 'edited') backup = saveBackup(path, text);
+      return configure(text, 'discard');
+    });
+  } catch (error) {
+    throw backup ? new Error(`${error.message} A copy of ${path} is saved as ${backup}.`) : error;
+  }
+  return backup ? { note: `The SimplySay text in ${path} was edited, so the old file is saved as ${backup}.` } : changed;
+}
+
+// Status only reads files. It can't see whether a session that is already open has the text.
+const ready = where => ({ ready: `active in ${where}` });
+const missing = { ready: 'not set up. Run "setup" to add it.' };
+const outdated = path => `${path} has a different version. Run "setup".`;
+function sharedStatus(path) {
+  const found = checkBlock(path, snapshot(path).text, 'setup');
+  if (found.state === 'missing') return missing;
+  return found.body === instructions ? ready(path) : outdated(path);
+}
+function ownStatus(files) {
+  const current = files.map(([path]) => snapshot(path).text?.replace(/\r\n/g, '\n'));
+  if (current.every(text => text === undefined)) return missing;
+  for (const [index, [path, content]] of files.entries()) {
+    if (current[index] === undefined) return `${path} is missing. Run "setup".`;
+    if (current[index] !== content) return signed(current[index]) ? outdated(path) : `${path} was edited. Save your changes, delete that file and run "setup".`;
+  }
+  return ready(files[0][0]);
+}
+const ownHost = (found, path, content) => ({
+  found,
+  change: action => ownFile(path, content, action),
+  status: () => ownStatus([[path, content]]),
+});
 
 function runClaude(command, ...args) {
   const shim = windows && /\.(cmd|bat)$/i.test(command);
@@ -271,8 +348,24 @@ function runClaude(command, ...args) {
   return result.stdout;
 }
 
+function hasGeminiExtension(folder) {
+  const read = (...parts) => JSON.parse(readFileSync(join(...parts), 'utf8'));
+  let root = join(folder, 'extensions', 'simplysay');
+  try {
+    // A linked extension keeps only a pointer to its source folder here.
+    const link = join(root, '.gemini-extension-install.json');
+    if (exists(link)) {
+      const { type, source: target } = read(link);
+      if (type === 'link') root = target;
+    }
+    const { name, contextFileName } = read(root, 'gemini-extension.json');
+    return name === 'simplysay' && statSync(join(root, contextFileName)).isFile();
+  } catch {
+    return false;
+  }
+}
 function checkGeminiSetup(folder) {
-  if (exists(join(folder, 'extensions', 'simplysay'))) {
+  if (hasGeminiExtension(folder)) {
     return 'The SimplySay extension is installed. Choose one route and remove any duplicate block.';
   }
   const settings = snapshot(join(folder, 'settings.json')).text;
@@ -289,7 +382,20 @@ function checkGeminiSetup(folder) {
   }
 }
 
-// Each action returns true when it changed something, or a message when the user must act.
+function geminiStatus(folder, path) {
+  if (findBlock(snapshot(path).text ?? '').state !== 'missing') return checkGeminiSetup(folder) || sharedStatus(path);
+  return hasGeminiExtension(folder) ? { ready: 'installed as a Gemini extension. Run "gemini extensions list" to check that it is on and current.' } : missing;
+}
+
+const codexFiles = ['AGENTS.override.md', 'AGENTS.md'].map(name => join(codexHome, name));
+const cursorFiles = [
+  [join(cursorPlugin, 'rules', 'simplysay.mdc'), rule('description: Short, plain replies to people.', 'alwaysApply: true')],
+  // Keep this text as it is. JSON has no comment for a hash, so a new version could not recognize the old one.
+  [join(cursorPlugin, '.cursor-plugin', 'plugin.json'), '{ "name": "simplysay", "description": "Short, plain replies to people." }\n'],
+];
+
+// "change" returns true when it changed something, a note to add, or a message when the user must act.
+// "status" returns { ready } with the state to print, or a message when the user must act.
 const hosts = {
   claude: {
     found: () => onPath('claude') || exists(claudeHome),
@@ -318,15 +424,62 @@ const hosts = {
       if (market) runClaude(command, 'marketplace', 'remove', 'simplysay', '--scope', 'user');
       return Boolean(market);
     },
+    status() {
+      const command = onPath('claude');
+      if (!command) return !exists(claudeHome) ? missing : 'Cannot check without the claude command. Run "/plugin" in Claude Code and look for simplysay.';
+      const plugin = JSON.parse(runClaude(command, 'list', '--json'))
+        .find(({ id, scope }) => id === 'simplysay@simplysay' && !['project', 'local'].includes(scope));
+      if (!plugin) return missing;
+      if (!plugin.enabled) return 'The plugin is turned off. Run "claude plugin enable simplysay@simplysay".';
+      const settings = snapshot(join(claudeHome, 'settings.json')).text;
+      if (settings && JSON.parse(settings.replace(/^\uFEFF/, '')).disableAllHooks === true) {
+        return 'Hooks are turned off, so the plugin cannot add the text. Check disableAllHooks in settings.json.';
+      }
+      // Run the same command as the plugin's hook, so a missing or broken file can't pass as active.
+      const printed = spawnSync(process.execPath, [join(plugin.installPath, 'simplysay.mjs'), 'print'], { encoding: 'utf8' });
+      if (printed.status !== 0) return `The plugin in ${plugin.installPath} cannot load its text. Run "claude plugin uninstall simplysay@simplysay" and then "setup".`;
+      if (printed.stdout.trim() !== instructions) return outdated(plugin.installPath);
+      return { ready: `active as plugin version ${plugin.version}` };
+    },
   },
   codex: {
     found: () => onPath('codex') || exists(codexHome),
     change(action) {
+      // Check both files before changing either.
+      for (const path of codexFiles) checkBlock(path, snapshot(path).text, action);
+      if (action === 'remove') {
+        const notes = [];
+        let changed = false;
+        for (const path of codexFiles) {
+          try {
+            const result = sharedFile(path, 'remove');
+            if (result.note) notes.push(result.note);
+            changed ||= Boolean(result);
+          } catch (error) {
+            throw new Error([`${path}: ${error.message}`, ...notes].join(' ')); // A saved backup must still be named.
+          }
+        }
+        return notes.length ? { note: notes.join(' ') } : changed;
+      }
       // Codex reads only the first of these files that has text.
-      const paths = ['AGENTS.override.md', 'AGENTS.md'].map(name => join(codexHome, name));
-      const [override] = paths.map(path => configure(snapshot(path).text, 'disable'));
-      const active = action === 'remove' ? null : override?.trim() ? paths[0] : paths[1];
-      return paths.map(path => sharedFile(path, path === active ? 'setup' : 'remove')).includes(true);
+      const [override] = codexFiles.map(path => configure(snapshot(path).text, 'disable'));
+      const [active, other] = override?.trim() ? codexFiles : [codexFiles[1], codexFiles[0]];
+      // Make sure the new block is in place before removing an old one.
+      const changed = sharedFile(active, 'setup');
+      const placed = findBlock(snapshot(active).text ?? '');
+      if (placed.state !== 'intact' || placed.body !== instructions) throw new Error(`${active} changed during setup. Retry.`);
+      return sharedFile(other, 'move') || changed;
+    },
+    status() {
+      // An edited or damaged block in either file stops the next setup, so report it first.
+      for (const path of codexFiles) checkBlock(path, snapshot(path).text, 'status');
+      const [override, base] = codexFiles;
+      const active = snapshot(override).text?.trim() ? override : base;
+      const result = sharedStatus(active);
+      if (result === missing && active === override && findBlock(snapshot(base).text ?? '').state !== 'missing') {
+        return `Codex reads ${override} instead of ${base}, so the SimplySay text is hidden. Run "setup".`;
+      }
+      return result;
     },
   },
   gemini: {
@@ -336,6 +489,7 @@ const hosts = {
       if (conflict) return conflict;
       return sharedFile(join(geminiHome, 'GEMINI.md'), action);
     },
+    status: () => geminiStatus(geminiHome, join(geminiHome, 'GEMINI.md')),
   },
   antigravity: {
     found: () => onPath('agy') ||
@@ -345,11 +499,9 @@ const hosts = {
       const conflict = action === 'setup' && folder === geminiHome && checkGeminiSetup(folder);
       return conflict || sharedFile(join(folder, 'GEMINI.md'), action);
     },
+    status: () => sharedStatus(join(home, '.gemini', 'GEMINI.md')), // Gemini CLI settings and extensions don't apply here.
   },
-  grok: {
-    found: () => onPath('grok') || exists(grokHome),
-    change: action => ownFile(join(grokHome, 'rules', 'simplysay.md'), rule(), action),
-  },
+  grok: ownHost(() => onPath('grok') || exists(grokHome), join(grokHome, 'rules', 'simplysay.md'), rule()),
   cursor: {
     found: () => exists(join(home, '.cursor')),
     note: 'Reload its window.',
@@ -359,43 +511,28 @@ const hosts = {
         const stat = lstatSync(folder, { throwIfNoEntry: false });
         if (stat && !stat.isDirectory()) throw new Error(`Expected a real directory at ${folder}.`);
       }
-      const files = [
-        [join(folders[0], 'simplysay.mdc'), rule('description: Short, plain replies to people.', 'alwaysApply: true')],
-        // Keep this text as it is. JSON has no comment for a hash, so a new version could not recognize the old one.
-        [join(folders[1], 'plugin.json'), '{ "name": "simplysay", "description": "Short, plain replies to people." }\n'],
-      ];
-      for (const [path, content] of files) ownContent(path, content, action)(snapshot(path).text);
-      const changed = files.map(([path, content]) => ownFile(path, content, action)).includes(true);
+      for (const [path, content] of cursorFiles) ownContent(path, content, action)(snapshot(path).text);
+      const changed = cursorFiles.map(([path, content]) => ownFile(path, content, action)).includes(true);
       for (const folder of action === 'remove' && changed ? [...folders, cursorPlugin] : []) {
         if (exists(folder) && !readdirSync(folder).length) rmdirSync(folder);
       }
       return changed;
     },
+    status: () => ownStatus(cursorFiles),
   },
-  opencode: {
-    // Creating AGENTS.md here could hide the user's ~/.claude/CLAUDE.md from OpenCode.
-    found: () => onPath('opencode') || exists(openCodeHome),
-    change: action => ownFile(join(openCodeHome, 'plugins', 'simplysay.js'), openCodePlugin(), action),
-  },
-  copilot: {
-    found: () => onPath('copilot') || exists(copilotHome),
-    change: action => ownFile(join(copilotHome, 'instructions', 'simplysay.instructions.md'), rule('applyTo: "**"'), action),
-  },
-  devin: {
-    found: () => onPath('devin') || exists(join(home, '.devin')) || exists(join(home, '.config', 'devin')),
-    change: action => ownFile(join(home, '.devin', 'rules', 'simplysay.md'), rule('trigger: always_on'), action),
-  },
-  kiro: {
-    found: () => exists(join(home, '.kiro')),
-    change: action => ownFile(join(home, '.kiro', 'steering', 'simplysay.md'), rule('inclusion: always'), action),
-  },
-  cline: {
-    found: () => exists(clineHome),
-    change: action => ownFile(join(clineHome, 'rules', 'simplysay.md'), rule(), action),
-  },
+  // Creating AGENTS.md here could hide the user's ~/.claude/CLAUDE.md from OpenCode.
+  opencode: ownHost(() => onPath('opencode') || exists(openCodeHome),
+    join(openCodeHome, 'plugins', 'simplysay.js'), openCodePlugin()),
+  copilot: ownHost(() => onPath('copilot') || exists(copilotHome),
+    join(copilotHome, 'instructions', 'simplysay.instructions.md'), rule('applyTo: "**"')),
+  devin: ownHost(() => onPath('devin') || exists(join(home, '.devin')) || exists(join(home, '.config', 'devin')),
+    join(home, '.devin', 'rules', 'simplysay.md'), rule('trigger: always_on')),
+  kiro: ownHost(() => exists(join(home, '.kiro')), join(home, '.kiro', 'steering', 'simplysay.md'), rule('inclusion: always')),
+  cline: ownHost(() => exists(clineHome), join(clineHome, 'rules', 'simplysay.md'), rule()),
   amp: {
     found: () => onPath('amp') || exists(ampHome),
     change: action => sharedFile(join(ampHome, 'AGENTS.md'), action),
+    status: () => sharedStatus(join(ampHome, 'AGENTS.md')),
   },
 };
 
@@ -408,17 +545,26 @@ These have no local setup. Run "npx -y github:${repo} print" and paste the text 
   Grok app: custom instructions if offered, otherwise the start of each chat
 Start a new session to use the change.`;
 
-function changeHosts(action, names) {
+function runHosts(action, names) {
   const unknown = names.find(name => !Object.hasOwn(hosts, name));
   if (unknown) throw new Error(`Unknown host "${unknown}". Choose ${Object.keys(hosts).join(', ')}.`);
   for (const [name, host] of Object.entries(hosts)) {
     if (names.length && !names.includes(name)) continue;
     let status;
     try {
-      // Removal also covers hosts that were uninstalled after setup.
-      const result = action === 'remove' || names.length || host.found() ? host.change(action) : null;
+      // Removal and status also cover hosts that were uninstalled after setup.
+      const absent = !names.length && !host.found();
+      let result;
+      if (action === 'status') {
+        result = host.status();
+        if (result === missing && absent) result = null;
+      } else result = action === 'setup' && absent ? null : host.change(action);
       if (result === null) status = 'skipped, not found';
-      else if (typeof result === 'string') status = `needs an action. ${result}`;
+      else if (typeof result === 'string') {
+        status = `needs an action. ${result}`;
+        if (action === 'status') process.exitCode = 1;
+      } else if (result.ready) status = result.ready;
+      else if (result.note) status = `done. ${result.note}`;
       else if (!result) status = action === 'setup' ? 'done, already up to date' : 'done, nothing to remove';
       else status = host.note ? `done. ${host.note}` : 'done';
     } catch (error) {
@@ -428,21 +574,22 @@ function changeHosts(action, names) {
     console.log(`${name}: ${status}`);
   }
   if (action === 'setup' && !names.length) console.log(pasteHelp);
+  if (action === 'status') console.log('\nThis checks installed files, not open sessions. Start a new session after a change.');
 }
 
-const usage = `Usage: simplysay setup|remove [host...]
+const usage = `Usage: simplysay setup|status|remove [host...]
        node simplysay.mjs print
        node simplysay.mjs enable|disable <instruction-file>
        node simplysay.mjs install <skills-directory> [--replace <SHA-256>]
        node simplysay.mjs uninstall <skills-directory>
 Instruction files: AGENTS.md, CLAUDE.md, GEMINI.md or .github/copilot-instructions.md
-Hosts: ${Object.keys(hosts).join(', ')}. Without names, setup uses every host found and remove covers them all.`;
+Hosts: ${Object.keys(hosts).join(', ')}. Without names, setup and status use every host found and remove covers them all.`;
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [action, path, ...extra] = process.argv.slice(2);
   try {
     if (action === '--help' && path === undefined) console.log(usage);
-    else if (['setup', 'remove'].includes(action)) changeHosts(action, process.argv.slice(3));
+    else if (['setup', 'status', 'remove'].includes(action)) runHosts(action, process.argv.slice(3));
     else if (action === 'print' && path === undefined) console.log(instructions);
     else if (['enable', 'disable'].includes(action) && path && !extra.length) {
       console.log(`${update(resolve(path), action)} in ${path}`);

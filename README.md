@@ -37,7 +37,7 @@ Set up SimplySay so it loads in every new session of the AI agents on this compu
 npx -y github:Shilo/SimplySay setup
 ```
 
-Both ways load SimplySay in every new session. Setup finds the agents on your computer, including Claude Code, Codex, Gemini CLI, Antigravity, Grok, OpenCode, Cursor and Copilot, and tells you if any needs another step. Start a new session afterward. Your existing instructions stay in place, and `remove` instead of `setup` undoes it. See [what is tested for each agent](docs/install.md#host-support).
+Both ways load SimplySay in every new session. Setup finds the agents on your computer, including Claude Code, Codex, Gemini CLI, Antigravity, Grok, OpenCode, Cursor and Copilot, and tells you if any needs another step. Start a new session afterward. Your existing instructions stay in place, `status` instead of `setup` checks it and `remove` undoes it. See [what is tested for each agent](docs/install.md#host-support).
 
 **Or use it only when you ask.** Install the skill in a project, then start a new chat.
 

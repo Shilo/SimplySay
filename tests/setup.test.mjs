@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { configure, instructions } from '../simplysay.mjs';
@@ -62,6 +62,9 @@ test('abort on partial, duplicated or hand-edited blocks', () => {
     configure('', 'enable').replace('begin append', 'begin new')]) {
     for (const action of ['enable', 'disable']) assert.throws(() => configure(broken, action), /review/i);
   }
+  for (const broken of [block + block, block.slice(0, -10)]) assert.throws(() => configure(broken, 'discard'), /review/i);
+  assert.equal(configure('Before\n\n' + block.replace(instructions, 'My edits') + 'After', 'discard'), 'Before\n\nAfter');
+  assert.equal(configure('Before\n\n' + block.replace(instructions + '\n', '') + 'After', 'discard'), 'Before\n\nAfter');
 });
 
 test('CLI edits only the selected instruction file and removes its own newly created file', t => {
@@ -229,8 +232,9 @@ function isolatedHome(t) {
       mkdirSync(dirname(join(home, ...parts)), { recursive: true });
       writeFileSync(join(home, ...parts), text);
     },
-    files: () => readdirSync(home, { recursive: true, withFileTypes: true })
-      .filter(entry => entry.isFile()).map(entry => relative(home, join(entry.parentPath, entry.name)).replaceAll('\\', '/')).sort(),
+    // Node 18.17 skips deeper folders if withFileTypes is also set.
+    files: () => readdirSync(home, { recursive: true }).filter(name => statSync(join(home, name)).isFile())
+      .map(name => name.replaceAll('\\', '/')).sort(),
     run: (...args) => spawnSync(process.execPath, [tool, ...args], { cwd: home, encoding: 'utf8', env }),
   };
 }
@@ -330,7 +334,7 @@ test('host setup keeps existing user text byte for byte', t => {
   for (const file of Object.values(sharedFiles)) assert.equal(box.read(file), original);
 });
 
-test('host setup and removal refuse hand-edited text and carry on with other hosts', t => {
+test('host setup refuses hand-edited text, removal refuses edited files, and other hosts carry on', t => {
   const box = isolatedHome(t);
   box.run('setup', ...fileHosts);
   const edited = new Map();
@@ -339,12 +343,15 @@ test('host setup and removal refuse hand-edited text and carry on with other hos
     edited.set(file, box.read(file).replace('SimplySay', 'MySay'));
     box.write(edited.get(file), file);
   }
-  for (const action of ['setup', 'remove']) {
+  const shared = Object.values(sharedFiles);
+  for (const [action, kept] of [['setup', edited.size], ['status', edited.size], ['remove', edited.size - shared.length + 1]]) {
     const result = box.run(action, ...fileHosts);
     assert.equal(result.status, 1);
-    assert.equal(result.stdout.match(/: needs an action\. .*edited/gm).length, edited.size);
-    assert.match(result.stdout, /^amp: done/m);
-    for (const [file, text] of edited) assert.equal(box.read(file), text);
+    assert.equal(result.stdout.match(/: needs an action\. .*edited/gm).length, kept, action);
+    assert.match(result.stdout, action === 'status' ? /^amp: active/m : /^amp: done/m);
+    for (const [file, text] of edited) {
+      if (action !== 'remove' || !shared.includes(file)) assert.equal(box.read(file), text);
+    }
   }
   // A user's own file at the same path is never claimed.
   const other = isolatedHome(t);
@@ -352,6 +359,102 @@ test('host setup and removal refuse hand-edited text and carry on with other hos
   assert.match(other.run('setup', 'grok').stdout, /needs an action/);
   assert.match(other.run('remove', 'grok').stdout, /needs an action/);
   assert.equal(other.read(ownFiles.grok[0]), 'My own rule\n');
+});
+
+test('removing an edited block backs up the whole file and keeps the text around it', t => {
+  const box = isolatedHome(t);
+  const file = sharedFiles.codex;
+  for (const [count, newline] of ['\n', '\r\n'].entries()) {
+    box.write(`Mine${newline}`, file);
+    box.run('setup', 'codex');
+    const edited = box.read(file).replace('# SimplySay', '# My own rules') + `Added later${newline}`;
+    box.write(edited, file);
+    const result = box.run('remove', 'codex');
+    const backup = `${file}.simplysay-backup${count ? '-2' : ''}`;
+    assert.equal(result.status, 0, result.stdout);
+    assert.ok(result.stdout.includes(box.path(...backup.split('/'))), result.stdout);
+    assert.equal(box.read(backup), edited);
+    assert.equal(box.read(file), `Mine${newline.repeat(3)}Added later${newline}`);
+  }
+  // With a marker missing, nobody can tell where the block ends.
+  const before = box.files();
+  box.write('Mine\n\n' + configure('', 'enable').replace('<!-- simplysay:end -->\n', ''), file);
+  const damaged = box.read(file);
+  for (const action of ['setup', 'status', 'remove']) {
+    const result = box.run(action, 'codex');
+    assert.equal(result.status, 1);
+    assert.ok(result.stdout.includes(`${box.path('.codex', 'AGENTS.md')} are incomplete, repeated or not on their own lines (begin marker: line 3, end marker: none)`), result.stdout);
+  }
+  assert.equal(box.read(file), damaged);
+  // Other line separators don't put a marker on its own line.
+  const inline = configure('', 'enable').replace('\n<!-- simplysay:end', '\u2028<!-- simplysay:end');
+  box.write(inline, file);
+  assert.equal(box.run('remove', 'codex').status, 1);
+  assert.equal(box.read(file), inline);
+  assert.deepEqual(box.files(), before);
+});
+
+test('status reports active, missing, older, hidden and edited text without changing files', t => {
+  const box = isolatedHome(t);
+  const check = (host, pattern, code = 0) => {
+    const before = box.files().map(file => [file, box.read(file)]);
+    const result = box.run('status', host);
+    assert.match(result.stdout, pattern);
+    assert.equal(result.status, code, result.stdout);
+    assert.deepEqual(box.files().map(file => [file, box.read(file)]), before);
+  };
+  assert.equal(box.run('status').stdout.match(/: skipped, not found$/gm).length, 12);
+  for (const host of fileHosts) check(host, /: not set up/);
+  box.run('setup', ...fileHosts);
+  for (const host of [...fileHosts, 'antigravity']) check(host, /: active in /);
+  const hash = text => createHash('sha256').update('new\n' + text).digest('hex');
+  const current = box.read(sharedFiles.codex);
+  box.write(current.replace(instructions, 'Old').replace(hash(instructions), hash('Old')), sharedFiles.codex);
+  check('codex', /needs an action.*different version/, 1);
+  box.write(resign(box.read(ownFiles.grok[0]).replace('SimplySay', 'OlderSay')), ownFiles.grok[0]);
+  check('grok', /needs an action.*different version/, 1);
+  box.write(current, sharedFiles.codex);
+  box.write(' \n', '.codex/AGENTS.override.md');
+  check('codex', /: active in .*AGENTS\.md/);
+  box.write('Override', '.codex/AGENTS.override.md');
+  check('codex', /needs an action.*hidden/, 1);
+  box.write(current.replace('# SimplySay', '# Mine'), sharedFiles.codex);
+  check('codex', /needs an action.*AGENTS\.md was edited/, 1);
+  assert.equal(box.run('setup', 'codex').status, 1);
+  box.write(current, sharedFiles.codex);
+  box.run('setup', 'codex');
+  check('codex', /: active in .*AGENTS\.override\.md/);
+  box.write(current.replace('# SimplySay', '# Mine'), sharedFiles.codex);
+  check('codex', /needs an action.*AGENTS\.md was edited/, 1);
+  box.write(current, sharedFiles.codex);
+  const manifest = ownFiles.cursor[0];
+  box.write(box.read(manifest).replace('\n', '\r\n'), manifest);
+  check('cursor', /: active in /);
+  assert.equal(box.run('setup', 'cursor').status, 0);
+  unlinkSync(box.path(...manifest.split('/')));
+  check('cursor', /needs an action.*plugin\.json is missing/, 1);
+  box.write('{ "contextFileName": "NOTES.md" }', '.gemini/settings.json');
+  check('gemini', /needs an action.*Your settings replace GEMINI\.md/, 1);
+  check('antigravity', /: active in /);
+  unlinkSync(box.path('.gemini', 'GEMINI.md'));
+  mkdirSync(box.path('.gemini', 'extensions', 'simplysay'), { recursive: true });
+  check('gemini', /: not set up/);
+  const extension = '.gemini/extensions/simplysay';
+  box.write('{}', `${extension}/gemini-extension.json`);
+  check('gemini', /: not set up/);
+  box.write(JSON.stringify({ type: 'link', source: stage }), `${extension}/.gemini-extension-install.json`);
+  check('gemini', /: installed as a Gemini extension/);
+  unlinkSync(box.path(...extension.split('/'), '.gemini-extension-install.json'));
+  box.write(readFileSync(join(stage, 'gemini-extension.json')), `${extension}/gemini-extension.json`);
+  check('gemini', /: not set up/);
+  box.write('text', `${extension}/skills/simplysay/SKILL.md`);
+  check('gemini', /: installed as a Gemini extension/);
+  check('antigravity', /: not set up/);
+  // Without names, status also finds text left for a host that is no longer installed.
+  const bare = isolatedHome(t);
+  bare.run('setup', 'gemini');
+  assert.match(bare.run('status').stdout, /^gemini: active in /m);
+  assert.match(bare.run('status', 'claude').stdout, /^claude: not set up/m);
 });
 
 test('Codex setup follows the active instruction file', t => {
@@ -372,6 +475,18 @@ test('Codex setup follows the active instruction file', t => {
   box.run('remove', 'codex');
   assert.equal(box.read('.codex/AGENTS.md'), 'Base');
   assert.equal(box.read('.codex/AGENTS.override.md'), 'Override');
+});
+
+test('Codex removal names a saved backup even if the second file fails', t => {
+  const box = isolatedHome(t);
+  const edited = configure('', 'enable').replace('# SimplySay', '# Mine');
+  for (const name of ['AGENTS.override.md', 'AGENTS.md']) box.write(edited, `.codex/${name}`);
+  box.write('busy', '.codex/AGENTS.md.simplysay.tmp');
+  const result = box.run('remove', 'codex');
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /EEXIST.*AGENTS\.override\.md\.simplysay-backup/);
+  assert.equal(box.read('.codex/AGENTS.override.md.simplysay-backup'), edited);
+  assert.equal(box.read('.codex/AGENTS.md'), edited);
 });
 
 test('Codex checks both files before moving or removing a block', t => {
@@ -409,7 +524,9 @@ test('setup reports Gemini settings and extensions that need a choice', t => {
   box.write('{ "context": { "fileName": ["NOTES.md", "GEMINI.md"] } }', '.gemini/settings.json');
   assert.match(box.run('setup', 'gemini').stdout, /^gemini: done$/m);
   box.run('remove', 'gemini');
-  mkdirSync(box.path('.gemini', 'extensions', 'simplysay'), { recursive: true });
+  for (const file of ['gemini-extension.json', 'skills/simplysay/SKILL.md']) {
+    box.write(readFileSync(join(stage, file)), '.gemini/extensions/simplysay', file);
+  }
   for (const host of ['gemini', 'antigravity']) {
     assert.match(box.run('setup', host).stdout, /SimplySay extension is installed/);
   }
@@ -438,8 +555,8 @@ test('Claude Code setup and removal use only its plugin commands', t => {
   const windows = process.platform === 'win32';
   const fake = (list, code = 0) => {
     const script = windows
-      ? `@echo off\r\necho %*>>"%USERPROFILE%\\calls"\r\nif "%3"=="list" echo ${list}\r\nif not ${code}==0 echo Offline 1>&2\r\nexit /b ${code}\r\n`
-      : `#!/bin/sh\necho "$@" >>"$HOME/calls"\n[ "$3" = list ] && echo '${list}'\n[ ${code} = 0 ] || echo Offline >&2\nexit ${code}\n`;
+      ? `@echo off\r\necho %*>>"%USERPROFILE%\\calls"\r\nif "%3"=="list" echo ${list}\r\nif "%2"=="list" echo ${list}\r\nif not ${code}==0 echo Offline 1>&2\r\nexit /b ${code}\r\n`
+      : `#!/bin/sh\necho "$@" >>"$HOME/calls"\n{ [ "$2" = list ] || [ "$3" = list ]; } && echo '${list}'\n[ ${code} = 0 ] || echo Offline >&2\nexit ${code}\n`;
     box.write(script, 'bin', windows ? 'claude.cmd' : 'claude');
     if (!windows) chmodSync(box.path('bin', 'claude'), 0o755);
     box.write('', 'calls');
@@ -471,6 +588,32 @@ test('Claude Code setup and removal use only its plugin commands', t => {
   fake(official);
   assert.match(box.run('remove', 'claude').stdout, /^claude: done$/m);
   assert.equal(calls()[1], 'plugin marketplace remove simplysay --scope user');
+  // Forward slashes keep the path valid in JSON and in both shells.
+  const listed = fields => `[{"id":"simplysay@simplysay","version":"1.2.3","installPath":"${box.path('plugin').replaceAll('\\', '/')}",${fields}}]`;
+  const enabled = listed('"scope":"user","enabled":true');
+  fake(enabled);
+  assert.match(box.run('status', 'claude').stdout, /needs an action.*cannot load its text/);
+  box.write(readFileSync(tool), 'plugin', 'simplysay.mjs');
+  box.write('---\nname: simplysay\n---\nOld\n', 'plugin', 'skills', 'simplysay', 'SKILL.md');
+  assert.match(box.run('status', 'claude').stdout, /needs an action.*cannot load its text/);
+  box.write(readFileSync(join(stage, 'LICENSE')), 'plugin', 'skills', 'simplysay', 'LICENSE');
+  assert.match(box.run('status', 'claude').stdout, /needs an action.*different version/);
+  box.write(readFileSync(join(stage, 'skills', 'simplysay', 'SKILL.md')), 'plugin', 'skills', 'simplysay', 'SKILL.md');
+  for (const [list, pattern, code] of [
+    ['[]', /not set up/, 0],
+    [listed('"scope":"project","enabled":true'), /not set up/, 0],
+    [listed('"scope":"user","enabled":false'), /needs an action.*turned off/, 1],
+    [enabled, /active as plugin version 1\.2\.3/, 0],
+  ]) {
+    fake(list);
+    const status = box.run('status', 'claude');
+    assert.match(status.stdout, pattern);
+    assert.equal(status.status, code);
+    assert.deepEqual(calls(), ['plugin list --json']);
+  }
+  fake(enabled);
+  box.write('{ "disableAllHooks": true }', '.claude/settings.json');
+  assert.match(box.run('status', 'claude').stdout, /needs an action.*Hooks are turned off/);
   fake('[]', 1);
   const failed = box.run('setup', 'claude', 'grok');
   assert.equal(failed.status, 1);

@@ -32,6 +32,12 @@ npx -y github:Shilo/SimplySay setup codex grok
 
 Start a new session afterward. Open sessions may keep their old instructions.
 
+To see whether each agent is set up, run `status`. It changes nothing and names any file that is out of date, hidden, edited or damaged.
+
+```sh
+npx -y github:Shilo/SimplySay status
+```
+
 ### Steps for agents
 
 Follow these if a person asked you to set up SimplySay.
@@ -74,9 +80,10 @@ Cloud sessions, remote machines and WSL don't see files on this computer. Run se
 
 Good to know:
 
-- Setup keeps your existing text. It stops on a hand-edited SimplySay file or block and tells you which one.
+- Setup keeps your existing text. It stops on a hand-edited SimplySay file or block and tells you which one. Save and close these files first, because a change saved by another program at the same moment can be lost.
 - It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `GROK_HOME`, `XDG_CONFIG_HOME`, `COPILOT_HOME` and `CLINE_DIR` when they're set.
-- If you start using a Codex `AGENTS.override.md` later, run setup again. Codex then ignores `AGENTS.md`.
+- If you start using a Codex `AGENTS.override.md` later, run setup again. Codex then ignores `AGENTS.md`, and `status` reports the text as hidden.
+- Codex gets a block in `AGENTS.md` instead of a plugin hook, because Codex skips a new or changed hook until you review and trust it.
 - For OpenCode it adds a plugin file, because a new global `AGENTS.md` could hide your `~/.claude/CLAUDE.md`.
 - Claude Code adds the text at startup, after `/clear` and after compaction. Disabling hooks or using a managed policy can stop this.
 - If a project already has a SimplySay block, the agent may receive the text twice there.
@@ -98,7 +105,7 @@ npx -y github:Shilo/SimplySay setup
 npx -y github:Shilo/SimplySay remove
 ```
 
-Without names, `remove` checks every supported local route. It removes intact SimplySay blocks and files and keeps other instructions. Empty folders can remain. Gemini CLI and Antigravity share one file when Gemini uses its default home, so removing that block affects both. Delete pasted text yourself. If you used the Gemini extension, use `gemini extensions update simplysay` or `gemini extensions uninstall simplysay`.
+Without names, `remove` checks every supported local route. It removes intact SimplySay blocks and files and keeps other instructions. If you edited the text between the markers, it first saves the whole file next to the original as `.simplysay-backup`, then removes the block. If a marker is missing or repeated, it changes nothing and names the file and line to fix. Empty folders and backups can remain. Gemini CLI and Antigravity share one file when Gemini uses its default home, so removing that block affects both. Delete pasted text yourself. If you used the Gemini extension, use `gemini extensions update simplysay` or `gemini extensions uninstall simplysay`.
 
 ## Install an Agent Skill
 
