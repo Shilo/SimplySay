@@ -2,7 +2,7 @@
 
 **Direction, December 19, 2026.** Read [priorities](docs/priorities.md) first. Make replies as short and plain (ASD-STE100 style) as possible while keeping needed facts, within reason. Tune for the big models (Claude Opus, Claude Sonnet, GPT Sol). Small models are guards, not targets. The main open problem is length: with `j1`, Opus and Sonnet still write about 200 words. Next:
 
-- [ ] Make `j2`: about 130 words or fewer for Opus and Sonnet on `held4`, facts at least equal to no skill, clarity at least equal to `j1`, Haiku no more than 3 points below `j1`. Claude judges, little or no GPT.
+- [ ] Make `j2`: at most half the words of no skill on each big model (about 136 for Opus and Sonnet, 63 for Sol on `held4`), facts at least equal to no skill, clarity at least equal to `j1`, Haiku no more than 3 points below `j1`. Claude judges, little or no GPT.
 - [ ] Keep testing `/shorter` against plain "too much text" with the same goal. A tie does not ship.
 
 **Update, December 19, 2026.** The skill is now `j1`. On new tool-heavy tasks `i1` left out 10 to 17 of every 100 needed facts. `j1` keeps 87% against 89% with no skill, at about 40% fewer words instead of about 65%. See [real-use results](docs/real-use-results.md#fixing-the-lost-facts-j1). Still open:

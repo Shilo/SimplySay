@@ -4,7 +4,9 @@ December 19, 2026. This page sets the direction for the next changes to SimplySa
 
 ## Goal
 
-Make replies as short and as plain as possible, and keep the facts the reader needs, within reason. Both parts count. A reply that keeps every fact but is too long still fails the goal. A reply that is short but drops a needed fact also fails it.
+Make replies as short and as plain as possible, and keep the facts the reader needs, within reason. Both parts count.
+
+Length target: on each big model, a reply should have at most half the words of the same reply with no skill. Above that, the reader still finds it too long. A reply that keeps every fact but is too long still fails the goal. A reply that is short but drops a needed fact also fails it.
 
 "Plain" means the style of ASD-STE100 Simplified Technical English, adapted for chat: one idea per sentence, short sentences, active voice, common words, the same word for the same thing, complete sentences, and the action first.
 
@@ -42,7 +44,7 @@ Words per reply and needed facts kept, on the fresh `held4` cases (`node tests/r
 | GPT Astra, high | 153 words, 86.5% | 61 words, 73.0% | 89 words, 87.5% |
 | Claude Haiku, medium | 251 words, 88.3% | 111 words, 75.4% | 151 words, 82.6% |
 
-- With `j1`, Opus and Sonnet still write about 200 words, only about 25% fewer than with no skill. This is why replies still feel too long.
+- With `j1`, Opus and Sonnet still write about 200 words, only about 25% fewer than with no skill (76% and 67% of no-skill length). Sol is at 54% and Astra at 58%. All are above the 50% target.
 - On Opus, `j1` keeps more facts than no skill, so there is room to cut.
 - GPT models are already short with `j1` (70 to 90 words). On Sol the problem is facts (5 points fewer than no skill), not length.
 - `i1` was short but lost facts on every model, Opus included (9 points). So the answer is not to go back to `i1`.
@@ -74,7 +76,7 @@ Details are in [rival-comparison.md](rival-comparison.md).
 
 ## Next steps
 
-1. Make a `j2` that cuts Opus and Sonnet replies to about 130 words or fewer on `held4` (about half of no skill). It must keep at least as many facts as no skill and read at least as clearly as `j1`. Test with Claude models and a Claude judge. Haiku is the guard: no more than 3 points below `j1`.
+1. Make a `j2` that cuts replies to at most half the words of no skill on each big model. On `held4` that is about 136 words for Opus and Sonnet and about 63 for Sol. It must keep at least as many facts as no skill and read at least as clearly as `j1`. Test with Claude models and a Claude judge. Haiku is the guard: no more than 3 points below `j1`.
 2. Check Sol and Astra length and facts with a small final run only, to keep GPT cost low.
 3. Keep working on `/shorter` with the same goal: clearly shorter and plainer than "too much text" with the same facts on big models.
 4. If `j2` ships, run `setup` for each host, and add a `j2` marker to the owner's private tracking scripts so reports can tell the versions apart.
