@@ -40,7 +40,13 @@ node tests/realuse/report.mjs shorter-t1 sh-t1 off,k1,j1plain
 node tests/realuse/report.mjs shorter-t1 sh-t2 k2,j1plain
 node tests/realuse/report.mjs shorter-fu sh-fu2 j1plain,j1short
 node tests/realuse/report.mjs held4 sh-h4 j1,k2
+node tests/realuse/score-shorter.mjs sh2-r1 j1plain,sv1,sv2,sv3
+node tests/realuse/score-shorter.mjs sh2-r2 j1plain,sv4,sv5
+node tests/realuse/score-shorter.mjs sh2-r3 j1plain,sv6,sv7
+node tests/realuse/score-shorter.mjs sh2-fresh j1plain,hand,sv7
 ```
+
+Round 2 (`sh2-*`) passed several skill arms to `branch.mjs` at once (`sv1,sv2,sv3`), each forked from the same first reply. `hand` is a long hand-written request sent as plain text. `cases-shorter2.json` has the 4 fresh cases.
 
 The report counts words over all turns of a conversation; [the results page](../../docs/shorter.md) gives words per reply.
 

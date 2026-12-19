@@ -213,7 +213,7 @@ No people took part, so these results cannot prove faster reading. [Full compari
 
 **The current text, `j1`, replaced `i1` on December 19.** On new tool-heavy tasks, `i1` left out 10 to 17 of every 100 needed facts. With `j1`, replies are 39% shorter than with no skill and clearer, and they keep 87% of needed facts against 89% with no skill. GPT-6.2 Sol and Claude Haiku still lose the most. [Real-use results](docs/real-use-results.md)
 
-A `/shorter` command and a rule for end-of-task reports were tested on December 19 and not shipped, because both lost needed facts. [Results](docs/shorter.md)
+A `/shorter` command (four rounds) and a rule for end-of-task reports were tested on December 19 and not shipped: neither beat the current behaviour without losing facts or clarity. [Results](docs/shorter.md)
 
 The [earlier study of the previous wording](docs/compression-results.md) covered 80 conversations on five models. Its [transcripts](docs/benchmarks/) stay available.
 

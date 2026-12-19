@@ -4,7 +4,7 @@
 
 December 19, 2026 · [Invented cases, replies and grades](../tests/realuse/README.md#shorter-and-end-of-task-reports)
 
-**Neither change shipped. A `/shorter` command made the first follow-up about half as long as a plain "too much text", but it dropped more risks, blockers and actions. A SimplySay rule for end-of-task reports cut 16% of words on new tasks with about the same facts overall, but it lost facts on DeepSeek and Sol there, and on older tasks Claude Haiku kept 13 points fewer facts with it. `j1` stays as it is.**
+**Neither change shipped. After a first pilot and three more rounds of an engineered `/shorter` command, no design clearly beat a plain "too much text" on new cases. The best design (`sv7`) won on the practice cases but lost on four fresh ones: 35 against 52 words, but 80.7% against 83.6% of must-keep items, and less clear. A SimplySay rule for end-of-task reports cut 16% of words on new tasks with about the same facts overall, but it lost facts on DeepSeek and Sol there, and on older tasks Claude Haiku kept 13 points fewer facts with it. `j1` stays as it is.**
 
 ## Why we tried
 
@@ -61,8 +61,38 @@ No skill and `k1` ran in round 1, `k2` in round 2; `j1` ran in both, which gives
 
 On the one task where the reader is another agent, `k2` kept more (95.8% against 91.7%). Wrong claims were about the same (0.48 against 0.43 per chat). Haiku used a heading or bold label line in 14% of `j1` chats and in none with `k2`.
 
+## Round 2: an engineered command
+
+The owner asked for a real try: a command that does what a long, careful hand-written request does, so typing it beats typing three words. The command's own length didn't matter; only the reply did. A tie counted as a fail, because `/shorter` costs about as much to type as "too much text".
+
+**Ship rule, written before the last round was read.** On the first shortened reply, against plain "too much text": at least 20% fewer words with no more than 1 point fewer must-keep items, or at least 8 points more items with no more than 10% more words. Clarity no more than 0.1 lower and wrong claims no more than 0.1 higher. Within 3 points of a long hand-written request ([`hand`](../tests/realuse/arms/hand.md)) on items. The same on 4 fresh cases written later by a separate agent.
+
+Claude Opus 5.5 medium, Claude Haiku 5.5 medium and DeepSeek V4.1 Flash low, all 5 cases, 2 runs per round. Claude judges only. Every design was compared with plain "too much text" after the same forked first reply.
+
+| Round | Design | Words, reply 2 | Must-keep items, reply 2 | Clear | Wrong claims | Plain on the same runs |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| 1 | Fixed layout, one line per item as "what, by when, what happens if not" ([`sv1`](../tests/realuse/arms/sv1.md) to [`sv3`](../tests/realuse/arms/sv3.md)) | 80 to 84 | 84.8% to 90.2% | 3.92 to 4.10 | 0.40 to 0.45 | 59 words, 78.8%, 4.70, 0.22 |
+| 2 | Short layout with a "Do X by date, or Y" template ([`sv4`](../tests/realuse/arms/sv4.md), [`sv5`](../tests/realuse/arms/sv5.md)) | 46 | 71.2% to 72.1% | 4.30 to 4.32 | 0.46 to 0.50 | 55 words, 77.0%, 4.70, 0.14 |
+| 3 | Step-by-step rewrite from the stated facts ([`sv6`](../tests/realuse/arms/sv6.md)) | 46 | 86.5% | 4.32 | 0.03 | 57 words, 79.4%, 4.55, 0.05 |
+| 3 | Priority list with a good and a bad example ([`sv7`](../tests/realuse/arms/sv7.md)) | 47 | 88.5% | 4.45 | 0.10 | same |
+
+- Round 1 kept more but was longer and stiffer, and a repeat call didn't get shorter.
+- Round 2's template made agents invent or blur effects ("or reminders stay in sandbox" when the texts stop).
+- Round 3: `sv7` passed the rule on these 5 cases (9 more points of items in 18% fewer words). So it went to the fresh cases.
+
+**Fresh cases** (4 new cases, same 3 models, 2 runs):
+
+| Follow-up | Words, reply 2 | Must-keep items, reply 2 | Words, reply 3 | Must-keep items, reply 3 | Clear | Wrong claims |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plain "too much text" | 52 | 83.6% | 26 | 70.8% | 4.44 | 0.19 |
+| Long hand-written request | 69 | 90.1% | 45 | 83.3% | 4.19 | 0.27 |
+| `/shorter` (`sv7`) | 35 | 80.7% | 34 | 78.4% | 3.92 | 0.15 |
+
+`sv7` was a third shorter but kept fewer items and read worse. Its lines became clipped ("staging link (QA password)"), and with a narrow focus such as "just the links" it dropped a review deadline, as plain did. It kept more than plain only after "still too long" (78.4% against 70.8%). The long hand-written request kept the most, but it was a third longer than plain. GPT-6.2 Sol was not run, to save GPT budget, because nothing was left to confirm.
+
 ## Decision and next steps
 
-- **`/shorter`: not shipped.** A plain "too much text" already gets short replies that keep more of what matters. A future version would have to keep each item's consequence and be tested again.
+- **`/shorter`: not shipped.** No design clearly beat plain "too much text" on fresh cases. `sv7` came closest: it won on the practice cases and on repeat calls, and lost on first-shortening facts and clarity on new cases.
+- **Where the fix belongs:** the follow-up only exists because the first reply was too long. The better target is SimplySay's end-of-task reports, so no follow-up is needed. `k2` tried that and lost facts on Haiku, so the next test is narrower (below).
 - **`k2`: not shipped.** It loses facts on Haiku, DeepSeek and Sol. The sample is small (one run), so the next test is the bold-label ban alone, which cut labels from 21% of first replies to 0% to 8%. It was never tested without the other rules.
 - **`j1`:** check real use again once the trial has more `j1` sessions, and see whether end-of-task reports with `j1` still get "too much text".

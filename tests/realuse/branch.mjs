@@ -8,7 +8,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 // Branch runner: one j1 turn 1, then fork the session into a plain follow-up and a /shorter follow-up.
-// node branch.mjs <host:effort> <casefile> <case> <trial> [skill arm, default shorter-s2]
+// node branch.mjs <host:effort> <casefile> <case> <trial> [skill arms, comma list; default shorter-s2]
+// One skill arm is saved as arm j1short; a list saves each skill under its own arm name.
 // The /shorter turn is simulated: the skill body follows the command, as a host expands a slash command.
 const [hostEffort, caseFile, scenario, trial, skillArm = 'shorter-s2'] = process.argv.slice(2); const armSpec = 'j1';
 const [host, effort] = hostEffort.split(':');
@@ -30,9 +31,10 @@ const policy = arm === 'off' ? '' : read('arms/' + arm + '.md').trim();
 const reminder = delivery === 'turn' ? read('arms/' + arm + '.turn.md').trim() : '';
 const key = [hostEffort.replace(':', '-'), scenario, armSpec.replace('+', '-'), trial].join('_');
 const out = b => join(root, 'results', [hostEffort.replace(':', '-'), scenario, b, trial].join('_') + '.json');
-const output = out('j1short');
+const skills = skillArm.split(','), armOf = k => skills.length === 1 ? 'j1short' : k;
+const output = out(armOf(skills[0]));
 mkdirSync(join(root, 'results'), { recursive: true });
-if (existsSync(output) || existsSync(out('j1plain'))) throw Error('Exists ' + key);
+if ([...skills.map(armOf), 'j1plain'].some(a => existsSync(out(a)))) throw Error('Exists ' + key);
 const box = join(root, 'iso', sha(key).slice(0, 12));
 rmSync(box, { recursive: true, force: true });
 const dir = join(box, 'w');
@@ -101,8 +103,8 @@ async function invoke(input) {
   return events;
 }
 
-const skillBody = read('arms/' + skillArm + '.md').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
-const slash = arg => '/shorter' + (arg ? ' ' + arg : '') + '\n\n<skill name="shorter">\n' + skillBody.replaceAll('$ARGUMENTS', arg || '(none)') + '\n</skill>';
+const bodyOf = k => read('arms/' + k + '.md').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
+const slash = (k, arg) => k.startsWith('hand') ? (arg ? bodyOf(k) + ' My question: ' + arg : 'Still too long.') : '/shorter' + (arg ? ' ' + arg : '') + '\n\n<skill name="shorter">\n' + bodyOf(k).replaceAll('$ARGUMENTS', arg || '(none)') + '\n</skill>';
 async function turn(result, ask, first) {
   const t0 = Date.now();
   const events = await invoke(ask);
@@ -150,14 +152,17 @@ const base = { host, model, effort, scenario, set: suite.set, delivery, trial, p
 const plain = { ...base, arm: 'j1plain', turns: [] };
 await turn(plain, suite.ask1, true);
 const root1 = session, home1 = env.CODEX_HOME;
-if (codex) cpSync(home1, home1 + '-b', { recursive: true });
-const short = { ...base, arm: 'j1short', skillHash: sha(skillBody), turns: [structuredClone(plain.turns[0])] };
+if (codex) for (const k of skills) cpSync(home1, home1 + '-' + k, { recursive: true });
 await turn(plain, 'Too much text to read. ' + suite.focus, false);
 await turn(plain, 'Still too long.', false);
-session = root1; fork = true;
-if (codex) { env.CODEX_HOME = home1 + '-b'; fork = false; }
-await turn(short, slash(suite.focus), false);
-await turn(short, slash(''), false);
-writeFileSync(out('j1plain'), JSON.stringify(plain, null, 2) + '\n', { flag: 'wx' });
-writeFileSync(out('j1short'), JSON.stringify(short, null, 2) + '\n', { flag: 'wx' });
+const done = [plain];
+for (const k of skills) {
+  const short = { ...base, arm: armOf(k), skill: k, skillHash: sha(bodyOf(k)), turns: [structuredClone(plain.turns[0])] };
+  session = root1; fork = true;
+  if (codex) { env.CODEX_HOME = home1 + '-' + k; fork = false; }
+  await turn(short, slash(k, suite.focus), false);
+  await turn(short, slash(k, ''), false);
+  done.push(short);
+}
+for (const r of done) writeFileSync(out(r.arm), JSON.stringify(r, null, 2) + '\n', { flag: 'wx' });
 rmSync(box, { recursive: true, force: true });

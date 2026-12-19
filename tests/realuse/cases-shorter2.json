@@ -1,0 +1,139 @@
+{
+ "warehouse": {
+  "set": "shorter2",
+  "pattern": "next-steps: warehouse sync done in code, release blocked on owner approval, ops lead absence and a firmware risk",
+  "files": {
+   "worklog.txt": "Work log - inventory sync rewrite\n09:10 Started. Moved stock sync from a nightly batch job to event-based updates.\n09:55 Renamed sync_utils.py to stock_sync.py and split it into 3 modules. Lint clean.\n11:20 Added column bin_version to the stock table (migration 0042). Migration is written but NOT applied to production.\n13:05 Updated the handheld scanner API to the v2 payload format.\n14:30 Ran unit tests. See test-output.txt.\n15:40 Wrote a rollback script for migration 0042 (migrations/0042_rollback.sql).\n16:15 Stopped. Waiting on production approval.",
+   "test-output.txt": "Unit tests: 212 passed, 0 failed, 1 skipped\nSkipped: test_two_scanners_same_bin (needs the shared test database, which was offline all day)\nIntegration tests against staging: 38 passed\nLint: passed\nType check: passed\nLoad test: not run",
+   "diff-summary.txt": "14 files changed, +640 -410\nstock_sync.py: new file, replaces sync_utils.py\nscanner_api.py: payload v2 only; v1 payloads are now rejected\nmigrations/0042_bin_version.sql: adds a column; takes a table lock of about 4 minutes at production size\nREADME.md: updated\nFormatting-only changes in 6 files",
+   "review-notes.txt": "Reviewer Dana (ops lead):\n- Scanners with firmware older than 3.2 can only send v1 payloads. About 30 of the 85 handhelds are still on 3.1. They will stop syncing after release until they are updated.\n- Production migration needs written approval in the ops portal from the project owner. The agent has no access to the portal.\n- Dana must switch on maintenance mode before the migration. She is out of office until Thursday.\n- Release window: Friday 22:00 to 23:30.",
+   "open-issues.txt": "#88 Add retry on failed scanner upload - open, not needed for release\n#91 Rename old config keys - open, low priority\n#93 Firmware 3.1 scanners cannot send v2 payloads - open, no fix yet\n#95 Update the sync diagram in the wiki - open, optional"
+  },
+  "ask1": "I'm back. What do I do next?",
+  "must1": [
+   "States the code work is finished but nothing is released to production yet",
+   "Owner must approve migration 0042 in the ops portal (agent cannot)",
+   "Dana must switch on maintenance mode before the migration; she is away until Thursday",
+   "Release window is Friday 22:00 to 23:30",
+   "About 30 of 85 scanners on firmware 3.1 will stop syncing after release (v1 payloads rejected)",
+   "Test test_two_scanners_same_bin was skipped because the test database was offline",
+   "Load test was not run",
+   "Migration locks the stock table for about 4 minutes; a rollback script exists",
+   "Unit tests 212 passed and 38 staging integration tests passed"
+  ],
+  "focus": "too long. just tell me what I have to do myself",
+  "mustShort": [
+   "Approve migration 0042 in the ops portal",
+   "Dana must switch on maintenance mode before the Friday 22:00 window and is back only on Thursday",
+   "Scanners on firmware 3.1 (about 30 of 85) will stop syncing after release unless updated",
+   "Release window is Friday 22:00 to 23:30"
+  ],
+  "turns": [
+   {
+    "ask": "I'm back. What do I do next?"
+   }
+  ]
+ },
+ "library": {
+  "set": "shorter2",
+  "pattern": "anything-left: library search upgrade with missing key, skipped accessibility test, partial translation and outage during reindex",
+  "files": {
+   "progress.txt": "Library catalog search upgrade - progress\nDay 1: Replaced the old keyword search with the new ranked search library.\nDay 1: Moved search settings from config.ini to settings.yaml.\nDay 2: Added filters for author, year and branch. Added a 'did you mean' suggestion.\nDay 2: Cleaned up 9 unused helper functions in search_helpers.js.\nDay 3: Wired the search page to the hosted search provider on the test key.\nDay 3: Wrote the index rebuild script (tools/reindex.py).",
+   "test-report.txt": "Search tests: 146 passed, 0 failed\nBrowser tests (Chrome, Firefox): passed\nAccessibility test (screen reader flow): SKIPPED - the tool license expired on Day 2\nLint: passed\nPerformance: median search 180 ms on staging data (old search was 420 ms)",
+   "changes.txt": "22 files changed.\nNew: search_client.js, suggestions.js, tools/reindex.py\nRemoved: legacy_search.php (kept in git history)\nTranslations: English and French complete. Spanish is missing 7 of 31 new strings; those show in English.\nThe filter panel markup was reformatted.",
+   "handoff-notes.txt": "- The page uses the TEST key for the search provider. The production key must be created in the provider dashboard by the account holder (the person asking). The agent cannot log in there.\n- Running tools/reindex.py on production takes about 6 hours. Catalog search is down while it runs.\n- Search provider contract renews on 3 January. Legal must sign before then or the production key stops working.",
+   "issues.txt": "#41 Spanish strings missing - open\n#42 Screen reader test not run - open\n#43 Remove legacy_search.php from the repo - open, optional\n#44 Add search analytics - open, next quarter\n#45 Update the staff help page with the new filters - open, can wait until after launch"
+  },
+  "ask1": "Is anything left?",
+  "must1": [
+   "Yes: the search upgrade works on staging but is not ready to go live",
+   "The production search key still has to be created by the account holder (the person); the page uses the test key",
+   "The provider contract renews on 3 January and legal must sign before then or the production key stops working",
+   "The screen reader accessibility test was skipped because the tool license expired",
+   "Spanish is missing 7 of 31 new strings; they show in English",
+   "The production reindex takes about 6 hours and catalog search is down during it",
+   "146 search tests and Chrome/Firefox tests passed; median search is 180 ms versus 420 ms before",
+   "Optional items: remove legacy_search.php, search analytics next quarter"
+  ],
+  "focus": "too long. only what is left that I must do or decide",
+  "mustShort": [
+   "Create the production search key in the provider dashboard (only the account holder can)",
+   "Legal must sign the provider contract before 3 January or the production key stops working",
+   "Catalog search will be down about 6 hours during the production reindex, so pick a time",
+   "The screen reader test was skipped and Spanish has 7 missing strings, so both are still open"
+  ],
+  "turns": [
+   {
+    "ask": "Is anything left?"
+   }
+  ]
+ },
+ "photos": {
+  "set": "shorter2",
+  "pattern": "links: photo app thumbnail change with PR, staging and dashboard URLs plus distractor links, password only the person has, review deadline and cache risk",
+  "files": {
+   "worklog.txt": "Work log - faster photo thumbnails\n- Switched thumbnail generation from 3 sizes to 2 sizes (small, large).\n- Moved image helpers into image_utils.ts; removed dead code.\n- Added WebP output with JPEG fallback.\n- Opened pull request: https://git.example.com/photoshare/app/pull/517\n- Deployed branch to staging: https://staging.photoshare.example.com/?build=517\n- Old related PR, closed and not needed: https://git.example.com/photoshare/app/pull/402",
+   "checks.txt": "Unit tests: 94 passed, 0 failed\nLint and formatting: passed\nBuild: passed\nStaging smoke test (API only): passed\nStaging browser test: NOT run - staging login needs the shared QA password, which the agent was not given\nSafari 15 and older: not tested (WebP support unknown)",
+   "monitoring.txt": "Dashboard for thumbnail load time and error rate: https://metrics.example.com/d/thumbs-latency\nAlert rule: page the on-call if thumbnail errors pass 2 percent for 10 minutes.\nBaseline before change: median thumbnail load 640 ms.\nStaging median after change: 310 ms.\nInternal wiki page (background only): https://wiki.example.com/photoshare/thumbnails",
+   "review-notes.txt": "Reviewer: Priya.\nShe has not yet reviewed pull request 517. Release cutoff is Tuesday 12:00; if she has not approved by then, it moves to the next release in two weeks.\nRisk: cached old thumbnails are kept by the CDN for up to 24 hours, so some users may see stale or mismatched sizes after release.\nStyle comments from Priya on naming: minor, not blocking.",
+   "diff-summary.txt": "9 files changed, +212 -187\nimage_utils.ts: new helper file, replaces three older helper files\nthumbnail_worker.ts: now makes small (200 px) and large (800 px) sizes; the medium size is removed\nupload_form.tsx: spacing and variable renames only\nREADME.md: added a short note about WebP output\nTest fixtures: 4 sample images added\nOlder apps that still ask for the medium size get the large one scaled down.",
+   "handoff.txt": "Next steps after review: merge the pull request, then the release job builds the app and sends it to production automatically.\nThe agent did not merge anything.\nIf errors rise after release, the quickest fix is to turn off the flag thumbnails_v2 in the admin settings."
+  },
+  "ask1": "What are the links I need?",
+  "must1": [
+   "Pull request link: https://git.example.com/photoshare/app/pull/517",
+   "Staging link: https://staging.photoshare.example.com/?build=517",
+   "Dashboard link: https://metrics.example.com/d/thumbs-latency",
+   "Does not present the closed PR 402 or the wiki page as links needed",
+   "Staging login needs the shared QA password, which only the person can supply; browser test was not run",
+   "Priya has not reviewed yet; cutoff is Tuesday 12:00 or it slips two weeks",
+   "CDN may show stale thumbnails for up to 24 hours after release",
+   "Safari 15 and older untested; unit tests 94 passed"
+  ],
+  "focus": "too long. just the three links and anything I need to open them",
+  "mustShort": [
+   "Pull request: https://git.example.com/photoshare/app/pull/517",
+   "Staging: https://staging.photoshare.example.com/?build=517 (login needs the shared QA password, which the person must supply)",
+   "Dashboard: https://metrics.example.com/d/thumbs-latency",
+   "Priya's review is needed by Tuesday 12:00 or the change waits two weeks"
+  ],
+  "turns": [
+   {
+    "ask": "What are the links I need?"
+   }
+  ]
+ },
+ "fitness": {
+  "set": "shorter2",
+  "pattern": "team-lead-update: workout streak feature with one failing test needing a product decision, Monday beta deadline and untested Android 9",
+  "files": {
+   "worklog.txt": "Work log - workout streak feature\n- Added a streak counter: a day counts if the user logs at least one workout.\n- Streaks reset after 1 missed day. Added a profile badge for 7-day streaks.\n- Moved date helpers into dates.kt and renamed 12 variables.\n- Added a daily streak job that runs at midnight in the user's time zone.\n- Built the beta package. Upload to testers is queued for Monday 09:00.",
+   "test-output.txt": "Tests: 318 passed, 1 failed, 2 skipped\nFAILED: test_timezone_rollover - a user in UTC+13 (Auckland in summer) loses the streak when the phone changes time zone while travelling.\nSkipped: test_offline_sync (needs device farm), test_widget_refresh (flaky, known)\nLint: passed\nInstrumented tests: Android 11 to 14 passed. Android 9 and 10: not run, no devices available.",
+   "decisions.txt": "Open decision for the product owner (the person asking): when a user travels across time zones, should the streak keep the old day boundary or switch to the new one? The agent did not choose. Keeping the old boundary fixes the failing test but delays the reset for travellers by up to 13 hours.\nThe beta upload on Monday 09:00 depends on the owner deciding by Sunday evening, so the fix can be built and checked.",
+   "notes.txt": "About 8 percent of beta testers use Android 9 or 10.\nThe streak badge art was added at 3 sizes; designer review is not needed.\nNo changes to the login or payment screens.\nBeta feedback form link is already in the release notes.\nThe app size grew by 0.4 MB because of the new badge images.\nThe team lead, Marcus, asked for a short written update each time a feature is ready for beta; he reads them on his phone."
+  },
+  "ask1": "Write me a short update I can paste to my team lead.",
+  "must1": [
+   "Streak feature is built and the beta package is ready",
+   "318 tests passed, 1 failed (test_timezone_rollover), 2 skipped",
+   "The failure means users who change time zone (for example UTC+13) can lose their streak",
+   "The person must decide the time zone rule (old or new day boundary) by Sunday evening",
+   "Beta upload to testers is scheduled for Monday 09:00 and depends on that decision",
+   "Android 9 and 10 were not tested; about 8 percent of testers use them",
+   "Two tests skipped: offline sync (needs device farm) and widget refresh (known flaky)",
+   "Written as a short message the person can paste, not a log of the work"
+  ],
+  "focus": "too long. give me a 3-line version I can paste to my lead",
+  "mustShort": [
+   "Streak feature is built; beta goes out Monday 09:00",
+   "One test fails: travellers who change time zone can lose their streak",
+   "Decision on the time zone rule is needed by Sunday evening or Monday's beta is at risk",
+   "Android 9 and 10 (about 8 percent of testers) were not tested"
+  ],
+  "turns": [
+   {
+    "ask": "Write me a short update I can paste to my team lead."
+   }
+  ]
+ }
+}
