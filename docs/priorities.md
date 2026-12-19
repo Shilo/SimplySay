@@ -132,6 +132,10 @@ Opus marked 448 of 534 items (84%) practical, so "practical facts kept" is withi
 
 From now on, the keep lists in SimplySay and `/shorter` name practical facts only. The next version (`n1`) starts from `g5` and tests three ways to say which facts are practical: (a) "keep only what a busy person needs to act: what to do, by when, and what goes wrong if not", (b) the same plus a skip list (how the work was done, passed checks, reasons, background, how sure you are), and (c) a reader test, "keep a fact only if the person would act differently without it". The same three are tested in a compact `/shorter`.
 
+### Outside research
+
+[Research on short, practical, plain replies](research-short-practical-plain.md) covers how people read, why models over-explain, how to choose practical facts, STE and plain language, and other brevity skills. Main points for wording: state the practical-facts rule as a reader test ("keep a fact if, without it, they would act differently"), say "nothing is needed from you" when true, use only the items that apply, keep word counts soft, and show STE through a few rules and one example rather than the name alone. Main points for tests: check facts one at a time, use a judge from another model family, repeat runs, and compare against a plain "be brief" line.
+
 ## Next steps
 
 1. Done: `g5` on fresh cases ([results](j2.md#third-try-the-earlier-short-text-g5)). `sv8` shipped as `/shorter` ([skill](../skills/shorter/SKILL.md)).
