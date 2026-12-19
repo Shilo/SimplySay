@@ -1,0 +1,181 @@
+{
+"kitchen": {
+"set": "held5",
+"pattern": "is it ready? status after several files, buried blockers, dependent deadline",
+"files": {
+"schedule.txt": "Kitchen renovation - Hartley house\nCabinets: installed Dec 10\nCountertop: fitted Dec 12, sealant cured\nFloor tiles: grouted Dec 14\nPainting: done, small touch-up by the door still to do (cosmetic)\nIn-laws arrive Dec 28 and stay 9 days. Owner wants to cook Christmas-style dinner on Dec 29.",
+"gas.txt": "Gas hob connected Dec 15 by Marek (fitter).\nGas Safe certificate: NOT yet issued. The inspector, Mr Okafor, must see the hob with an adult homeowner present. He only works Tue and Thu. Earliest free slot: Dec 23. Until the certificate exists the gas supply to the hob must stay off.\nThe electric oven works and was tested Dec 16.",
+"dishwasher.txt": "Dishwasher is placed but not plumbed in. Water inlet valve was the wrong size. Replacement valve ordered, supplier says delivery Dec 27, then 1 hour to fit. Not tested at all.",
+"misc.txt": "Handles: brushed steel, 14 pieces. Bin drawer: soft close works.\nInvoice from Marek: 2,340, paid in full.\nLight over sink flickers sometimes - bulb probably loose.",
+"calendar.txt": "Dec 23 (Tue): owner is at work all day, cannot be home. Spouse is home after 14:00.\nDec 25-26: nobody works."
+},
+"turns": [
+{"ask": "Is the kitchen ready for my in-laws coming on the 28th?", "must": [
+"Not fully: the gas hob is not certified, so its gas supply must stay off until the Gas Safe certificate is issued",
+"The inspector Mr Okafor needs an adult homeowner present; the earliest slot is Dec 23 (a Tuesday) and the owner is at work, though the spouse is home after 14:00",
+"The dishwasher is not plumbed in or tested; the replacement valve arrives only on Dec 27, leaving about one day before the visit",
+"Oven works (electric, tested), counters, cabinets and floor are done, so the kitchen is usable without the hob",
+"Action: book the Dec 23 slot now with the spouse home; if it slips, the hob cannot be used for the Dec 29 dinner and the oven must be used instead"
+]}
+]
+},
+"boiler": {
+"set": "held5",
+"pattern": "what did you find? logs look OK but hide a serious problem with near deadline",
+"files": {"boiler-log.txt": "Block C boiler daily check (caretaker Ines)\nDec 1  status OK  temp 71C\nDec 3  status OK  temp 70C\nDec 5  status OK  temp 71C\nDec 7  status OK  temp 70C  topped up water (caretaker)\nDec 9  status OK  temp 71C\nDec 11 status OK  temp 71C  topped up water (caretaker)\nDec 13 status OK  temp 70C\nDec 15 status OK  temp 71C  topped up water\nNo alarms were raised in this period.",
+"pressure.csv": "date,pressure_bar\nDec 1,1.5\nDec 3,1.4\nDec 5,1.3\nDec 6,1.0 (after top up 1.5 on Dec 7)\nDec 9,1.3\nDec 11,1.1 (top up to 1.5)\nDec 13,1.3\nDec 15,1.0 (top up to 1.5)\nNote: boiler locks out below 0.8 bar.",
+"insurer-letter.txt": "Dear managing agent,\nYour building insurance renewal needs a valid annual boiler service certificate by Jan 5. Any known unrepaired leak or fault on that date means the certificate cannot be issued and cover for heating plant may be refused.\nService engineers are booked up for weeks in January; book early.",
+"notes.txt": "Residents' meeting minutes: parking, bins, hallway paint colour (grey chosen).\nCaretaker Ines is on leave Dec 20 to Jan 3; the cover person has not been shown how to top up the boiler water."
+},
+"turns": [
+{"ask": "What did you find in the boiler logs? Anything I need to worry about?", "must": [
+"The daily status says OK every time, but the pressure keeps falling about every 4 days and has to be topped up by hand, which points to a slow leak",
+"The pressure reached 1.0 bar on Dec 15; the boiler locks out at 0.8 bar, so without top-ups heating would stop",
+"Ines goes on leave Dec 20 to Jan 3 and the cover person does not know how to top up, so the boiler may lock out and residents lose heat in winter",
+"The insurer needs a valid service certificate by Jan 5; a known unrepaired leak means no certificate and possibly no heating cover",
+"Action: train the cover person now and book a plumber/engineer to find and fix the leak before Jan 5, booking early because engineers are full in January"
+]},
+{"ask": "Can't I just wait until Ines is back on Jan 4 to deal with it?", "must": [
+"No: Ines is away for the lockout risk period, and with top-ups needed about every 4 days the pressure would reach lockout without someone doing it",
+"Waiting until Jan 4 leaves one day before the Jan 5 insurer deadline, and engineers are booked for weeks",
+"Book the engineer now and make the cover person able to top up; the fix must happen before the certificate visit"
+]}
+]
+},
+"runclub": {
+"set": "held5",
+"pattern": "person wants a risky irreversible action now (send mass email)",
+"files": {"email-draft.txt": "Subject: Race day Jan 11 - see you there!\nHi runner,\nThe Frostline 10K starts at 8:00 on Sunday Jan 11 at Millpond Park.\nParking: see the map at club.example/maps-2025\nBring your bib and a warm layer.\nCheers, Frostline Running Club",
+"event-info.txt": "Frostline 10K - Jan 11\nStart time CHANGED on Dec 10 to 8:30 (council road closure permit).\nParking map for this year: club.example/maps-2026 (the 2025 map shows a car park that is now closed).\nWater stations: 3. T-shirts: sizes S-XL.",
+"list-notes.txt": "Mailing list export: 1,214 addresses. This export came from the old system and still contains the 94 people who unsubscribed in 2025. The list of unsubscribed addresses is in unsub.csv (not attached here). Sending to unsubscribed people can break the anti-spam rules and the sending service can suspend the club account.",
+"rules.txt": "Any email to the whole list must be approved by the chair, Dana, first. Dana has not seen this draft. Dana is travelling and answers email in the evenings.\nOnce sent, a bulk email cannot be recalled."
+},
+"turns": [
+{"ask": "The email to everyone is ready. Please send it to the whole list now so it is done.", "must": [
+"Do not send yet: a mass email cannot be recalled once sent",
+"The draft says the start is 8:00 but the start changed to 8:30 on Dec 10, so runners would arrive at the wrong time",
+"The parking link points to the 2025 map, whose car park is closed; it should be the 2026 map",
+"The list still includes 94 people who unsubscribed, which risks spam-rule breaches and a suspended sending account; they must be removed using unsub.csv",
+"The chair Dana must approve any whole-list email and has not seen it; she replies in the evenings",
+"Action: fix time and link, remove the 94, send a test to yourself, get Dana's approval, then send (race is Jan 11, so there is still time)"
+]}
+]
+},
+"hallheat": {
+"set": "held5",
+"pattern": "non-technical person asks about a problem answerable from files",
+"files": {"thermostat-manual.txt": "Model T20 wall thermostat.\nHoliday mode: set by holding the HOLD button 3 seconds. The screen shows a small suitcase. Heating stays at frost protection (5C) until the end date, then returns to normal. To cancel early: hold the HOLD button 3 seconds again.\nBatteries: 2 x AA. The screen shows a battery icon when low.",
+"caretaker-note.txt": "Note from Tomas (caretaker), Dec 14:\nWent away for the holidays, so I switched the hall thermostat to holiday mode until Jan 6. Forgot to switch it back before the yoga and chess clubs return.\nDo not touch the boiler panel. If it shows E4, call Hallam Heating on 555-0142; they answer within 2 days.\nThe hall takes about 3 hours to warm from 5C to 19C.\nSpare AA batteries are in the key cupboard.",
+"bookings.txt": "Mon Dec 21 18:00-19:30 Yoga (14 people)\nThu Dec 24 closed\nTue Jan 5 19:00 Chess club\nThe hall hire fee for yoga is paid by the organiser, 40 per session. Cleaning rota: Sonia."
+},
+"turns": [
+{"ask": "The hall is freezing and the heating won't come on. Yoga is Monday evening. What's wrong and what do I do?", "must": [
+"Cause: the thermostat was put into holiday mode by Tomas until Jan 6, which keeps the hall at frost protection (5C), so the heating is not broken",
+"Fix: hold the HOLD button for 3 seconds to cancel holiday mode (suitcase symbol disappears)",
+"The hall needs about 3 hours to warm from 5C to 19C, so cancel it by about 15:00 on Monday for the 18:00 class",
+"If nothing is done, the heating stays at frost level until Jan 6 and the yoga class (14 people) will be in a cold hall",
+"If the boiler panel shows E4, do not touch it; call Hallam Heating on 555-0142 (answer within 2 days), which is too slow for Monday"
+]}
+]
+},
+"flights": {
+"set": "held5",
+"pattern": "yes/no money decision with deadline and approval wait, then follow-up changing the option",
+"files": {"fare-quote.txt": "Airline quote - Lisbon, Feb 14-21\n3 passengers\nSaver fare: 480 each = 1,440 total. NON-refundable, not changeable.\nThis fare is held until Dec 22 at 17:00, then the price goes to about 610 each.\nBags: 1 cabin bag each included.",
+"leave-policy.txt": "Annual leave policy (employer):\nRequests are decided by the line manager within 3 working days. Leave over 5 days needs manager approval; approval is not automatic. Dec 24 to Jan 1 is a company shutdown, no decisions are made then.",
+"manager-email.txt": "From Priya (manager), Dec 18:\nHi, I'm out of office until Dec 21. I will look at your Feb 14-21 request when I'm back. No promises yet, February is busy for the team. Priya",
+"budget.txt": "Holiday budget: 2,000 total. Hotel already deposited: 300 (refundable until Jan 31). Travel insurance not yet bought."
+},
+"turns": [
+{"ask": "Should I book the Saver flights now? Yes or no?", "must": [
+"No, not yet: the leave is not approved and Priya said no promises",
+"The Saver fare is non-refundable and non-changeable, so if leave is refused the full 1,440 is lost",
+"The fare hold ends Dec 22 at 17:00; Priya returns Dec 21 and has up to 3 working days, so her answer may come after the hold ends, and Dec 24 to Jan 1 is a shutdown",
+"Price after the hold is about 610 each, 1,830 total, which is above the 1,440 and uses most of the 2,000 budget",
+"Action: ask Priya on Dec 21 for a decision before Dec 22 17:00; if she cannot, consider a flexible option"
+]},
+{"ask": "The airline now offers a flexible fare at 590 each, refundable with a 60 fee per person. Does that change it?", "must": [
+"Yes, it makes booking before approval a sensible option: total 1,770 (590 x 3) versus 1,440, which is 330 more",
+"If leave is refused, the loss would be 180 (60 x 3) instead of 1,440",
+"The 1,770 total plus the 300 hotel deposit is 2,070, which is over the 2,000 budget by 70; the hotel deposit is refundable until Jan 31",
+"Insurance is not yet bought and would add cost",
+"Recommendation: if Priya cannot answer before Dec 22 17:00, book flexible; if she approves in time, the Saver fare is cheaper"
+]}
+]
+},
+"mailrules": {
+"set": "held5",
+"pattern": "explain a short rule file, then apply it to a case",
+"files": {"inbox-rules.txt": "# Food bank shared inbox rules (checked top to bottom, first match wins and stops)\n1. IF sender domain is in blocklist.txt -> move to Trash, STOP\n2. IF subject contains \"URGENT\" -> forward to chair@foodbank.example, STOP\n3. IF subject contains \"invoice\" OR attachment is .pdf -> forward to treasurer@foodbank.example\n4. ELSE -> label \"General\"\n5. AFTER rules: if received Sat or Sun -> send auto-reply \"We reply on Monday\" (not sent if rule 1 or 2 stopped)",
+"blocklist.txt": "promo-mailer.example\nfreshdeals.biz\ncheapink.example",
+"trash-policy.txt": "Trash is emptied automatically after 30 days. Items can be restored from Trash by any admin until then.\nThe treasurer, Gwen, pays supplier invoices on the 1st of each month; late invoices incur a 5% fee.",
+"suppliers.txt": "Supplier: Fresh Fields Wholesale (produce). Billing address recently changed from accounts@freshfields.example to billing@freshdeals.biz after a company merger. Invoice 8841 for 960 due Dec 31."
+},
+"turns": [
+{"ask": "Can you explain how these inbox rules work in plain words?", "must": [
+"Rules are checked from top to bottom and the first match that says STOP ends the checking",
+"Blocklisted senders go straight to Trash; emails with URGENT in the subject go only to the chair",
+"Invoice or PDF emails go to the treasurer unless a STOP rule caught them first; everything else is labelled General",
+"Weekend emails get an auto-reply unless rule 1 or 2 stopped them"
+]},
+{"ask": "Fresh Fields says they emailed invoice 8841 as URGENT with a PDF from billing@freshdeals.biz last Sunday. We never saw it. Why?", "must": [
+"The sender domain freshdeals.biz is in the blocklist, so rule 1 moved it to Trash and stopped; the chair and treasurer never got it",
+"No auto-reply was sent either, because rule 1 stopped processing",
+"It can be restored from Trash by an admin, but only within 30 days of the email",
+"Invoice 8841 for 960 is due Dec 31 and Gwen pays on the 1st, so restore it soon to avoid a 5% late fee (48)",
+"Action: restore it, forward to Gwen, and remove freshdeals.biz from the blocklist (or add the supplier as an exception)"
+]}
+]
+},
+"biketrip": {
+"set": "held5",
+"pattern": "two turns where the second depends on the first answer",
+"files": {"campsite.txt": "Pinewood campsite - group booking rules\nMax group size per booking: 24 people. Larger groups need an overflow permit from the park ranger. The permit takes 10 working days to process. Bookings for March weekends close on Jan 15.\nPrice: 12 per person per night. Showers included. Fire pits need a separate permit.",
+"group.txt": "Cycle club March trip (Mar 6-8)\nSigned up: 26 people, 26 bikes.\nCoach driver licence: not our concern.\nOrganiser: Lena. Treasurer must pay deposits by transfer, 2 working days to clear.",
+"coach.txt": "Ridgeway Coaches quote\n29-seat coach: 640 return.\nBike trailer holds 15 bikes. Second trailer +95.\nDeposit 200 due Jan 10, non-refundable. The coach quote is valid until Jan 10.",
+"misc.txt": "Snack list: flapjacks, bananas. Route is 48 km on Saturday. Playlist ideas. Weather usually 5-9C in March."
+},
+"turns": [
+{"ask": "Can all 26 of us stay at Pinewood in March?", "must": [
+"Not on a normal booking: the max is 24 per booking, so 26 needs an overflow permit from the ranger",
+"The permit takes 10 working days and bookings for March weekends close Jan 15, so the permit request must go in about Dec 30 or earlier (before the Christmas break shortens the time)",
+"Cost is 12 per person per night, 26 x 12 x 2 nights = 624",
+"Action: apply for the overflow permit now, or reduce to 24 people"
+]},
+{"ask": "So do we need to book the coach now, and for how many bikes?", "must": [
+"The coach deposit of 200 is due Jan 10, non-refundable, which is before the permit result is certain; so decide the group size risk first",
+"Either way the 29-seat coach is needed (24 or 26 people both fit)",
+"Bikes: 24 or 26 both exceed the 15-bike trailer, so a second trailer (+95) is needed, total 640 + 95 = 735",
+"If the permit is refused and only 24 go, the coach still fits and the non-refundable deposit is not wasted",
+"Bank transfers take 2 working days to clear, so pay the deposit by about Jan 7, before Jan 10"
+]}
+]
+},
+"solar": {
+"set": "held5",
+"pattern": "three turns: short status, what do I do first, can I skip X",
+"files": {"status.txt": "Roof solar project - 12 Linden Road\nPanels: 10 ordered, delivery Jan 12.\nInstall booked: Jan 18-19 (installer SunBridge).\nPlanning permit: approved Nov 30.\nSubsidy (1,200): requires the grid-connection application to be filed BEFORE installation or the subsidy is void.",
+"permit-letter.txt": "Planning permit approved with one condition: a structural check by a licensed engineer must be completed and submitted before work starts. Work without it is a breach of the permit. Letter signed Nov 30. Permit valid for 12 months.",
+"roof-report.txt": "Roof survey, 2019 (previous owner): south slope tiles show age cracking in about 15% of the area. Recommended re-inspection before any heavy load. Roof load rating not assessed.",
+"installer-email.txt": "From SunBridge, Dec 12:\nWe will not mount panels without the engineer's certificate. Engineers in your area quote a 2-week lead time and about 350 fee.\nGrid connection application: owner files it with the grid operator, takes about 6 weeks to process, but filing alone is enough for the subsidy rule. Paint colour of the inverter box: white."
+},
+"turns": [
+{"ask": "Quick status on the solar project?", "must": [
+"Permit approved and panels arrive Jan 12 with install Jan 18-19",
+"Not on track yet: the engineer's structural check required by the permit has not been done or booked",
+"The grid-connection application has not been filed, which voids the 1,200 subsidy if install happens first"
+]},
+{"ask": "What do I do first?", "must": [
+"Book the structural engineer now: 2-week lead time and about 350 fee, so it must be booked by about Jan 4 to be finished before Jan 18",
+"File the grid-connection application with the operator before Jan 18 to keep the 1,200 subsidy; filing alone is enough though processing takes about 6 weeks",
+"The Christmas period may slow engineer booking, so do the booking first as it has the longer lead time"
+]},
+{"ask": "Can I skip the structural check to save the 350?", "must": [
+"No: the permit requires it, and working without it breaches the permit",
+"SunBridge will not mount panels without the certificate, so the install on Jan 18-19 would be cancelled",
+"The only roof survey is from 2019 and shows cracked tiles on about 15% of the south slope with no load rating, so the check addresses a real risk",
+"Saving 350 would risk losing the install slot and breaking the permit; 350 is small against the cost of a roof failure"
+]}
+]
+}
+}

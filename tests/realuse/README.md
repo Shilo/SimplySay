@@ -63,7 +63,10 @@ node tests/realuse/score-held.mjs j2-r1 off,g13,j2a,j2b
 node tests/realuse/score-held.mjs j2-r2 off,g13,j2c,j2d
 node tests/realuse/score-held.mjs j2-r3 off,g13,j2e,j2f
 node tests/realuse/score-held.mjs rv-held4 off,g13,tldr0p9b,concisemode,caveman
+node tests/realuse/score-held.mjs j2-held5 off,j1,j2e
 ```
+
+`cases-held5.json` has 8 fresh tasks written by a separate agent after the `j2` rounds, used only to confirm `j2e`.
 
 ## How each agent got the text
 

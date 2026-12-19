@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 const lines = name => readFileSync(new URL(name, import.meta.url), 'utf8').trim().split('\n').map(s => JSON.parse(s));
 const [tag, armsArg] = process.argv.slice(2); const arms = armsArg.split(',');
-const suite = JSON.parse(readFileSync(new URL('cases-held4.json', import.meta.url), 'utf8'));
+const suite = Object.assign(...['cases-held4.json', 'cases-held5.json'].map(f => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8'))));
 const W = t => t.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').split(/\s+/).filter(x => /[\p{L}\p{N}]/u.test(x)).length;
 const obs = new Map(lines('observations.jsonl').filter(r => suite[r.scenario] && r.delivery === 'route').map(r => [[r.host + '-' + r.effort, r.scenario, r.arm, r.trial].join('_'), r]));
 const S = {};
