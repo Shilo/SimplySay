@@ -126,4 +126,4 @@ Each released text is in the commit that shipped it. To see a past text, run `gi
 
 | Version | In use | Commit | Draft name in tests |
 | --- | --- | --- | --- |
-| `sv8` | December 19, 2026 to now | COMMIT | `sv8` in [tests/realuse/arms](../tests/realuse/arms/sv8.md) |
+| `sv8` | December 19, 2026 to now | `34d4f13` | `sv8` in [tests/realuse/arms](../tests/realuse/arms/sv8.md) |
