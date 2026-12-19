@@ -4,6 +4,7 @@
 
 - [ ] Make `j2`: at most half the words of no skill on each big model (about 136 for Opus and Sonnet, 63 for Sol on `held4`), facts at least equal to no skill, clarity at least equal to `j1`, Haiku no more than 3 points below `j1`. Claude judges, little or no GPT.
   - Tried 6 versions in 3 rounds ([results](docs/j2.md)). Best, `j2e`: about 58% of no-skill words on Opus and Sonnet with no fact loss, clearer than `j1`; Haiku 3.2 points below `j1`. On 8 fresh tasks (`held5`) it was only 7% to 11% shorter than `j1`, less clear, with more wrong claims, so `j1` stays.
+  - A second try (`j3`, tuned on `held6`, confirmed on `held5`) cut 10% to 12% on its tuning set but only 2% to 7% on `held5`, with fewer facts. `j1` stays. [Results](docs/j2.md#second-try-j3).
 - [ ] Keep testing `/shorter` against plain "too much text" with the same goal. A tie does not ship.
 
 **Update, December 19, 2026.** The skill is now `j1`. On new tool-heavy tasks `i1` left out 10 to 17 of every 100 needed facts. `j1` keeps 87% against 89% with no skill, at about 40% fewer words instead of about 65%. See [real-use results](docs/real-use-results.md#fixing-the-lost-facts-j1). Still open:

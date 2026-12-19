@@ -64,7 +64,11 @@ node tests/realuse/score-held.mjs j2-r2 off,g13,j2c,j2d
 node tests/realuse/score-held.mjs j2-r3 off,g13,j2e,j2f
 node tests/realuse/score-held.mjs rv-held4 off,g13,tldr0p9b,concisemode,caveman
 node tests/realuse/score-held.mjs j2-held5 off,j1,j2e
+node tests/realuse/score-held.mjs j3-r2 off,j1,j3b,j3c,j3d
+node tests/realuse/score-held.mjs j3-held5 off,j1,j3b
 ```
+
+`cases-held6.json` has 8 tasks used only to tune `j3`. `j1-word-labels.json` sorts the words of `j1` replies into needed facts and other kinds.
 
 `cases-held5.json` has 8 fresh tasks written by a separate agent after the `j2` rounds, used only to confirm `j2e`.
 

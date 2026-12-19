@@ -1,0 +1,177 @@
+{
+"streetparty": {
+"set": "held6",
+"pattern": "1. is it ready? status after several files with buried blockers and a dependent deadline",
+"files": {
+"permit.txt": "Street party permit - Elm Lane, Saturday 17 Jan.\nForm sent to council on 2 Dec. Decision takes up to 10 working days.\nStatus on Mon 5 Jan: approved in principle. Final letter not received yet.\nClosing Elm Lane also needs sign-off from the bus company, because route 14 uses the lane. Contact: Dana Ortiz. She answers email on Tuesdays only.\nRoad-closed signs must be out by 8am on the day.",
+"notes.txt": "Meeting 9 Dec.\nBand booked for 3 hours. 12 tables borrowed from the church hall. Chairs are enough.\nRaffle prize list done. Dave is doing the bunting.\nPublic liability insurance is needed, minimum 2 million pounds cover. Quote from Hale & Co is 140 pounds. Not paid yet. Policy must start at least 48 hours before the event.\nLast year the tea urn blew a fuse; bring an extension lead.",
+"supplies.txt": "Bunting: done.\nTea urns: 2 borrowed.\nCups: 200 ordered, arrive Wed 14 Jan.\nGazebos: we have 1, plan says 2.\nRain plan: church hall, holds 60 people. Expected guests: about 110.",
+"contacts.txt": "Council events desk: open Mon-Thu.\nChurch hall key: Mrs Pell.\nInsurer: Hale & Co.\nBand: The Lanterns, arrive 12 noon."
+},
+"turns": [
+{"ask": "Is the street party all ready to go for the 17th?", "must": [
+"No, not ready yet",
+"Final council letter has not arrived (only approved in principle)",
+"Bus company sign-off from Dana Ortiz is still needed, and she answers only on Tuesdays (6 Jan or 13 Jan), so email her now",
+"Insurance of 140 pounds is not paid and must start 48 hours before, so buy it by Thu 15 Jan at the latest",
+"Rain plan hall holds 60 but about 110 guests are expected, and only 1 of 2 gazebos"]},
+{"ask": "What can wait, and what can't?", "must": [
+"Cups (arrive 14 Jan), bunting, tables, band, raffle are fine or can wait",
+"Email to Dana should go today so she can reply Tuesday 6 Jan; 13 Jan is the last useful Tuesday",
+"Insurance should be bought early, not left to the last day, because the cover must start 48 hours before",
+"Chase the council for the final letter (events desk open Mon-Thu only)"]}
+]},
+
+"freezerlog": {
+"set": "held6",
+"pattern": "2. what did you find? logs look OK but hide a serious problem with a near deadline",
+"files": {
+"daily_log.txt": "Bakery walk-in freezer, morning check by staff at 08:00.\nMon -18C\nTue -18C\nWed -19C\nThu -18C\nFri -18C\nSat -18C\nSun -19C\nAll signed OK by Joy.",
+"logger_hourly.txt": "Automatic logger, hourly. Only a summary is shown in the daily log.\nFri 23:00 -18C\nSat 02:00 -16C\nSat 03:00 -11C\nSat 04:00 -8C\nSat 05:00 -10C\nSat 07:00 -17C\nSun 03:00 -9C\nSun 04:00 -7C\nSun 06:00 -15C\nSun 08:00 -19C\nSafe limit for stored food: -15C. Above that for more than 4 hours is not allowed.",
+"alerts.txt": "Overnight temperature alarm: DISABLED since 2 Dec, it kept beeping.\nDoor-open alarm: working.\nEngineer visit for the compressor rattle: booked Friday.\nMill Street butcher has offered spare freezer space if asked.",
+"stock.txt": "Freezer holds: 40 kg cream, 25 kg raw chicken pies, Christmas cake batter bases.\nFood hygiene inspector visits Thursday morning."
+},
+"turns": [
+{"ask": "I looked at the freezer logs. What did you find?", "must": [
+"Daily 08:00 readings look fine (-18 to -19C)",
+"Hourly logger shows overnight rises to about -7 to -8C on Saturday and Sunday nights, above the -15C safe limit",
+"The overnight alarm has been disabled since 2 Dec, so nobody was warned",
+"Stock (40 kg cream, 25 kg raw chicken pies) may be unsafe, and the inspector comes Thursday, before the engineer on Friday",
+"Re-enable the alarm and consider using the butcher's freezer space"]},
+{"ask": "Can I just leave it as it is until the engineer comes Friday?", "must": [
+"No, it will probably warm again overnight and the engineer is after the inspector",
+"Turn the alarm back on tonight, even if it beeps",
+"Move the stock to the Mill Street butcher or check it for safety first",
+"Be ready to show the inspector the hourly logs and what was done on Thursday"]}
+]},
+
+"laptopwipe": {
+"set": "held6",
+"pattern": "3. person wants to do a risky irreversible action right now",
+"files": {
+"sell_laptop.txt": "Selling my laptop. Buyer collects Saturday 10am.\nPlan: factory reset on Friday evening so it is clean.\nPrice 400 euro. Buyer has already paid by bank transfer.",
+"copy_status.txt": "Copy to external drive (500 GB, 480 GB already used).\nDocuments: copied, done.\nPictures: stopped at 62% on 12 Dec, error 'disk full'.\nDesktop: not copied.\nDownloads: not copied. Contains passport scans, thesis draft v3 and tax letters.\nGame saves: not copied.",
+"accounts.txt": "Photo editor licence: allows 2 devices, deactivate on this laptop before wipe.\nPassword manager: cloud based, nothing to do.\nBrowser sync: on.\nStreaming apps: sign out.",
+"buyer.txt": "Buyer: Tom. If the sale falls through the refund takes 5 working days.\nTom said he is flexible to Sunday if needed."
+},
+"turns": [
+{"ask": "I'm going to factory-reset the laptop right now so it's ready. That's fine, right?", "must": [
+"Don't reset yet: a factory reset cannot be undone",
+"Pictures copy stopped at 62% because the external drive is full, so photos would be lost",
+"Desktop, Downloads (passport scans, thesis draft, tax letters) and game saves have not been copied",
+"Free space on the drive or use another drive, then copy and check the files open",
+"Deactivate the photo editor licence before the reset (2 device limit)",
+"There is time: pickup is Saturday 10am, and Tom can move to Sunday"]}
+]},
+
+"printerjam": {
+"set": "held6",
+"pattern": "4. non-technical person asks about a problem answerable from files",
+"files": {
+"printer_log.txt": "Community centre printer, last entries.\n15 Dec: Error 5 - black cartridge empty. Job cancelled.\n16 Dec: Error 5 again. 3 jobs cancelled.\n17 Dec: Someone fitted spare cartridge model 305. Error 7 - cartridge not recognised.\nPrinter setting: will not print at all if any cartridge is empty or not recognised.",
+"ink.txt": "Printer takes model 303 black. Spare in the cupboard is a 305, wrong model for this printer.\nCorrect 303 black ordered 14 Dec. Supplier says delivery 'by 23 Dec'.\nColour cartridges are 60% full.",
+"flyers.txt": "Bingo night flyers: 100 copies, black and white, 1 page.\nEvent is Sat 27 Dec. Flyers need to be handed out by Mon 22 Dec.\nQuick Print on High Street: 12p a page, open to 5pm weekdays.",
+"wifi.txt": "Wi-Fi name: CentreGuest. Password on the notice board.\nRouter was restarted on 16 Dec. Printer connection is fine."
+},
+"turns": [
+{"ask": "The printer won't print the bingo flyers and I don't know why. What's wrong and what should I do?", "must": [
+"The black cartridge is empty (Error 5), and the printer refuses to print at all when one is empty",
+"The spare in the cupboard is model 305 and the printer needs a 303, so it is not recognised",
+"The right 303 was ordered, but delivery is only 'by 23 Dec', after the flyers are needed on Mon 22 Dec",
+"Fallback: print 100 copies at Quick Print for about 12 pounds, weekdays until 5pm",
+"Wi-Fi is not the problem"]}
+]},
+
+"venuedeposit": {
+"set": "held6",
+"pattern": "5. yes/no money decision with deadline and approval wait, then a follow-up that changes the option",
+"files": {
+"venue_quote.txt": "Hartley Hall, youth club summer disco, Saturday 4 July.\nDeposit 600 pounds to secure the date. Due Friday 9 Jan, otherwise the date is released to other groups.\nBalance 900 pounds due 1 June.\nRefund of deposit: none within 60 days of the event.",
+"budget.txt": "Position on Mon 5 Jan.\nBank balance: 1,450 pounds.\nAlready committed: 900 pounds for the spring trip coach (due 20 Jan).\nFree money after that: 550 pounds.\nSports grant of 300 pounds expected Tue 20 Jan, not guaranteed.",
+"approvals.txt": "Any spend over 250 pounds needs the treasurer, Lena, to approve by email.\nLena is away until Mon 12 Jan and only checks email rarely.\nSpend of 250 pounds or less: chair can approve alone.",
+"hall_email.txt": "From Hartley Hall, 5 Jan:\nWe can also offer a 150 pound non-refundable holding fee. It holds the date until Fri 23 Jan, when the full 600 pound deposit is then due (credited with the 150 already paid)."
+},
+"turns": [
+{"ask": "Should I pay the 600 pound deposit for Hartley Hall today?", "must": [
+"No, not today",
+"Spend over 250 pounds needs Lena's approval and she is away until Mon 12 Jan, after the Fri 9 Jan deadline",
+"Free money after the coach is only 550 pounds, less than 600, until the 300 pound grant arrives (not guaranteed)",
+"Deposit is not refundable within 60 days of the event",
+"If nothing is done, the date is released on Fri 9 Jan"]},
+{"ask": "The hall says I can pay a 150 pound holding fee now instead. Does that change it?", "must": [
+"Yes, take the holding fee",
+"150 pounds is under the 250 limit, so the chair can approve alone with no wait for Lena",
+"Affordable from the 550 pounds free money",
+"It is non-refundable but holds the date to Fri 23 Jan",
+"Lena is back 12 Jan and the grant is due 20 Jan, so the rest of the deposit (450 after credit) can be approved before 23 Jan"]}
+]},
+
+"binrules": {
+"set": "held6",
+"pattern": "6. explain how a short config/rule file works, then apply to a case",
+"files": {
+"bins.conf": "general_waste: weekly, Tuesday\nrecycling: fortnightly, Wednesday, first collection Wed 7 Jan\ngarden_waste: fortnightly, Wednesday, March to November only, alternate with recycling\nbulky: Tuesday only, by booking, max 3 items per booking, book at least 5 days ahead, 15 pounds per booking\nbank_holiday: collections in that week move one day later\nmissed_collection: report within 48 hours or it is not re-collected",
+"notes.txt": "Bins out by 7am. Boxes must be flattened.\nCouncil helpline: 0300 555 0142, open weekdays.\nGarden bin delivery costs 30 pounds."
+},
+"turns": [
+{"ask": "Can you explain how this bin file works?", "must": [
+"General waste is weekly on Tuesday",
+"Recycling is every second Wednesday starting 7 Jan; garden waste alternates on the other Wednesdays but only March to November",
+"Bulky items are by booking, Tuesday only, max 3 items, 15 pounds per booking, booked 5 days ahead",
+"Bank holiday weeks move collections one day later",
+"A missed collection must be reported within 48 hours"]},
+{"ask": "It's Thursday 8 Jan. I have 4 big items. Can I get them collected Tuesday 13 Jan, and does my recycling go out that week?", "must": [
+"Tuesday 13 Jan is exactly 5 days ahead, so booking today still works",
+"4 items is over the limit of 3, so two bookings are needed, 30 pounds, or leave one item out",
+"Recycling is not collected on Wed 14 Jan: it was 7 Jan, next is Wed 21 Jan",
+"No garden collection in January",
+"No bank holiday that week, so no shift"]}
+]},
+
+"talkproposal": {
+"set": "held6",
+"pattern": "7. two turns where second question depends on first answer",
+"files": {
+"cfp.txt": "DevDays call for talks. Closes Friday 16 Jan, 17:00 Pacific time (that is 01:00 Saturday UK).\nEach proposal needs: abstract of at most 200 words, speaker bio, slide outline, and for first-time speakers a 3-minute sample video.\nVideo can be shot on any device, 1080p or better.\nMax 2 proposals per person.\nTravel costs are only considered if the 'request travel support' box is ticked at submission. It cannot be added later.",
+"draft_status.txt": "Speaker: first time.\nTalk A 'Small Teams, Big Tests': abstract done (190 words), bio done, outline done, video not recorded.\nTalk B 'Lessons From a Failed Launch': abstract 340 words, bio done, outline half done, video recorded.",
+"people.txt": "Priya will review abstracts, free only Wed 14 Jan.\nMarco lends his camera, back Thu 15 Jan.\nSubmission form login is under the work email."
+},
+"turns": [
+{"ask": "Of my two talk proposals, which is closest to ready to submit?", "must": [
+"Talk A is closest",
+"A only lacks the 3-minute sample video (required for first-time speakers)",
+"B needs the abstract cut from 340 to 200 words, the outline finished, and its video is already done",
+"Deadline is Fri 16 Jan 17:00 Pacific"]},
+{"ask": "OK. What's stopping that one, and can I do it in time?", "must": [
+"The video for Talk A is the only blocker",
+"Yes: it can be shot on any device at 1080p, so a phone works and Marco's camera (back Thu 15 Jan) is not needed",
+"Record before the deadline, and leave margin before 16 Jan 17:00 Pacific (01:00 Saturday UK)",
+"Tick the 'request travel support' box at submission, it cannot be added later"]}
+]},
+
+"moveout": {
+"set": "held6",
+"pattern": "8. three turns: short status, what do I do first, can I skip X",
+"files": {
+"lease.txt": "Tenancy ends Saturday 31 Jan.\nTenant must give 14 days written notice (email is fine if the landlord confirms by reply).\nProfessional carpet cleaning is required, with receipt. Without a receipt, the landlord deducts a flat 180 pounds from the deposit.\nKeys to the agent by Mon 2 Feb noon, otherwise an extra week of rent, 210 pounds.\nDeposit 1,200 pounds, returned within 10 days after a clean inspection.",
+"checklist.txt": "Status on Mon 12 Jan.\nNotice letter: drafted, not sent.\nCarpet clean: quote 95 pounds from Bright Carpets, not booked. Next free slot Thu 29 Jan, needs 35 pound deposit.\nHoles in bedroom wall: small, filler bought.\nMeter photos: not taken.\nCurtains: mine, to be taken.",
+"landlord.txt": "From Mrs Weir (landlord) on 8 Jan: inspection planned Fri 30 Jan, 10am. She replies to emails slowly, usually within 3 to 4 days."
+},
+"turns": [
+{"ask": "Quick status on my move-out. Am I on track?", "must": [
+"Not fully on track",
+"Notice is drafted but not sent",
+"Carpet clean is only quoted, not booked",
+"Meter photos and wall filling still to do",
+"Inspection Fri 30 Jan 10am, keys to agent by Mon 2 Feb noon"]},
+{"ask": "What do I do first?", "must": [
+"Send the notice today, because it is due by Sat 17 Jan (14 days before 31 Jan)",
+"Email counts only if the landlord confirms by reply, and she replies slowly (3 to 4 days), so send now and chase",
+"Then book the carpet clean (Thu 29 Jan slot, 35 pound deposit) before it fills up"]},
+{"ask": "Can I skip the professional carpet clean? I can rent a machine for 20 pounds.", "must": [
+"No, the lease requires a professional clean with a receipt",
+"Without a receipt the landlord deducts a flat 180 pounds, versus 95 pounds for the quote",
+"Renting a machine saves nothing and risks losing 180 pounds from the 1,200 deposit",
+"Book the Thu 29 Jan slot, the day before the inspection, and keep the receipt"]}
+]}
+}

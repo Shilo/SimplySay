@@ -1,0 +1,71 @@
+{
+ "totals": {
+  "fact": 9596,
+  "extra_useful": 3795,
+  "minor": 75,
+  "passed": 42,
+  "method": 36,
+  "repeat": 40,
+  "hedge": 545,
+  "label": 596,
+  "offer": 54
+ },
+ "byHost": {
+  "opus": {
+   "fact": 5080,
+   "extra_useful": 2030,
+   "minor": 37,
+   "passed": 21,
+   "method": 24,
+   "repeat": 0,
+   "hedge": 197,
+   "label": 260,
+   "offer": 0
+  },
+  "sonnet": {
+   "fact": 4516,
+   "extra_useful": 1765,
+   "minor": 38,
+   "passed": 21,
+   "method": 12,
+   "repeat": 40,
+   "hedge": 348,
+   "label": 336,
+   "offer": 54
+  }
+ },
+ "examples": {
+  "minor": [
+   "The paint by the door needs a touch-up, which is only cosmetic.",
+   "The light over the sink sometimes flickers, so tighten the bulb.",
+   "This is cosmetic only.",
+   "The bulb is probably loose, so tighten or replace it.",
+   "The paint touch-up by the door is cosmetic.",
+   "The light over the sink flickers, probably from a loose bulb."
+  ],
+  "extra_useful": [
+   "Every Sunday at 4 a.m., a cleanup job deletes old copies.",
+   "- **A failed backup can look like a success.**",
+   "If the database copy fails partway, the script can still upload a broken or empty file and report no error.",
+   "- **The S3 cleanup probably never runs.**",
+   "It calls `./older_than.sh` by a relative path, and the scheduler (cron) does not start in `/opt/backup`.",
+   "Then you lose about 40 hours of database changes.",
+   "- **If the server dies before the 1:30 a.m. upload to S3 finishes,**",
+   "The quote says added seats cost \"the same rate\", but it does not say which rate."
+  ],
+  "repeat": [
+   "The booking is still the most urgent step.",
+   "Working without the check is a permit breach."
+  ],
+  "hedge": [
+   "I could not check two things.",
+   "`sync_uploads.sh` and `older_than.sh` are not in this folder, so I could not read them.",
+   "Also, nothing shows that anyone has tested a restore.",
+   "Until someone restores one copy to a test database, you can't be sure the backups work.",
+   "- **I could not check the upload copy job**",
+   "(`sync_uploads.sh`), so I don't know if it copies everything.",
+   "- **Nobody has tested a restore.**",
+   "So it is not certain that the copies in S3 can be used at all."
+  ]
+ }
+}
