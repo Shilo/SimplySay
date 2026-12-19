@@ -78,9 +78,37 @@ Details are in [rival-comparison.md](rival-comparison.md).
 - TLDR reports 62 to 70% shorter replies with the same accuracy. Its test used 32 single-turn questions with no tools. It states that it loses on tool-heavy agent work. Our old `i1` also looked fine on that kind of test and lost facts only on real, tool-heavy tasks. So the two results do not conflict.
 - Rules worth using: never drop "not", "never", "only" or "except", and keep numbers exact. Write warnings, irreversible actions and step order as full sentences. If a short wording is not really shorter, use the plain one.
 
+### Two tries to shorten `j1` failed on fresh cases
+
+Details are in [j2.md](j2.md).
+
+- `j2e` looked about 20 to 25% shorter with no fact loss on `held4`. All its tuning rounds used `held4`. On the fresh `held5` it was only 7 to 11% shorter, kept 9 points fewer facts on Sonnet, and made more wrong claims.
+- `j1` reply words are about 65% needed facts, 26% advice nobody asked for, 4% labels and 4% caveats.
+- `j3b` cut the unasked advice. It was 10 to 12% shorter on its tuning set, but on `held5` Sonnet kept 13 points fewer facts. Some "advice" is probably needed next steps.
+- Lesson: tune on one case set and confirm on another that you choose before you start. A gain on the tuning set alone means little.
+
+### `i1` against `j1`
+
+`i1` was the shorter text before `j1`. On the fresh `held4` cases:
+
+| Model | `i1` length | `i1` facts | `j1` length | `j1` facts | No skill facts |
+|---|---|---|---|---|---|
+| Claude Opus | 42% | 85.2% | 76% | 96.3% | 93.9% |
+| Claude Sonnet | 34% | 79.3% | 67% | 91.2% | 92.0% |
+| GPT Sol | 33% | 64.3% | 54% | 80.3% | 85.0% |
+
+Length is a share of the no-skill reply. `i1` meets the length target but loses 9 to 21 points of facts on the big models, so it is outside the standard. `g5` (the "Short" level in [versions.md](versions.md)) sits between the two: 45 to 48% length with no fact loss on the older `held` set, but it was never tested on fresh cases. That test is the next step.
+
+### What `/shorter` is for
+
+- A command only has a purpose if its instructions do more than three typed words can. Its own length does not matter. It must also ask for ASD-STE100 style.
+- The best design, `sv8` ([text](../tests/realuse/arms/sv8.md)), has a keep list in priority order, a cut list, concrete ASD-STE100 rules, a good and a bad example, and a rule for repeat use.
+- First use: on 7 fresh cases it was 17% shorter than "too much text" with the same facts and clarity. The ship rule needed 20%, so it did not pass.
+- Repeat use ("still too long"): every command design kept 74 to 81% of facts against 60% for repeating "too much text". This is where a command helps most.
+
 ## Next steps
 
-1. Make a `j2` that cuts replies to at most half the words of no skill on each big model. On `held4` that is about 136 words for Opus and Sonnet and about 63 for Sol. It must keep at least as many facts as no skill and read at least as clearly as `j1`. Test with Claude models and a Claude judge. Haiku is the guard: no more than 3 points below `j1`.
-2. Check Sol and Astra length and facts with a small final run only, to keep GPT cost low.
-3. Keep working on `/shorter` with the same goal: clearly shorter and plainer than "too much text" with the same facts on big models.
-4. If `j2` ships, run `setup` for each host, and add a `j2` marker to the owner's private tracking scripts so reports can tell the versions apart.
+1. Test `g5`, and `g5` with the ASD-STE100 line, against `j1` and no skill on fresh `held4` and `held5`. Ship it by the ship rule above.
+2. Decide whether to ship `sv8` as `/shorter`, mainly for the repeat case.
+3. Check Sol and Astra length and facts with a small final run only, to keep GPT cost low.
+4. When a new text ships, run `setup` for each host, keep the Claude plugin disabled during the trial (until January 2, 2027), and add a marker for the new text to the owner's private tracking scripts.
