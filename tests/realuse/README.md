@@ -46,7 +46,11 @@ node tests/realuse/score-shorter.mjs sh2-r3 j1plain,sv6,sv7
 node tests/realuse/score-shorter.mjs sh2-fresh j1plain,hand,sv7
 ```
 
-Round 2 (`sh2-*`) passed several skill arms to `branch.mjs` at once (`sv1,sv2,sv3`), each forked from the same first reply. `hand` is a long hand-written request sent as plain text. `cases-shorter2.json` has the 4 fresh cases.
+Round 2 (`sh2-*`) passed several skill arms to `branch.mjs` at once (`sv1,sv2,sv3`), each forked from the same first reply. `hand` is a long hand-written request sent as plain text. `cases-shorter2.json` and `cases-shorter3.json` have the 7 fresh cases. The final round is `sh3-practice`, `sh3-fresh2` and `sh3-fresh3`; its ship rule is in `shorter-ship-rule.md`:
+
+```sh
+node tests/realuse/score-shorter.mjs sh3-fresh2,sh3-fresh3 j1plain,hand,sv8,sv9,sv10
+```
 
 The report counts words over all turns of a conversation; [the results page](../../docs/shorter.md) gives words per reply.
 

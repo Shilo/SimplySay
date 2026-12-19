@@ -4,7 +4,7 @@
 
 December 19, 2026 · [Invented cases, replies and grades](../tests/realuse/README.md#shorter-and-end-of-task-reports)
 
-**Neither change shipped. After a first pilot and three more rounds of an engineered `/shorter` command, no design clearly beat a plain "too much text" on new cases. The best design (`sv7`) won on the practice cases but lost on four fresh ones: 35 against 52 words, but 80.7% against 83.6% of must-keep items, and less clear. A SimplySay rule for end-of-task reports cut 16% of words on new tasks with about the same facts overall, but it lost facts on DeepSeek and Sol there, and on older tasks Claude Haiku kept 13 points fewer facts with it. `j1` stays as it is.**
+**Neither change shipped. After a first pilot and four more rounds of an engineered `/shorter` command, no design clearly beat a plain "too much text" on new cases. The closest (`sv8`, with concrete Simplified Technical English rules) was 17% shorter on 7 fresh cases with the same facts and clarity. The ship rule asked for 20%, so a command would save the owner almost nothing over typing three words. A SimplySay rule for end-of-task reports cut 16% of words on new tasks with about the same facts overall, but it lost facts on DeepSeek and Sol there, and on older tasks Claude Haiku kept 13 points fewer facts with it. `j1` stays as it is.**
 
 ## Why we tried
 
@@ -90,9 +90,30 @@ Claude Opus 5.5 medium, Claude Haiku 5.5 medium and DeepSeek V4.1 Flash low, all
 
 `sv7` was a third shorter but kept fewer items and read worse. Its lines became clipped ("staging link (QA password)"), and with a narrow focus such as "just the links" it dropped a review deadline, as plain did. It kept more than plain only after "still too long" (78.4% against 70.8%). The long hand-written request kept the most, but it was a third longer than plain. GPT-6.2 Sol was not run, to save GPT budget, because nothing was left to confirm.
 
+## Final round: concrete writing rules
+
+`sv8` adds to `sv7` concrete ASD-STE100 rules (one idea per sentence, about 20 words at most, active voice, the same word for the same thing, complete sentences, the action first and then its effect), a reason for each rule, and "keep each deadline or blocker even for a narrow question". `sv9` is `sv8` without the bad example. `sv10` adds a last line, "Left out: ...". The owner added one way to pass before the results were read: same facts and words, but clarity at least 0.3 higher and fewer words per sentence ([rule](../tests/realuse/shorter-ship-rule.md)). Claude Opus 5.5, Claude Haiku 5.5 and DeepSeek V4.1 Flash, 2 runs; 3 more fresh cases were added (7 in all).
+
+| Cases | Follow-up | Words, reply 2 | Must-keep items, reply 2 | Words, reply 3 | Must-keep items, reply 3 | Clear | Wrong claims |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 practice | Plain "too much text" | 54 | 73.6% | 25 | 60.7% | 4.62 | 0.13 |
+| | `sv8` | 50 | 78.0% | 42 | 76.8% | 4.48 | 0.22 |
+| | `sv9` | 48 | 77.5% | 42 | 79.8% | 4.50 | 0.18 |
+| | `sv10` | 62 | 85.4% | 55 | 82.7% | 4.08 | 0.15 |
+| 7 fresh | Plain "too much text" | 46 | 75.3% | 21 | 59.5% | 4.46 | 0.25 |
+| | Long hand-written request | 71 | 92.1% | 38 | 80.4% | 4.20 | 0.31 |
+| | `sv8` | 38 | 76.0% | 38 | 77.4% | 4.46 | 0.26 |
+| | `sv9` | 37 | 73.8% | 37 | 74.0% | 4.44 | 0.23 |
+| | `sv10` | 54 | 82.0% | 48 | 80.8% | 4.08 | 0.25 |
+
+- The concrete rules fixed the clipped lines: `sv8` read as clearly as plain on fresh cases (4.46 against 3.92 for `sv7`).
+- No design passed: `sv8` was 17% shorter with the same facts, short of the 20% bar. `sv10` kept 7 points more but was 17% longer and less clear.
+- Every command kept far more than plain after "still too long" (74% to 81% against 60%). Plain "too much text" sheds facts on a repeat; a command doesn't.
+- A mechanical keep-every-fact procedure (`sv11`) was stopped before it ran, because the owner put small-model fact loss second.
+
 ## Decision and next steps
 
-- **`/shorter`: not shipped.** No design clearly beat plain "too much text" on fresh cases. `sv7` came closest: it won on the practice cases and on repeat calls, and lost on first-shortening facts and clarity on new cases.
+- **`/shorter`: not shipped.** No design clearly beat plain "too much text" on fresh cases. `sv8` came closest (17% shorter, same facts and clarity), and every command kept much more on a repeat call.
 - **Where the fix belongs:** the follow-up only exists because the first reply was too long. The better target is SimplySay's end-of-task reports, so no follow-up is needed. `k2` tried that and lost facts on Haiku, so the next test is narrower (below).
 - **`k2`: not shipped.** It loses facts on Haiku, DeepSeek and Sol. The sample is small (one run), so the next test is the bold-label ban alone, which cut labels from 21% of first replies to 0% to 8%. It was never tested without the other rules.
 - **`j1`:** check real use again once the trial has more `j1` sessions, and see whether end-of-task reports with `j1` still get "too much text".

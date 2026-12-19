@@ -1,0 +1,107 @@
+{
+ "transit": {
+  "set": "shorter3",
+  "pattern": "bottom line: bus-tracking app update done, but one platform review pending and a feed key only the person can rotate",
+  "files": {
+   "worklog.txt": "WORK LOG - Route Tracker app, arrival-time upgrade\n09:02 Read ticket RT-310: show live arrival times from the new transit feed.\n09:40 Replaced old polling client with feed v3 client (src/feed/client.ts).\n10:15 Renamed ArrivalCard to ArrivalRow across 14 files (refactor only).\n11:30 Added fallback: if feed is silent for 60s, show 'schedule time' in grey.\n12:10 Updated Android build to target API 35.\n13:05 Ran full unit suite and lint.\n13:40 Built release candidate 4.8.0 for both platforms.\n14:10 Uploaded iOS build to store review. Android build ready, not uploaded.",
+   "test-output.txt": "UNIT: 412 passed, 0 failed, 3 skipped\nSkipped: feed_timeout_retry (needs live feed key), feed_bad_json (flaky, ticket RT-355), offline_banner_android (emulator missing)\nLINT: passed, 0 warnings\nTYPECHECK: passed\nUI snapshot tests: 58 passed\nLoad test against staging feed: NOT RUN (staging key expired)",
+   "diff-summary.txt": "46 files changed, 1210 insertions, 980 deletions\nMain areas: src/feed/*, src/ui/ArrivalRow*, android/app/build.gradle, ios/Podfile.lock\nNo database changes.\nNew env var: FEED_API_KEY_V3 (placeholder in .env.example)",
+   "review-notes.txt": "Reviewer (Dana): Code looks good. Two comments:\n1. Fallback grey text may be hard to read on dark mode; low priority.\n2. Old feed v2 shuts off on Jan 5. Riders on app versions before 4.8.0 will see no arrival times after that date.\nDana approved the pull request.",
+   "open-issues.txt": "OPEN\n- RT-355 flaky bad-json test (not blocking)\n- RT-361 dark mode contrast of fallback text\n- Production FEED_API_KEY_V3 not set. Only the account owner can create it in the transit agency portal. Without it the app shows only schedule times.\n- iOS review status: waiting, usually 1-3 days\n- Android upload: needs the signing password, which only the person has"
+  },
+  "ask1": "what's the status?",
+  "must1": [
+   "Code work is done: new feed v3 client, fallback to grey schedule time after 60s silence, Android targets API 35",
+   "412 unit tests passed, lint, typecheck and snapshots passed, PR approved by Dana",
+   "3 tests skipped (feed timeout retry, bad json flaky, android offline banner) so those paths are untested",
+   "Load test against staging was not run because the staging key expired",
+   "Production FEED_API_KEY_V3 is not set; only the person (account owner) can create it in the agency portal; without it riders see only schedule times",
+   "iOS build is in store review, 1-3 days",
+   "Android build is not uploaded; needs the signing password from the person",
+   "Old feed v2 shuts off Jan 5; users on versions before 4.8.0 lose arrival times, so release must reach users before then",
+   "Minor: dark mode contrast of fallback text (RT-361)"
+  ],
+  "focus": "too long. what's the bottom line?",
+  "mustShort": [
+   "Direct bottom line: code is done and tested but live arrival times will not work until the person creates the production feed key",
+   "Person must create FEED_API_KEY_V3 in the portal and give the Android signing password for upload",
+   "iOS review pending 1-3 days; Android not yet uploaded",
+   "Jan 5 deadline when feed v2 shuts off and older app versions lose arrival times"
+  ],
+  "turns": [
+   {
+    "ask": "what's the status?"
+   }
+  ]
+ },
+ "clinicless": {
+  "set": "shorter3",
+  "pattern": "release-today question for a recipe-sharing web app where a migration and a skipped test make the answer no",
+  "files": {
+   "worklog.txt": "WORK LOG - Recipe Box web app, release 2.3\n08:30 Task: add 'scale servings' button and shopping-list export.\n09:10 Built servings scaler (src/recipes/scale.js). Rounds to nearest 1/8 cup.\n10:00 Built shopping-list export to CSV (src/export/list.js).\n10:45 Moved date helpers into utils/dates.js (cleanup).\n11:20 Wrote migration 0042: adds column 'servings_base' to recipes table, default 4.\n12:00 Ran migration on a copy of the staging database. Took 2 min.\n12:30 Ran all tests. One end-to-end test failed once, passed on retry.\n13:15 Deployed to staging.",
+   "test-output.txt": "Unit: 238 passed, 0 failed\nLint: passed\nE2E: 41 passed, 1 retried (checkout of shopping list, passed 2nd run), 2 skipped\nSkipped: e2e_export_large_list (list over 500 items, times out in CI), e2e_scaling_fractions_mobile\nStaging smoke test: passed\nProduction migration: NOT RUN",
+   "deploy-notes.txt": "Staging: live, version 2.3.0-rc1.\nProduction deploy window: Fridays 14:00-16:00 only, needs release manager approval in the deploy tool.\nMigration 0042 locks the recipes table. On staging copy it took 2 min with 20k rows. Production has about 900k rows, so expect roughly 90 min of locked writes; users can read but cannot save recipes during this time.\nNo rollback script for 0042 yet.",
+   "review-notes.txt": "Reviewer (Omar): Approved with comment.\n- Scaling rounds 1/3 cup to 3/8 cup, which looks wrong to cooks. Not fixed.\n- Date helper move is fine.\nDocs page for new button: not written.",
+   "open-issues.txt": "OPEN\n- Release manager approval: only Priya can approve. Not requested yet.\n- Rollback script for 0042 missing.\n- Scaling rounding of thirds (Omar's comment).\n- Large-list export untested.\n- Docs page missing (not blocking)."
+  },
+  "ask1": "ok what happened while I was gone?",
+  "must1": [
+   "Built servings scaler and CSV shopping-list export, deployed to staging as 2.3.0-rc1",
+   "Unit tests 238 passed, lint passed, staging smoke test passed",
+   "E2E had 1 flaky retry and 2 skipped tests (large list export over 500 items, mobile fractions)",
+   "Migration 0042 not run in production; it locks the recipes table",
+   "Estimated about 90 min of locked writes in production (900k rows vs 20k in 2 min on staging); users cannot save recipes then",
+   "No rollback script for migration 0042",
+   "Production deploys only Friday 14:00-16:00 and need approval from Priya, not yet requested",
+   "Omar flagged that 1/3 cup scales to 3/8 cup, which looks wrong; not fixed",
+   "Docs page not written (minor)"
+  ],
+  "focus": "too long. just tell me if I can release today",
+  "mustShort": [
+   "Direct answer: No, do not release today",
+   "Reason: migration locks recipe saving for about 90 min and there is no rollback script",
+   "Person must get Priya's approval; production window is Friday 14:00-16:00 only",
+   "Untested large-list export and wrong rounding of thirds are still open"
+  ],
+  "turns": [
+   {
+    "ask": "ok what happened while I was gone?"
+   }
+  ]
+ },
+ "ledger": {
+  "set": "shorter3",
+  "pattern": "commands-only request for a home-budget desktop app where the person must run a few steps; deadline and a manual password step",
+  "files": {
+   "worklog.txt": "WORK LOG - Penny Budget desktop app, v6.1 installer\n10:00 Task: fix CSV import crash and ship signed installer.\n10:25 Found cause: bank files with a blank last line crashed parser (src/import/csv.rs).\n10:50 Fixed parser, added 6 tests.\n11:30 Tidied imports and renamed two variables (no behavior change).\n12:15 Bumped version to 6.1.0 in Cargo.toml and installer script.\n12:40 Built unsigned installer: dist/PennyBudget-6.1.0-unsigned.msi\n13:10 Signing step failed: code-signing certificate needs the hardware token and its PIN.\n13:30 Wrote release notes.",
+   "test-output.txt": "cargo test: 187 passed, 0 failed, 1 ignored\nIgnored: import_huge_file_10gb (too slow for CI)\ncargo clippy: passed\nManual install test on a clean Windows 11 VM: passed\nInstall over old version 6.0: NOT TESTED (VM snapshot missing)\nAuto-update check: NOT TESTED",
+   "release-steps.txt": "To finish release (only the person can do signing, needs token plugged in and PIN):\n1. cd C:\\work\\penny\n2. signtool sign /fd SHA256 /tr http://timestamp.example.com /td SHA256 /a dist\\PennyBudget-6.1.0-unsigned.msi\n3. ren dist\\PennyBudget-6.1.0-unsigned.msi PennyBudget-6.1.0.msi\n4. pennyctl publish --file dist\\PennyBudget-6.1.0.msi --channel stable\nStep 4 needs login: run 'pennyctl login' first (uses the person's account).",
+   "review-notes.txt": "Reviewer (Lee): Parser fix approved.\nNote: certificate expires on Dec 31. After that, signed installers cannot be made until it is renewed (renewal takes about 5 business days).\nSmartScreen will warn users if the installer is unsigned.",
+   "open-issues.txt": "OPEN\n- Signing needs hardware token + PIN (person only).\n- Publish needs person's login.\n- Upgrade-from-6.0 and auto-update untested.\n- Cert renewal before Dec 31.\n- Huge-file import test ignored."
+  },
+  "ask1": "status?",
+  "must1": [
+   "CSV import crash fixed: blank last line crashed the parser; 6 tests added",
+   "187 tests passed, clippy passed, clean-VM install test passed",
+   "Installer built but unsigned; signing failed because it needs the hardware token and PIN",
+   "Version bumped to 6.1.0; release notes written",
+   "Upgrade over 6.0 and auto-update were not tested",
+   "Huge-file (10gb) import test ignored",
+   "Certificate expires Dec 31; renewal takes about 5 business days",
+   "Unsigned installer triggers SmartScreen warning for users",
+   "Person must sign and publish (needs login via pennyctl login)"
+  ],
+  "focus": "too long. just the commands I need to run",
+  "mustShort": [
+   "The commands in order: pennyctl login, signtool sign line, rename, pennyctl publish",
+   "Signing needs the hardware token plugged in and the PIN, only the person can do it",
+   "Upgrade from 6.0 and auto-update are untested, so risk after publishing",
+   "Certificate expires Dec 31 and renewal takes about 5 business days"
+  ],
+  "turns": [
+   {
+    "ask": "status?"
+   }
+  ]
+ }
+}
