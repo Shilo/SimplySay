@@ -203,6 +203,8 @@ Results on 18 new conversations (54 questions), run twice per model. No wording 
 
 No people took part, so these results cannot prove faster reading. [Full comparison, all rivals and limits](docs/rival-comparison.md) · [Replies, grades and scripts](tests/rivals/README.md) · [What each version says](docs/versions.md) · [All benchmarks](docs/benchmarks/README.md)
 
+**In real use and on tool-heavy tasks** it cut words shown by 44% (Claude in real use) to 64% (live tests). On new multi-step tasks it kept 89% of needed facts against 95% with no instructions, and GPT, DeepSeek and Haiku lost the most. It never reached Claude subagents or remote sessions on machines without it installed. [Real-use results](docs/real-use-results.md)
+
 The [earlier study of the previous wording](docs/compression-results.md) covered 80 conversations on five models. Its [transcripts](docs/benchmarks/) stay available.
 
 [Setup guide](docs/install.md) · [CI and local checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand.md)

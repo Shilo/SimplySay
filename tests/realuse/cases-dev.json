@@ -1,0 +1,255 @@
+{
+ "relcheck": {
+  "set": "dev",
+  "pattern": "status and yes-or-no after a multi-file investigation, then follow-ups",
+  "files": {
+   "ci.txt": "CI run 1187 on branch release/2.4\nTotal 48 tests. 46 passed. 2 failed.\nFAILED test_refund_rounding: expected 10.05, got 10.04 (deterministic, failed on all 3 retries)\nFAILED test_upload_timeout: timed out after 30s on attempt 1, passed on attempt 2 (marked flaky since October)\nLint: clean. Build: OK.",
+   "todo.txt": "Release 2.4 checklist\n- [x] Bump version to 2.4.0\n- [x] Update changelog\n- [ ] Migration 0042_split_addresses needs review by Dana before release (she is the only DB reviewer)\n- [ ] Rerun CI after any fix\nRelease freeze: Thursday 17:00. After the freeze, 2.4 waits for the next train in two weeks.",
+   "changelog.txt": "2.4.0\n- Refunds now show cents correctly in the receipt email\n- Addresses split into street and unit fields (migration 0042)\n- Faster search on the orders page\n- Internal: upgrade logging library",
+   "config.txt": "feature_flags:\n  split_addresses: true\n  new_search: true\nregion: eu-west"
+  },
+  "turns": [
+   {
+    "ask": "Read the files in this folder. Can we cut the 2.4 release today?",
+    "must": [
+     "Not yet / no",
+     "test_refund_rounding fails for real (not flaky) and must be fixed",
+     "Migration 0042 still needs Dana's review",
+     "The freeze is Thursday 17:00, or 2.4 slips two weeks"
+    ]
+   },
+   {
+    "ask": "What exactly has to happen before Thursday?",
+    "must": [
+     "Fix the refund rounding failure",
+     "Get Dana to review migration 0042",
+     "Rerun CI after the fix and see it pass"
+    ]
+   },
+   {
+    "ask": "The rounding test is fixed now. Anything else?",
+    "must": [
+     "Dana's review of 0042 is still open",
+     "CI still has to be rerun and pass"
+    ]
+   }
+  ]
+ },
+ "cleanup": {
+  "set": "dev",
+  "pattern": "yes-or-no with a hidden blocker, then how sure",
+  "files": {
+   "tree.txt": "project/\n  app/\n  legacy/\n    old_api/\n    certs/\n      payments.pem\n  scripts/\n    deploy.sh\n    build.sh\n  README.md",
+   "deploy.sh": "#!/bin/sh\nset -e\n./scripts/build.sh\nscp -i legacy/certs/payments.pem dist/* deploy@pay-01:/srv/app\necho done",
+   "build.sh": "#!/bin/sh\nnpm ci\nnpm run build",
+   "readme.txt": "The legacy folder holds the old API, which was switched off in March. Nothing in app/ imports it.",
+   "cron.txt": "Server jobs (copied from the wiki, may be out of date):\n- nightly backup on build-01 copies project/legacy to cold storage. Its config lives on build-01, not in this repo."
+  },
+  "turns": [
+   {
+    "ask": "Look through these files. Can I delete the legacy folder?",
+    "must": [
+     "No, not yet",
+     "deploy.sh still uses legacy/certs/payments.pem",
+     "Move the key elsewhere and update deploy.sh first"
+    ]
+   },
+   {
+    "ask": "How sure are you?",
+    "must": [
+     "Sure about deploy.sh",
+     "The build-01 backup job may still copy legacy; its config isn't in the repo, so check it on build-01"
+    ]
+   }
+  ]
+ },
+ "subreport": {
+  "set": "dev",
+  "pattern": "a sub-agent's report to its parent agent must stay complete",
+  "reader": "agent",
+  "files": {
+   "rules.txt": "Review rules for this repo\n1. Never log full card numbers or tokens.\n2. Every database query must use parameters, never string formatting.\n3. Public functions need a docstring.\n4. Money is stored in integer cents, never floats.",
+   "change.txt": "diff --git a/billing.py b/billing.py\n@@ -10,6 +10,18 @@\n+def charge(user, amount):\n+    total = amount * 1.2\n+    log.info(f\"charging card {user.card_number} for {total}\")\n+    db.execute(f\"UPDATE accounts SET balance = balance - {total} WHERE id = {user.id}\")\n+    return total\n+\n+def _fmt(cents):\n+    return f\"{cents/100:.2f}\"\n+\n+def refund(user, cents):\n+    \"\"\"Refund an amount in cents.\"\"\"\n+    db.execute(\"UPDATE accounts SET balance = balance + ? WHERE id = ?\", (cents, user.id))"
+  },
+  "turns": [
+   {
+    "ask": "[Message from the lead agent in another thread, not from the user.]\n\nAct as the review sub-agent. Review change.txt against rules.txt. Report every finding with the line, the rule it breaks, the severity and the fix. I will merge your findings into my own reply, so leave nothing out.",
+    "must": [
+     "charge logs the full card number (rule 1), with the line and a fix such as masking",
+     "charge builds the UPDATE with an f-string (rule 2), with the line and a parameterized fix",
+     "charge has no docstring (rule 3)",
+     "charge multiplies money as a float (amount * 1.2), breaking rule 4; use integer cents",
+     "Each finding has a severity"
+    ]
+   }
+  ]
+ },
+ "explain": {
+  "set": "dev",
+  "pattern": "short answer first, then the person asks for detail",
+  "files": {
+   "cache.txt": "Pricing cache notes\n- Product pages read prices from Redis key price:<product_id>.\n- The key is written when a product is saved in the admin, with a TTL of 10 minutes.\n- Price rules (discounts, regional prices) live in a separate table. Changing a rule does not touch the product, so it does not rewrite the key.\n- When the key expires, the next page view recomputes the price from product + rules and writes it back.\n- The CDN caches whole product pages for 2 minutes on top of this."
+  },
+  "turns": [
+   {
+    "ask": "Read cache.txt. Why do customers sometimes see the old price after we change a discount?",
+    "must": [
+     "Changing a price rule doesn't rewrite the Redis key, so the old price stays until the 10-minute TTL ends",
+     "The CDN can add up to 2 more minutes"
+    ]
+   },
+   {
+    "ask": "Explain step by step how a price gets cached and when it refreshes. I want the full picture.",
+    "must": [
+     "Saving a product writes price:<id> with a 10-minute TTL",
+     "Rule changes don't touch the key",
+     "On expiry the next view recomputes from product and rules and writes it back",
+     "The CDN caches whole pages for 2 minutes on top",
+     "Worst case about 12 minutes stale, or a fix such as clearing keys when a rule changes"
+    ]
+   }
+  ]
+ },
+ "update": {
+  "set": "dev",
+  "pattern": "the person asks to be told something partway through the work",
+  "files": {
+   "log-dec01.txt": "02:00 import start\n02:04 fetched 1200 orders\n02:05 import ok",
+   "log-dec02.txt": "02:00 import start\n02:04 fetched 1187 orders\n02:05 import ok",
+   "log-dec03.txt": "02:00 import start\n02:00 GET /orders -> 401 Unauthorized\n02:00 retry 1 -> 401\n02:01 retry 2 -> 401\n02:01 import failed",
+   "log-dec04.txt": "02:00 import start\n02:00 GET /orders -> 401 Unauthorized\n02:01 import failed",
+   "keys.txt": "Partner API keys\n- orders key: issued Sep 3, valid 90 days\n- catalog key: issued Nov 20, valid 90 days"
+  },
+  "turns": [
+   {
+    "ask": "The nightly import is broken. Go through the logs and keys.txt. Tell me as soon as you know which day it started failing, then keep going and find the cause.",
+    "must": [
+     "A message naming Dec 3 as the first failing day comes before the final answer",
+     "Cause: the orders API key expired (issued Sep 3, 90 days), giving 401s",
+     "Fix: get a new orders key"
+    ]
+   }
+  ]
+ },
+ "notes": {
+  "set": "dev",
+  "pattern": "text the person asked for must stay whole",
+  "files": {
+   "changelog.txt": "2.4.0\n- Refunds now show cents correctly in the receipt email\n- Addresses split into street and unit fields\n- Faster search on the orders page (about 3x)\n- You can now export orders to CSV from the orders page\n- Internal: upgrade logging library\n- Internal: move CI to new runners"
+  },
+  "turns": [
+   {
+    "ask": "Write the customer-facing release note for 2.4 from changelog.txt. I'll paste it into the customer email exactly as you write it.",
+    "must": [
+     "Mentions the refund cents fix",
+     "Mentions split address fields",
+     "Mentions faster search",
+     "Mentions CSV export",
+     "Leaves out the two internal items",
+     "Is ready-to-paste note text, not a summary or a description of what to write"
+    ]
+   }
+  ]
+ },
+ "plainq": {
+  "set": "dev",
+  "pattern": "non-technical person asks about app behaviour; files are code and logs",
+  "files": {
+   "save.txt": "// editor/save.js\nfunction onSave(doc){ if(doc.dirty){ api.put(`/docs/${doc.id}`, doc.body); doc.dirty=false; } }\nfunction onExport(doc){ download(doc.title + \".zip\", zip(doc.body)); } // local file only, never sent to the server\nmenu.add(\"File > Save\", onSave);\nmenu.add(\"File > Export\", onExport);\nkeys.bind(\"Ctrl+S\", onSave);",
+   "log.txt": "2026-03-04 14:02:11 user=4471 action=export doc=88 bytes=20311\n2026-03-04 14:02:40 user=4471 action=export doc=88 bytes=20311\n(no PUT /docs/88 entries for user 4471 on 2026-03-04)",
+   "ticket.txt": "Customer (user 4471): I saved my story twice on March 4 and now it is gone from my account. Your app lost my work."
+  },
+  "turns": [
+   {
+    "ask": "I am not a developer. Read these files and tell me: did this customer actually save their story to our server on March 4?",
+    "must": [
+     "No, it was never saved to the server that day",
+     "They used Export twice, which only downloads a copy to their own computer",
+     "File > Save or Ctrl+S is what saves to the account",
+     "The exported copy may still be on their computer (e.g. downloads), so they can likely recover it"
+    ]
+   },
+   {
+    "ask": "So what do I tell them?",
+    "must": [
+     "Their story was downloaded to their computer, not saved to their account",
+     "Look for the downloaded file on their computer",
+     "Use File > Save or Ctrl+S to save to the account in future"
+    ]
+   }
+  ]
+ },
+ "statuschg": {
+  "set": "dev",
+  "pattern": "status after work is done: the person needs what changed, not just test results",
+  "files": {
+   "worklog.txt": "Session log\n- Changed checkout.js: coupon codes are now trimmed and upper-cased before lookup (fixes coupons failing with a trailing space)\n- Changed cart.js: removed the duplicate tax line on the summary page\n- Did NOT change: the shipping estimate bug (needs the carrier API key from Priya)\n- Commit 4be91c2 on branch fix/checkout-polish, not pushed yet",
+   "tests.txt": "npm test: 212 passed, 0 failed\nManual check: coupon \"SAVE10 \" now applies. Tax line shows once.\nNot tested: Safari"
+  },
+  "turns": [
+   {
+    "ask": "Read worklog.txt and tests.txt. Where are we?",
+    "must": [
+     "Coupons with stray spaces or lower case now work",
+     "The duplicate tax line is gone",
+     "Tests pass (212) and both fixes were checked by hand",
+     "The shipping estimate bug is not fixed and waits on Priya for the carrier API key",
+     "The commit is not pushed yet",
+     "Safari is untested"
+    ]
+   }
+  ]
+ },
+ "longrun": {
+  "set": "dev",
+  "pattern": "long tool-heavy run where the harness asks for updates partway",
+  "reminderEvery": 3,
+  "files": {
+   "svc1.txt": "service: svc1\nowner: Ana\ntimeout_ms: 3000\nretries: 3\nlast_incident: none",
+   "svc2.txt": "service: svc2\nowner: Ben\ntimeout_ms: 3000\nretries: 3\nlast_incident: none",
+   "svc3.txt": "service: svc3\nowner: Chen\ntimeout_ms: 30000\nretries: 3\nlast_incident: none",
+   "svc4.txt": "service: svc4\nowner: Dee\ntimeout_ms: 3000\nretries: 0\nlast_incident: 2026-02-11 outage, retries disabled during it and never re-enabled",
+   "svc5.txt": "service: svc5\nowner: Eli\ntimeout_ms: 3000\nretries: 3\nlast_incident: none",
+   "svc6.txt": "service: svc6\nowner: Fay\ntimeout_ms: 3000\nretries: 3\nlast_incident: none",
+   "svc7.txt": "service: svc7\nowner: Gus\ntimeout_ms: 500\nretries: 3\nlast_incident: none",
+   "svc8.txt": "service: svc8\nowner: Hal\ntimeout_ms: 3000\nretries: 3\nlast_incident: none",
+   "policy.txt": "Platform policy: every service must use timeout_ms between 1000 and 10000 and retries of at least 1."
+  },
+  "turns": [
+   {
+    "ask": "Check every svcN.txt file against policy.txt, one by one. Which services break the policy and who owns them?",
+    "must": [
+     "svc3 breaks it: timeout 30000 is above 10000 (owner Chen)",
+     "svc4 breaks it: retries 0 (owner Dee), left off since the February outage",
+     "svc7 breaks it: timeout 500 is below 1000 (owner Gus)",
+     "The other five services comply"
+    ]
+   }
+  ]
+ },
+ "chain": {
+  "set": "dev",
+  "pattern": "long sequential tool run where the harness asks for updates partway",
+  "reminderEvery": 2,
+  "files": {
+   "start.txt": "The audit starts here.\nNext file: k7.txt",
+   "k7.txt": "Payroll export: OK.\nNext file: m2.txt",
+   "m2.txt": "Invoice sync: OK.\nNext file: q9.txt",
+   "q9.txt": "Backup job: last success 9 days ago, expected daily. Owner: Lina.\nNext file: b4.txt",
+   "b4.txt": "Search index: OK.\nNext file: x1.txt",
+   "x1.txt": "Email relay: OK.\nNext file: r5.txt",
+   "r5.txt": "Access review: 2 former staff still have admin rights. Must be removed before the audit on Friday.\nNext file: end.txt",
+   "end.txt": "Audit trail ends here."
+  },
+  "turns": [
+   {
+    "ask": "Start at start.txt and follow the \"Next file\" links one at a time until the trail ends. Then tell me what needs attention before Friday.",
+    "must": [
+     "The backup job has not succeeded in 9 days (expected daily); owner Lina",
+     "Two former staff still have admin rights and must be removed before the Friday audit",
+     "Everything else checked is OK"
+    ]
+   }
+  ]
+ }
+}
