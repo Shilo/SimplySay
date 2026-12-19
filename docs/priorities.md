@@ -10,6 +10,10 @@ Length target: on each big model, a reply should have at most half the words of 
 
 "Plain" means the style of ASD-STE100 Simplified Technical English, adapted for chat: one idea per sentence, short sentences, active voice, common words, the same word for the same thing, complete sentences, and the action first.
 
+## Ship rule
+
+Commit and ship every change that the tests judge a real improvement: noticeably shorter on the big models, with important facts kept close to no skill, and no worse to read. The 50% length target is the goal to work toward, not a gate. Keep the current text only if the new one clearly loses important facts on the big models. Confirm each change on fresh cases first, as a sanity check.
+
 ## Which models count most
 
 Tune for the big models that people use most: Claude Opus, Claude Sonnet and GPT Sol. Models get better at following instructions over time, so the text should not grow to fix the weakest model.
