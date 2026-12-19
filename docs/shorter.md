@@ -4,7 +4,9 @@
 
 December 19, 2026 · [Invented cases, replies and grades](../tests/realuse/README.md#shorter-and-end-of-task-reports)
 
-**Neither change shipped. After a first pilot and four more rounds of an engineered `/shorter` command, no design clearly beat a plain "too much text" on new cases. The closest (`sv8`, with concrete Simplified Technical English rules) was 17% shorter on 7 fresh cases with the same facts and clarity. The ship rule asked for 20%, so a command would save the owner almost nothing over typing three words. A SimplySay rule for end-of-task reports cut 16% of words on new tasks with about the same facts overall, but it lost facts on DeepSeek and Sol there, and on older tasks Claude Haiku kept 13 points fewer facts with it. `j1` stays as it is.**
+**Update, December 19: the owner chose to ship `/shorter` with `sv8`'s text anyway, as an optional command in [skills/shorter](../skills/shorter/SKILL.md). It is not part of the always-on SimplySay text. See [Released versions](#released-versions).**
+
+**Neither change shipped at first. After a first pilot and four more rounds of an engineered `/shorter` command, no design clearly beat a plain "too much text" on new cases. The closest (`sv8`, with concrete Simplified Technical English rules) was 17% shorter on 7 fresh cases with the same facts and clarity. The ship rule asked for 20%, so a command would save the owner almost nothing over typing three words. A SimplySay rule for end-of-task reports cut 16% of words on new tasks with about the same facts overall, but it lost facts on DeepSeek and Sol there, and on older tasks Claude Haiku kept 13 points fewer facts with it. `j1` stays as it is.**
 
 ## Why we tried
 
@@ -117,3 +119,11 @@ Claude Opus 5.5 medium, Claude Haiku 5.5 medium and DeepSeek V4.1 Flash low, all
 - **Where the fix belongs:** the follow-up only exists because the first reply was too long. The better target is SimplySay's end-of-task reports, so no follow-up is needed. `k2` tried that and lost facts on Haiku, so the next test is narrower (below).
 - **`k2`: not shipped.** It loses facts on Haiku, DeepSeek and Sol. The sample is small (one run), so the next test is the bold-label ban alone, which cut labels from 21% of first replies to 0% to 8%. It was never tested without the other rules.
 - **`j1`:** check real use again once the trial has more `j1` sessions, and see whether end-of-task reports with `j1` still get "too much text".
+
+## Released versions
+
+Each released text is in the commit that shipped it. To see a past text, run `git show <commit>:skills/shorter/SKILL.md`.
+
+| Version | In use | Commit | Draft name in tests |
+| --- | --- | --- | --- |
+| `sv8` | December 19, 2026 to now | COMMIT | `sv8` in [tests/realuse/arms](../tests/realuse/arms/sv8.md) |

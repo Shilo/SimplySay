@@ -15,7 +15,7 @@ for parent in stage.parents:
         raise SystemExit(f"Choose a directory outside the project or instruction tree at {parent}.")
 
 # Keep unexpected package files visible as a failure, without copying them.
-for folder, expected in (("skills", ["simplysay"]), ("skills/simplysay", ["LICENSE", "SKILL.md"])):
+for folder, expected in (("skills", ["shorter", "simplysay"]), ("skills/simplysay", ["LICENSE", "SKILL.md"]), ("skills/shorter", ["LICENSE", "SKILL.md"])):
     path = source / folder
     if path.is_symlink() or sorted(item.name for item in path.iterdir()) != expected:
         raise SystemExit(f"Expected only {', '.join(expected)} in {folder}.")
@@ -26,6 +26,8 @@ files = [
     "README.md",
     "skills/simplysay/LICENSE",
     "skills/simplysay/SKILL.md",
+    "skills/shorter/LICENSE",
+    "skills/shorter/SKILL.md",
     ".claude-plugin/marketplace.json",
     ".claude-plugin/plugin.json",
     "gemini-extension.json",
