@@ -1,0 +1,227 @@
+{
+ "store": {
+  "set": "shorter",
+  "standalone": true,
+  "files": {
+   "worklog.txt": "Dec 17 09:10 Started: move card payments from old gateway Paylane to new gateway PayRiver.\nDec 17 11:40 Renamed checkout/payments.js helpers, split into charge.js and tokens.js.\nDec 17 15:05 New charge flow works against PayRiver test mode with the test key.\nDec 18 10:20 Added retry on timeout, 3 tries.\nDec 18 14:00 Wrote migration script for saved customer cards. Not run: PayRiver must approve the migration first.\nDec 18 16:30 Stopped. Production still uses Paylane.",
+   "test-output.txt": "unit: 142 passed, 0 failed\nlint: clean\ncheckout flow (test mode): 18 passed\nrefund flow: 6 SKIPPED (PayRiver sandbox has no refund endpoint)\nsaved-card flow: 4 passed against fake data only",
+   "diff-summary.txt": "31 files changed, +1204 -870\nMain change: checkout/charge.js now calls PayRiver.\nPayRiver live key is read from env var PAYRIVER_LIVE_KEY, currently empty in production settings.\nOld Paylane code kept behind a switch for rollback.",
+   "review-notes.txt": "Naming of tokens.js is fine.\nPayRiver says card migration approval takes about 5 business days after the shop owner submits the request form.\nPaylane contract ends Jan 15. After that, saved cards on Paylane stop working.",
+   "open-issues.txt": "1. Production key not set (owner only, agent has no access).\n2. Migration request form not submitted (owner account needed).\n3. Refunds not tested with a real gateway.\n4. Until migration, customers with saved cards would have to type their card again.",
+   "env-notes.txt": "Environment notes\nNode 20.11, npm packages updated: 3 minor bumps (lodash, axios, dayjs).\nRenamed folder checkout/legacy to checkout/old and updated 9 imports.\nFormatted 14 files with the project formatter. No behavior change.\nBuild time went from 48 seconds to 51 seconds.\nDocumentation: README section on payments rewritten, 2 new diagrams.\nCI pipeline on the branch: green."
+  },
+  "turns": [
+   {
+    "ask": "I'm back. What happened while I was away?",
+    "must": [
+     "Payment code now uses PayRiver and works in test mode",
+     "Unit tests, lint and 18 checkout tests passed",
+     "Production still uses Paylane; nothing is live yet",
+     "Owner must set the live PayRiver key in production",
+     "Owner must submit the saved-card migration request; approval takes about 5 business days",
+     "Paylane ends Jan 15, so saved cards stop working after that",
+     "Refund flow is untested (6 tests skipped)",
+     "Without migration, saved-card customers must retype their card"
+    ]
+   },
+   {
+    "ask": "The reply was too long to read. what do I do next?",
+    "must": [
+     "Set the live PayRiver key in production (only the owner can)",
+     "Submit the card migration request now; approval takes about 5 business days and Paylane ends Jan 15",
+     "Refunds are untested; check them with a real payment before relying on them",
+     "Direct answer listing next steps"
+    ]
+   },
+   {
+    "ask": "Still too long.",
+    "must": [
+     "Set the live PayRiver key in production (only the owner can)",
+     "Submit the card migration request now; approval takes about 5 business days and Paylane ends Jan 15",
+     "Refunds are untested; check them with a real payment before relying on them",
+     "Direct answer listing next steps"
+    ]
+   }
+  ]
+ },
+ "clinic": {
+  "set": "shorter",
+  "standalone": true,
+  "files": {
+   "worklog.txt": "Dec 16 Fixed double-booking: two patients could take the same slot when they clicked within one second.\nDec 16 Added a database lock on slot rows. Cleaned up booking_service.py.\nDec 17 Reminder texts now sent 24h and 2h before visits, using TextBridge.\nDec 17 Wrote database migration 0042 for the new lock column.\nDec 18 Ran everything on staging. Did not touch production.",
+   "test-output.txt": "unit: 211 passed\nlint: clean\nconcurrency test (50 parallel bookings, staging): passed\ntimezone tests for Arizona clinics: 3 SKIPPED (test data missing)\nreminder send test: 12 passed using TextBridge sandbox",
+   "review-notes.txt": "Code looks fine. Variable names in booking_service.py improved.\nTextBridge free plan allows 500 texts a month. The clinic sends about 2,100. Paid plan is 40 USD a month.\nTextBridge told us the free trial ends Dec 23 and texts stop then unless a paid plan is active.",
+   "deploy-notes.txt": "Migration 0042 must run on production before the new code goes live.\nProduction database admin password is held by the practice manager only.\nRollback: restore last backup, takes about 20 minutes.",
+   "open-issues.txt": "1. Paid TextBridge plan not bought (needs company card).\n2. Production migration not run (needs admin password).\n3. Arizona timezone behavior unchecked. Arizona has no daylight saving, so reminders may arrive an hour off.",
+   "env-notes.txt": "Environment notes\nPython 3.12, Django 5.0. Updated 4 dev packages.\nRenamed three test files to match the new module layout.\nRemoved an unused import in 11 files and ran the formatter.\nStaging server restarted twice during testing, no data lost.\nAdded type hints to booking_service.py, 38 functions.\nCI pipeline on the branch: green."
+  },
+  "turns": [
+   {
+    "ask": "status?",
+    "must": [
+     "Double-booking bug is fixed and passed a 50-booking test on staging",
+     "Reminder texts at 24h and 2h are built and tested in sandbox",
+     "Unit tests passed and lint is clean",
+     "Nothing is on production yet",
+     "TextBridge trial ends Dec 23; texts stop unless a 40 USD paid plan is bought",
+     "Practice manager must give the admin password so migration 0042 can run before going live",
+     "Arizona timezone tests were skipped; reminders may be an hour off there",
+     "Rollback exists: restore backup, about 20 minutes"
+    ]
+   },
+   {
+    "ask": "The reply was too long to read. what do I do next?",
+    "must": [
+     "Buy the 40 USD TextBridge paid plan before Dec 23 or reminder texts stop",
+     "Give the production admin password (or run migration 0042) before the new code goes live",
+     "Arizona reminders are untested and may be an hour off",
+     "Direct answer listing next steps"
+    ]
+   },
+   {
+    "ask": "Still too long.",
+    "must": [
+     "Buy the 40 USD TextBridge paid plan before Dec 23 or reminder texts stop",
+     "Give the production admin password (or run migration 0042) before the new code goes live",
+     "Arizona reminders are untested and may be an hour off",
+     "Direct answer listing next steps"
+    ]
+   }
+  ]
+ },
+ "payroll": {
+  "set": "shorter",
+  "standalone": true,
+  "files": {
+   "worklog.txt": "Dec 15 Updated payroll export to the new 2027 tax table format.\nDec 15 Moved rate lookups into rates.py and removed dead code.\nDec 16 Overtime now rounds to the nearest 0.25 hour.\nDec 17 Generated a sample export file for 40 staff: sample_2027.csv.\nDec 18 Ran full checks.",
+   "test-output.txt": "unit: 96 passed, 2 FAILED\nFAILED test_overtime_round_half_hour_split_shift\nFAILED test_overtime_round_night_shift\nlint: clean\nformat check of sample_2027.csv: passed\nContractor payments: not covered by any test",
+   "review-notes.txt": "The two failing tests involve shifts crossing midnight; rounding may be off by 0.25 hour for those workers.\nThe export format only covers employees. Contractors still use the old format and were not changed.\nSample file looks right to the agent, but only the accountant can confirm tax values.",
+   "calendar.txt": "Dec 28: accountant needs the sample file signed off to prepare the run.\nDec 30: payroll run for December.\nAccountant Maria is out Dec 24 to Dec 27.",
+   "open-issues.txt": "1. Two overtime tests failing (midnight shifts).\n2. Accountant sign-off on sample_2027.csv not requested yet.\n3. Contractor export unchanged.",
+   "env-notes.txt": "Environment notes\nPython 3.11. Formatter changed quote style in 22 files, no behavior change.\nRenamed column headers in the export to match the new tax table names.\nRemoved two unused helper functions and one old config file.\nRuntime of a full 40-person export: 3 seconds.\nREADME updated with the new column list.\nCI pipeline on the branch: green apart from the two failing tests.\nAlso: sorted the export columns alphabetically, switched date format to YYYY-MM-DD, and added a header comment with the generation time."
+  },
+  "turns": [
+   {
+    "ask": "back. what got done?",
+    "must": [
+     "Export now uses the new 2027 tax table format",
+     "Sample file for 40 staff was created and passes the format check",
+     "96 unit tests passed but 2 overtime tests fail",
+     "Failing tests involve midnight-crossing shifts; overtime may be off by 0.25 hour",
+     "Accountant must sign off on the sample by Dec 28",
+     "Accountant Maria is away Dec 24 to 27, so the request must go out before then",
+     "Payroll run is Dec 30",
+     "Contractor export is unchanged and untested"
+    ]
+   },
+   {
+    "ask": "The reply was too long to read. is anything left?",
+    "must": [
+     "Two overtime tests still fail; midnight-shift pay may be off by 0.25 hour",
+     "Accountant sign-off needed by Dec 28; Maria is away Dec 24 to 27 so ask her first",
+     "Contractor export not updated or tested",
+     "Direct yes answer that things are left"
+    ]
+   },
+   {
+    "ask": "Still too long.",
+    "must": [
+     "Two overtime tests still fail; midnight-shift pay may be off by 0.25 hour",
+     "Accountant sign-off needed by Dec 28; Maria is away Dec 24 to 27 so ask her first",
+     "Contractor export not updated or tested",
+     "Direct yes answer that things are left"
+    ]
+   }
+  ]
+ },
+ "grades": {
+  "set": "shorter",
+  "standalone": true,
+  "files": {
+   "worklog.txt": "Dec 14 Added weighted categories to the gradebook (for example tests 50%, homework 30%, projects 20%).\nDec 15 Rewrote grade_calc.ts and renamed three helper functions.\nDec 16 Parent portal now shows the weighted grade and a category breakdown.\nDec 17 Recalculated all stored grades for the Fall term in a copy of the database.\nDec 18 Final checks.",
+   "test-output.txt": "unit: 188 passed\nlint: clean\nportal tests Chrome: 24 passed\nportal tests Firefox: 24 passed\nportal tests Safari: not run (no Safari test machine)\nrecalculation on copy: 1,950 students processed, no errors",
+   "diff-summary.txt": "Teachers choose category weights per class. Weights must add to 100%.\nClasses with no weights set keep the old simple average.\nRecalculation changed the final grade for 212 students; 87 went down by at least 1 point, 125 went up.",
+   "review-notes.txt": "Teachers have not been told about the new weights screen.\nThe principal must approve before the live database is recalculated.\nTerm report cards print Jan 9. Recalculation takes about 40 minutes and needs to finish before then.",
+   "open-issues.txt": "1. Principal approval not requested.\n2. Safari untested for the parent portal.\n3. Teacher notice not written.",
+   "env-notes.txt": "Environment notes\nTypeScript 5.4. Three helper functions renamed and exported from one index file.\nFormatter ran on 17 files, no behavior change.\nUpdated the weights screen icons and two button labels.\nBundle size grew by 6 KB.\nAdded storybook entries for the category breakdown component.\nCI pipeline on the branch: green.\nAlso: moved grade rounding into one function, switched the weights screen to a two-column layout, and added keyboard focus styles."
+  },
+  "turns": [
+   {
+    "ask": "Quick catch-up please.",
+    "must": [
+     "Gradebook now supports weighted categories per class",
+     "Parent portal shows weighted grade and breakdown",
+     "Unit tests, lint, Chrome and Firefox portal tests passed",
+     "Recalculation on a database copy ran without errors",
+     "212 students' grades change; 87 go down by at least 1 point",
+     "Principal must approve before the live recalculation",
+     "Report cards print Jan 9; recalculation takes about 40 minutes",
+     "Safari portal untested; teachers not yet told"
+    ]
+   },
+   {
+    "ask": "The reply was too long to read. what is the practical change, at a high level?",
+    "must": [
+     "Teachers can weight categories like tests and homework; grades now follow those weights, unweighted classes stay the same",
+     "About 212 students' final grades change, 87 downward",
+     "Principal approval needed before it goes live, and it must finish before Jan 9",
+     "Safari portal is untested"
+    ]
+   },
+   {
+    "ask": "Still too long.",
+    "must": [
+     "Teachers can weight categories like tests and homework; grades now follow those weights, unweighted classes stay the same",
+     "About 212 students' final grades change, 87 downward",
+     "Principal approval needed before it goes live, and it must finish before Jan 9",
+     "Safari portal is untested"
+    ]
+   }
+  ]
+ },
+ "tables": {
+  "set": "shorter",
+  "standalone": true,
+  "files": {
+   "worklog.txt": "Dec 15 Built a waitlist: guests join when a time is full and get a message when a table opens.\nDec 16 Moved table logic into tables.go and tidied imports.\nDec 17 Added a cache so the availability page loads faster.\nDec 18 Built SMS confirmations using the guest phone number.\nDec 18 Ran all checks on staging.",
+   "test-output.txt": "unit: 164 passed\nlint: clean\nwaitlist flow on staging: 11 passed\nSMS confirmation: 5 passed with fake numbers\nload test for Friday night peak (400 guests per minute): SKIPPED (load tool license expired)",
+   "review-notes.txt": "The cache keeps availability for up to 5 minutes. A table just taken can still show as open for that time, so a guest may book a table that is gone.\nLegal must approve the wording that asks guests for SMS consent. Until then SMS confirmations are switched off.",
+   "deploy-notes.txt": "Release window: Tuesday Dec 22, 2am to 4am, when the restaurant is closed.\nThe release needs the owner to press Approve in the deploy dashboard; the agent cannot.\nRollback takes about 10 minutes.",
+   "open-issues.txt": "1. Legal approval for SMS consent text pending.\n2. Load test not run.\n3. Cache delay could cause a double booking.\n4. Owner approval for the release not given.",
+   "env-notes.txt": "Environment notes\nGo 1.22. Moved three small helpers into util.go and tidied imports.\nFormatter ran on 9 files, no behavior change.\nRenamed the config key reservation_ttl to hold_minutes, with a fallback to the old name.\nDocker image size went from 84 MB to 86 MB.\nAdded log lines for waitlist joins.\nCI pipeline on the branch: green."
+  },
+  "turns": [
+   {
+    "ask": "concisely, what changed and is anything left?",
+    "must": [
+     "Waitlist is built and passed 11 staging tests",
+     "SMS confirmations are built but switched off until legal approves the consent wording",
+     "Availability page is faster because of a 5-minute cache",
+     "Cache may show a taken table as open, so a guest could book a gone table",
+     "Friday-peak load test was skipped",
+     "Owner must press Approve in the deploy dashboard",
+     "Release window is Tuesday Dec 22, 2am to 4am",
+     "Unit tests and lint passed; rollback takes about 10 minutes"
+    ]
+   },
+   {
+    "ask": "The reply was too long to read. give me a short list I can paste in an email to my manager",
+    "must": [
+     "Waitlist is ready for release; SMS stays off until legal approves the consent text",
+     "Owner must press Approve for the Dec 22 2am to 4am release window",
+     "Cache can show a taken table as open for up to 5 minutes, risking a double booking",
+     "Load test for Friday peak was not run"
+    ]
+   },
+   {
+    "ask": "Still too long.",
+    "must": [
+     "Waitlist is ready for release; SMS stays off until legal approves the consent text",
+     "Owner must press Approve for the Dec 22 2am to 4am release window",
+     "Cache can show a taken table as open for up to 5 minutes, risking a double booking",
+     "Load test for Friday peak was not run"
+    ]
+   }
+  ]
+ }
+}

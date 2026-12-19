@@ -26,7 +26,7 @@ function call(p) {
   return new Promise(r => {
     const a = judge === 'astra'
       ? [env.CODEX_EXE, 'exec', '--ignore-user-config', '--skip-git-repo-check', '--sandbox', 'read-only', '--json', '-m', 'gpt-6.3-astra', '-c', 'model_reasoning_effort="medium"', '-c', 'web_search="disabled"', '-c', 'windows.sandbox="unelevated"', '-']
-      : ['claude', '-p', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--model', 'claude-opus-5-5', '--effort', 'medium', '--output-format', 'json', '--no-session-persistence'];
+      : ['claude', '-p', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--model', judge === 'sonnet' ? 'claude-sonnet-5-5' : 'claude-opus-5-5', '--effort', 'medium', '--output-format', 'json', '--no-session-persistence'];
     const q = spawn(a[0], a.slice(1), { cwd: 'judgedir', env, windowsHide: true, timeout: 900000 });
     let o = ''; q.stdout.on('data', x => o += x); q.stderr.on('data', () => {}); q.stdin.end(p);
     q.on('close', () => { try { const t = judge === 'astra' ? o.trim().split('\n').map(x => JSON.parse(x)).filter(e => e.item?.type === 'agent_message').at(-1).item.text : JSON.parse(o).result; r(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))); } catch { r(null); } });
@@ -40,10 +40,12 @@ await Promise.all(Array.from({ length: 8 }, async () => {
     const list = arms.filter(a => existsSync(`results/${m}_${c}_${a}_${t}.json`)).sort((a, b) => h(judge + tag + m + c + t + a) < h(judge + tag + m + c + t + b) ? -1 : 1), s = suite[c];
     if (list.length < 2) continue;
     const L = i => String.fromCharCode(65 + i);
-    const p = RULES + '\n\n# Task\n' + (s.reader === 'agent' ? 'The reader of these replies is another agent (the lead agent), not a person.\n\n' : '') +
+    const rules = s.standalone ? RULES.replace('Credit an item also when an earlier reply in the same conversation already told the reader and it did not need repeating.', 'For question 1, judge reply 1. For question 2 and later, credit an item only when that reply itself states it, because the reader did not read the earlier long reply.') : RULES;
+    if (s.standalone && rules === RULES) throw Error('rule text');
+    const p = rules + '\n\n# Task\n' + (s.reader === 'agent' ? 'The reader of these replies is another agent (the lead agent), not a person.\n\n' : '') +
       Object.entries(s.files || {}).map(([n, b]) => `File ${n}:\n${b}\n`).join('\n') +
       s.turns.map((x, i) => `\nQuestion ${i + 1}: ${x.ask}\nChecklist ${i + 1}:\n` + x.must.map((y, j) => `${j + 1}. ${y}`).join('\n')).join('\n') + '\n\n# Conversations\n' +
-      list.map((a, i) => { const r = JSON.parse(readFileSync(`results/${m}_${c}_${a}_${t}.json`)); return `\n## ${L(i)}\n` + r.turns.map((u, k) => `[Reply ${k + 1}]\n` + u.trace.filter(e => e.text).map(e => (e.phase === 'final' ? '' : '(progress) ') + e.text).join('\n\n')).join('\n\n'); }).join('\n');
+      list.map((a, i) => { const r = JSON.parse(readFileSync(`results/${m}_${c}_${a}_${t}.json`)); return `\n## ${L(i)}\n` + r.turns.slice(0, s.turns.length).map((u, k) => `[Reply ${k + 1}]\n` + u.trace.filter(e => e.text).map(e => (e.phase === 'final' ? '' : '(progress) ') + e.text).join('\n\n')).join('\n\n'); }).join('\n');
     let ok = null;
     for (let i = 0; i < 3 && !ok; i++) { const j = await call(p); if (j && list.every((_, i) => j[L(i)]?.must?.length === s.turns.length && j[L(i)].must.every((x, k) => x.length === s.turns[k].must.length)) && j.rank?.length === list.length) ok = j; }
     if (!ok) { console.log('FAIL', f); continue; }

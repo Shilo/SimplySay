@@ -5,6 +5,8 @@
 - [ ] Get GPT-6.2 Sol and Claude Haiku to keep every needed fact. They still keep 5 to 9 points fewer than with no skill on new tasks. Test on those two first, then confirm on a fresh case set.
 - [ ] Analyze the randomized Claude trial after January 2, 2027 (private, in the owner's tracking folder). Split at the switch from `i1` to `j1` on December 19.
 - [ ] Optional: add a shorter level. Start from `g5` (about 95 words) and measure it on fresh tasks against no skill. See the [plan](docs/versions.md#if-we-add-a-length-setting).
+- [ ] End-of-task reports: test only the bold-label ban from [`k2`](docs/shorter.md) on Haiku and Sol. `k2` as a whole lost 13 points of facts on Haiku. `/shorter` was not shipped; a new version must keep each item's consequence.
+- [ ] Recheck real use once the trial has more `j1` sessions: do end-of-task reports still get "too much text"?
 - [ ] Decide whether Claude subagents should get the text, and how to handle the host's "say what you're doing" reminder.
 
 **Update, December 16, 2026.** The skill was rewritten after a [comparison with other brevity skills](docs/rival-comparison.md). It keeps more facts than `bare` and adds words only where the question needs them. `setup` loads it in every new session. Sections below describe the earlier wording. Still open:

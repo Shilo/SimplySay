@@ -31,6 +31,19 @@ Every case here is invented. The cases copy the shape of failures seen in one pe
 - `judgments.jsonl` has the grades. Two judges (GPT-6.3 Astra and Claude Opus 5.5, both at medium effort) graded every arm of one model, case and trial together, with letters shuffled per judge.
 - `live.mjs`, `drive.mjs` and `judge.mjs` ran the tests. They use paid model accounts. Copy them to an empty folder outside every project, with `arms/` and the case files beside them.
 
+## Shorter and end-of-task reports
+
+[Results](../../docs/shorter.md). `cases-shorter.json` has five invented end-of-task cases; `cases-shorter-t1.json` and `cases-shorter-fu.json` hold the checklists for the first reply and the follow-ups. `branch.mjs` runs one `j1` first reply, then forks the session into a plain "too much text" follow-up (`j1plain`) and a `/shorter` follow-up (`j1short`). The judges were Claude Opus 5.5 and Claude Sonnet 5.5 (`judge.mjs sonnet`).
+
+```sh
+node tests/realuse/report.mjs shorter-t1 sh-t1 off,k1,j1plain
+node tests/realuse/report.mjs shorter-t1 sh-t2 k2,j1plain
+node tests/realuse/report.mjs shorter-fu sh-fu2 j1plain,j1short
+node tests/realuse/report.mjs held4 sh-h4 j1,k2
+```
+
+The report counts words over all turns of a conversation; [the results page](../../docs/shorter.md) gives words per reply.
+
 ## How each agent got the text
 
 `live.mjs` delivers each text the way a real install does, in a throwaway home:
