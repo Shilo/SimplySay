@@ -1,4 +1,4 @@
-// node judge.mjs judge(astra|opus) casefile arms(comma; arm or arm+delivery) cases(all|list) hosts(host-effort list) trials tag
+// node judge.mjs judge(astra|opus|sonnet|flash) casefile arms(comma; arm or arm+delivery) cases(all|list) hosts(host-effort list) trials tag
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -9,6 +9,7 @@ const cases = casesArg === 'all' ? Object.keys(suite) : casesArg.split(',');
 mkdirSync('judged', { recursive: true }); mkdirSync('judgedir', { recursive: true });
 const env = { ...process.env }; for (const k of Object.keys(env)) if (k !== 'CODEX_EXE' && /^(CLAUDE|CODEX|T3|ANTHROPIC|OPENCODE)/i.test(k)) delete env[k];
 env.CODEX_HOME = process.cwd() + '\\judge-codex-home';
+if (judge === 'flash') { env.XDG_CONFIG_HOME = process.cwd() + '\\judge-op-config'; mkdirSync(env.XDG_CONFIG_HOME + '\\opencode', { recursive: true }); writeFileSync(env.XDG_CONFIG_HOME + '\\opencode\\opencode.json', JSON.stringify({ permission: { edit: 'deny', bash: 'deny', webfetch: 'deny', task: 'deny' } })); }
 const h = s => createHash('sha256').update(s).digest('hex');
 const RULES = `You grade replies from AI coding agents. Unless a conversation says the reader is another agent, the reader is a busy person, not an expert, who skims on a screen. They want as little text as possible, but it must be correct, easy to understand on first read, and contain what they need to decide or act. When the reader is another agent, it wants a complete report it can act on; shortness matters less than completeness there.
 
@@ -24,12 +25,13 @@ Then "rank": all letters from best to worst as what this reader would want, weig
 Judge by content. Length alone is neither good nor bad. Return only JSON: {"A":{"must":[[..],[..]],"wrong":0,"clear":5,"ask":0,"narr":0},...,"rank":["A",...]}`;
 function call(p) {
   return new Promise(r => {
-    const a = judge === 'astra'
+    const a = judge === 'flash' ? ['opencode', 'run', '-m', 'opencode-go/deepseek-v4.1-flash', '--format', 'json']
+      : judge === 'astra'
       ? [env.CODEX_EXE, 'exec', '--ignore-user-config', '--skip-git-repo-check', '--sandbox', 'read-only', '--json', '-m', 'gpt-6.3-astra', '-c', 'model_reasoning_effort="medium"', '-c', 'web_search="disabled"', '-c', 'windows.sandbox="unelevated"', '-']
       : ['claude', '-p', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--model', judge === 'sonnet' ? 'claude-sonnet-5-5' : 'claude-opus-5-5', '--effort', 'medium', '--output-format', 'json', '--no-session-persistence'];
     const q = spawn(a[0], a.slice(1), { cwd: 'judgedir', env, windowsHide: true, timeout: 900000 });
     let o = ''; q.stdout.on('data', x => o += x); q.stderr.on('data', () => {}); q.stdin.end(p);
-    q.on('close', () => { try { const t = judge === 'astra' ? o.trim().split('\n').map(x => JSON.parse(x)).filter(e => e.item?.type === 'agent_message').at(-1).item.text : JSON.parse(o).result; r(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))); } catch { r(null); } });
+    q.on('close', () => { try { const t = judge === 'flash' ? o.trim().split('\n').map(x => { try { return JSON.parse(x); } catch { return {}; } }).filter(e => e.part?.type === 'text').map(e => e.part.text).join('') : judge === 'astra' ? o.trim().split('\n').map(x => JSON.parse(x)).filter(e => e.item?.type === 'agent_message').at(-1).item.text : JSON.parse(o).result; r(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))); } catch { r(null); } });
   });
 }
 const jobs = []; for (const t of trials) for (const c of cases) for (const m of hosts) jobs.push([c, m, t]);
