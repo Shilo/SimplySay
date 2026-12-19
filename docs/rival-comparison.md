@@ -4,6 +4,8 @@
 
 December 16, 2026 · [Replies, grades and scripts](../tests/rivals/README.md) · [Current skill](../skills/simplysay/SKILL.md)
 
+> This comparison measured `i1`. On December 19 it was replaced by `j1`, which keeps more facts on tool-heavy tasks but uses more words. See [real-use results](real-use-results.md#fixing-the-lost-facts-j1).
+
 **In the final test, SimplySay gave shorter, clearer replies than every rival, with about the same facts.** It used 62% fewer words than no instructions and kept 96% of needed facts.
 
 ## Final test

@@ -67,11 +67,13 @@ All drafts are in [policies.json](../tests/rivals/policies.json). Older wordings
 
 | Level | Start from | Expect |
 | --- | --- | --- |
-| Strict | `bare` | About 16 words. Loses about 9% of needed facts, or 13% to 16% on Haiku and DeepSeek. |
-| Normal (default) | `j1` | About 124 words on tool-heavy tasks. |
+| Strict | `i1` | About 72 words on tool-heavy tasks. Leaves out 10 to 17 more needed facts in 100 than no skill. |
+| Short | `g5` (in [tests/realuse/arms](../tests/realuse/arms/g5.md)) | About 95 words. Matched no skill on 7 older tasks, lost about 4 points on 10 others. Not yet tested on fresh tasks. |
+| Normal (default) | `j1` | About 124 words on tool-heavy tasks. Leaves out about 2 more needed facts in 100 than no skill. |
 
 `g4` and `d14` are too close to `i1` to be worth their own level.
 
+- **The length trade-off is in [real-use results](real-use-results.md#fixing-the-lost-facts-j1).** Every shorter wording tried so far lost facts on tool-heavy tasks. Measure any new level on fresh tasks against no skill, not only against `j1`.
 - **Try a better Strict first.** Keep the list in `i1` of facts that must stay and its rule for risky steps. Lower only the sizes, for example 10 words for yes or no, 6 per item and 25 for a status. This is untested. Aim for about 20 words and at least 95% of facts.
 - **Give each level its own complete text.** One text with “if strict” rules makes every agent read rules it must ignore.
 - **Choose the level at setup**, for example `setup --level strict`, and let a person change it in chat.

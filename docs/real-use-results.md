@@ -158,6 +158,20 @@ On the two earlier fresh sets, `j1` kept 84.6% against 84.7% with no skill, and 
 
 **What's still wrong.** Claude Opus, Sonnet, Astra and Flash are at or near no-skill level. GPT-6.2 Sol and Claude Haiku still leave out about 5 to 9 needed facts in 100 on new tasks, every time we tested. A version with no size targets made replies 40% longer and didn't fix them. Wrong claims are a little higher than with `i1`, but lower than with no skill.
 
+**Length against facts.** Every wording that kept more facts was also longer. This is the trade-off on the 8 fresh tasks of the second set, on 8 model settings:
+
+| Text | Words per reply | Needed facts kept | Fewer words than no skill |
+| --- | ---: | ---: | ---: |
+| `i1` (old) | 71 | 76.8% | 68% |
+| `g10` (`j1` without the file check) | 122 | 86.8% | 44% |
+| **`j1`** (tested as `g13`) | **127** | **88.8%** | **42%** |
+| `g12` (no size targets) | 174 | 90.1% | 21% |
+| No skill | 219 | 90.9% | |
+
+- **`j1` is a big step back in length from `i1`.** It cuts about 40% of words instead of about 65%. That's the price of keeping facts.
+- **The file check and the yes-or-no rule cost almost nothing.** They added about 5 words and 2 points of facts over `g10`.
+- **Two shorter wordings did well on the older tasks only.** `g3` and `g5` change only one paragraph of `i1`. They used about 95 words and matched no skill on the 7 older held-out tasks, but lost about 4 points on the 10 practice tasks. They never ran on fresh tasks. They're the best start for a shorter level.
+
 **Decision: ship `j1`.** GPT-6.2 Sol, DeepSeek V4.1 Flash and Claude Opus each reviewed the data and voted to replace `i1` with `j1`. All three said it doesn't yet meet the goal of no lost facts on Sol and Haiku.
 
 ## Limits

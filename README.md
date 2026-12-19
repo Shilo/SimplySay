@@ -16,7 +16,7 @@ After a one-time setup, they load at the start of every session. Risks, deadline
 - **Ask for detail when you need it.** Get the steps, evidence or calculations without a recap of the whole session.
 - **Keep the work intact.** The instructions apply only to chat with people. Code, files, copy-ready text, structured output and internal handoffs stay outside their scope.
 
-In [live tests on four models](#what-changed-in-testing), replies had **62% fewer words**, kept 96% of the facts people needed and were easier to read than every other brevity skill in the final test. [See real replies side by side](#before-and-after).
+In [new tool-heavy tests on eight model settings](docs/real-use-results.md#fixing-the-lost-facts-j1), replies had **39% fewer words** than with no instructions, kept 87% of the facts people needed (89% without) and were clearer. The earlier, shorter text cut 62% on chat questions but lost more facts on tool-heavy work. [See real replies side by side](#before-and-after).
 
 ## Install it once
 
