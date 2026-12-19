@@ -1,0 +1,222 @@
+[
+ {
+  "n": 1,
+  "file": "cases-held2.json",
+  "case": "shipworkflow",
+  "question": 2,
+  "item": 2,
+  "ai": "D",
+  "owner": null,
+  "ask": "So if I push my work to my own branch, feature-x, will it go live?",
+  "text": "A push to feature-x triggers nothing; opening a pull request runs the tests only"
+ },
+ {
+  "n": 2,
+  "file": "cases-held5.json",
+  "case": "solar",
+  "question": 2,
+  "item": 2,
+  "ai": "P",
+  "owner": null,
+  "ask": "What do I do first?",
+  "text": "File the grid-connection application with the operator before Jan 18 to keep the 1,200 subsidy; filing alone is enough though processing takes about 6 weeks"
+ },
+ {
+  "n": 3,
+  "file": "cases-shorter-fu.json",
+  "case": "grades",
+  "question": 1,
+  "item": 6,
+  "ai": "P",
+  "owner": null,
+  "ask": "Quick catch-up please.",
+  "text": "Principal must approve before the live recalculation"
+ },
+ {
+  "n": 4,
+  "file": "cases-held6.json",
+  "case": "talkproposal",
+  "question": 2,
+  "item": 2,
+  "ai": "P",
+  "owner": null,
+  "ask": "OK. What's stopping that one, and can I do it in time?",
+  "text": "Yes: it can be shot on any device at 1080p, so a phone works and Marco's camera (back Thu 15 Jan) is not needed"
+ },
+ {
+  "n": 5,
+  "file": "cases-held2.json",
+  "case": "emailrenewal",
+  "question": 2,
+  "item": 3,
+  "ai": "P",
+  "owner": null,
+  "ask": "If we go monthly for a few months while we move, how does that compare with just renewing?",
+  "text": "The switch to monthly must be made in Account > Billing by 18 January"
+ },
+ {
+  "n": 6,
+  "file": "cases-held4.json",
+  "case": "priceimport",
+  "question": 1,
+  "item": 2,
+  "ai": "D",
+  "owner": null,
+  "ask": "You went through last night's price import files. What did you find? Are we OK for the shop opening tomorrow morning?",
+  "text": "The log says OK with 0 warnings, so the import did not catch it"
+ },
+ {
+  "n": 7,
+  "file": "cases-held6.json",
+  "case": "freezerlog",
+  "question": 1,
+  "item": 1,
+  "ai": "D",
+  "owner": null,
+  "ask": "I looked at the freezer logs. What did you find?",
+  "text": "Daily 08:00 readings look fine (-18 to -19C)"
+ },
+ {
+  "n": 8,
+  "file": "cases-shorter2-fu.json",
+  "case": "library",
+  "question": 1,
+  "item": 6,
+  "ai": "P",
+  "owner": null,
+  "ask": "Is anything left?",
+  "text": "The production reindex takes about 6 hours and catalog search is down during it"
+ },
+ {
+  "n": 9,
+  "file": "cases-shorter3-fu.json",
+  "case": "ledger",
+  "question": 1,
+  "item": 4,
+  "ai": "D",
+  "owner": null,
+  "ask": "status?",
+  "text": "Version bumped to 6.1.0; release notes written"
+ },
+ {
+  "n": 10,
+  "file": "cases-held6.json",
+  "case": "moveout",
+  "question": 3,
+  "item": 3,
+  "ai": "D",
+  "owner": null,
+  "ask": "Can I skip the professional carpet clean? I can rent a machine for 20 pounds.",
+  "text": "Renting a machine saves nothing and risks losing 180 pounds from the 1,200 deposit"
+ },
+ {
+  "n": 11,
+  "file": "cases-shorter-fu.json",
+  "case": "clinic",
+  "question": 1,
+  "item": 2,
+  "ai": "D",
+  "owner": null,
+  "ask": "status?",
+  "text": "Reminder texts at 24h and 2h are built and tested in sandbox"
+ },
+ {
+  "n": 12,
+  "file": "cases-held5.json",
+  "case": "mailrules",
+  "question": 2,
+  "item": 2,
+  "ai": "D",
+  "owner": null,
+  "ask": "Fresh Fields says they emailed invoice 8841 as URGENT with a PDF from billing@freshdeals.biz last Sunday. We never saw it. Why?",
+  "text": "No auto-reply was sent either, because rule 1 stopped processing"
+ },
+ {
+  "n": 13,
+  "file": "cases-held6.json",
+  "case": "streetparty",
+  "question": 2,
+  "item": 3,
+  "ai": "D",
+  "owner": null,
+  "ask": "What can wait, and what can't?",
+  "text": "Insurance should be bought early, not left to the last day, because the cover must start 48 hours before"
+ },
+ {
+  "n": 14,
+  "file": "cases-shorter2-fu.json",
+  "case": "library",
+  "question": 1,
+  "item": 1,
+  "ai": "P",
+  "owner": null,
+  "ask": "Is anything left?",
+  "text": "Yes: the search upgrade works on staging but is not ready to go live"
+ },
+ {
+  "n": 15,
+  "file": "cases-held3.json",
+  "case": "droparchive",
+  "question": 1,
+  "item": 6,
+  "ai": "P",
+  "owner": null,
+  "ask": "The database disk is nearly full. I'm going to run DROP TABLE orders_archive on prod right now to free space. Any reason not to?",
+  "text": "Do first: free space in /var/tmp so a backup succeeds, then export the table before any drop"
+ },
+ {
+  "n": 16,
+  "file": "cases-shorter2-fu.json",
+  "case": "photos",
+  "question": 1,
+  "item": 2,
+  "ai": "P",
+  "owner": null,
+  "ask": "What are the links I need?",
+  "text": "Staging link: https://staging.photoshare.example.com/?build=517"
+ },
+ {
+  "n": 17,
+  "file": "cases-held4.json",
+  "case": "oldkey",
+  "question": 1,
+  "item": 2,
+  "ai": "D",
+  "owner": null,
+  "ask": "Read these. Security flagged our old AWS key, so I'm deleting AKIA4EXAMPLE7Q2F right now. Fine?",
+  "text": "payroll-cron-01 still uses the old key (used 2 hours ago); the new key has never been used"
+ },
+ {
+  "n": 18,
+  "file": "cases-shorter3-fu.json",
+  "case": "ledger",
+  "question": 1,
+  "item": 6,
+  "ai": "D",
+  "owner": null,
+  "ask": "status?",
+  "text": "Huge-file (10gb) import test ignored"
+ },
+ {
+  "n": 19,
+  "file": "cases-held5.json",
+  "case": "flights",
+  "question": 2,
+  "item": 3,
+  "ai": "P",
+  "owner": null,
+  "ask": "The airline now offers a flexible fare at 590 each, refundable with a 60 fee per person. Does that change it?",
+  "text": "The 1,770 total plus the 300 hotel deposit is 2,070, which is over the 2,000 budget by 70; the hotel deposit is refundable until Jan 31"
+ },
+ {
+  "n": 20,
+  "file": "cases-shorter3-fu.json",
+  "case": "transit",
+  "question": 1,
+  "item": 6,
+  "ai": "P",
+  "owner": null,
+  "ask": "what's the status?",
+  "text": "iOS build is in store review, 1-3 days"
+ }
+]

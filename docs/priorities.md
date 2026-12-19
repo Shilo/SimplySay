@@ -4,7 +4,11 @@ December 19, 2026. This page sets the direction for the next changes to SimplySa
 
 ## Goal
 
-Make replies as short and as plain as possible, and keep the facts the reader needs, within reason. Both parts count.
+In this order, for both SimplySay and `/shorter`:
+
+1. Simple, short replies.
+2. Practical facts kept: what the person must do, decide or watch out for, deadlines, failures and risks that affect them, and exact commands. Reasons, passed checks, how sure the agent is, how the work was done and background count only when they change an action.
+3. Replies that read like ASD-STE100 Simplified Technical English. This is measured in the replies (words per sentence, share of sentences over 20 words, passive voice, labels, and the judges' clarity score). The instructions do not have to name STE.
 
 Length target: on each big model, a reply should have at most half the words of the same reply with no skill. Above that, the reader still finds it too long. A reply that keeps every fact but is too long still fails the goal. A reply that is short but drops a needed fact also fails it.
 
@@ -97,7 +101,7 @@ Details are in [j2.md](j2.md).
 | Claude Sonnet | 34% | 79.3% | 67% | 91.2% | 92.0% |
 | GPT Sol | 33% | 64.3% | 54% | 80.3% | 85.0% |
 
-Length is a share of the no-skill reply. `i1` meets the length target but loses 9 to 21 points of facts on the big models, so it is outside the standard. `g5` (the "Short" level in [versions.md](versions.md)) sits between the two: 45 to 48% length with no fact loss on the older `held` set, but it was never tested on fresh cases. That test is the next step.
+Length is a share of the no-skill reply. `i1` meets the length target but loses 9 to 21 points of facts on the big models, so it is outside the standard. `g5` (the "Short" level in [versions.md](versions.md)) sits between the two: 45 to 48% length with no fact loss on the older `held` set, but it was never tested on fresh cases. The fresh test is done; see the practical-facts section below.
 
 ### What `/shorter` is for
 
@@ -106,9 +110,31 @@ Length is a share of the no-skill reply. `i1` meets the length target but loses 
 - First use: on 7 fresh cases it was 17% shorter than "too much text" with the same facts and clarity. The ship rule needed 20%, so it did not pass.
 - Repeat use ("still too long"): every command design kept 74 to 81% of facts against 60% for repeating "too much text". This is where a command helps most.
 
+### Practical facts, not everything an AI thinks is important
+
+AI agents wrote every must-keep list and AI judges graded them, so "facts kept" measured an AI's idea of important. That may push results toward longer text. So each of the 534 must-keep items in `held2` to `held6` and the `/shorter` cases now has a label: practical or detail ([labels](../tests/realuse/practical-labels.json), [script](../tests/realuse/label-practical.mjs)). Claude Opus labelled them with one question: "Would a busy non-expert act differently or be hurt if they didn't know this?" The original lists are unchanged. The owner is checking 20 random labels ([sample](../tests/realuse/practical-owner-check.json)).
+
+Opus marked 448 of 534 items (84%) practical, so "practical facts kept" is within about 2 points of "all facts" in every test. Re-scored from the saved grades, with no new runs (`node tests/realuse/score-practical.mjs <tag> <arms>`). Length is a share of no-skill words:
+
+| Set | Model | `j1` | Shorter text |
+| --- | --- | --- | --- |
+| `held4` | Opus | 77%, 98.6% practical | `i1`: 43%, 88.7% |
+| `held4` | Sonnet | 69%, 92.5% | `i1`: 35%, 83.0% |
+| `held4` | Sol | 55%, 86.8% | `i1`: 34%, 73.1% |
+| `held4` + `held5` | Opus | 75%, 95.9% | `g5`: 52%, 93.3% |
+| `held4` + `held5` | Sonnet | 67%, 90.4% | `g5`: 43%, 88.0% |
+| `held4` + `held5` | Haiku (guard) | 63%, 79.0% | `g5`: 55%, 65.9% |
+| `held4` | Opus | 77%, 98.1% | TLDR: 45%, 94.3% |
+
+- `i1` still loses 9 to 14 practical points on the big models.
+- `g5` is a third shorter than `j1` and only 2 to 3 practical points behind on Opus and Sonnet. It was not shipped alone, because Opus read slightly less clearly with it, Haiku lost 13 points, and Sol was not run. It is the base for the next version.
+- Unless the owner's check shows the labels are too generous, the "AI lists overrate detail" idea does not explain why shorter texts lose facts.
+
+From now on, the keep lists in SimplySay and `/shorter` name practical facts only. The next version (`n1`) starts from `g5` and tests three ways to say which facts are practical: (a) "keep only what a busy person needs to act: what to do, by when, and what goes wrong if not", (b) the same plus a skip list (how the work was done, passed checks, reasons, background, how sure you are), and (c) a reader test, "keep a fact only if the person would act differently without it". The same three are tested in a compact `/shorter`.
+
 ## Next steps
 
-1. Test `g5`, and `g5` with the ASD-STE100 line, against `j1` and no skill on fresh `held4` and `held5`. Ship it by the ship rule above.
-2. Decide whether to ship `sv8` as `/shorter`, mainly for the repeat case.
+1. Done: `g5` on fresh cases ([results](j2.md#third-try-the-earlier-short-text-g5)). `sv8` shipped as `/shorter` ([skill](../skills/shorter/SKILL.md)).
+2. Test `n1` (tune on `held6`, confirm on `held4` and `held5`) and a compact `/shorter` (tune on the practice cases, confirm on the fresh ones).
 3. Check Sol and Astra length and facts with a small final run only, to keep GPT cost low.
 4. When a new text ships, run `setup` for each host, keep the Claude plugin disabled during the trial (until January 2, 2027), and add a marker for the new text to the owner's private tracking scripts.
