@@ -4,6 +4,8 @@ December 19, 2026. This page sets the direction for the next changes to SimplySa
 
 ## Goal
 
+**In one line:** the person gets every practical fact in the fewest, simplest words, so they can understand and act as fast as possible with the least mental effort. Every rule, format and test serves this line.
+
 In this order, for both SimplySay and `/shorter`:
 
 1. Simple, short replies.
