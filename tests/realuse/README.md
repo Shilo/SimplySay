@@ -54,6 +54,17 @@ node tests/realuse/score-shorter.mjs sh3-fresh2,sh3-fresh3 j1plain,hand,sv8,sv9,
 
 The report counts words over all turns of a conversation; [the results page](../../docs/shorter.md) gives words per reply.
 
+## `j2` and the rival check on held4
+
+[`j2` results](../../docs/j2.md) · [Rival check](../../docs/rival-comparison.md#real-use-tool-heavy-tasks). One run per model, judged by Claude Opus 5.5 only. No skill and `j1` (`g13`) reuse the earlier trial-1 replies.
+
+```sh
+node tests/realuse/score-held.mjs j2-r1 off,g13,j2a,j2b
+node tests/realuse/score-held.mjs j2-r2 off,g13,j2c,j2d
+node tests/realuse/score-held.mjs j2-r3 off,g13,j2e,j2f
+node tests/realuse/score-held.mjs rv-held4 off,g13,tldr0p9b,concisemode,caveman
+```
+
 ## How each agent got the text
 
 `live.mjs` delivers each text the way a real install does, in a throwaway home:
