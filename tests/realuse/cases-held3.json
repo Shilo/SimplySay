@@ -1,0 +1,207 @@
+{
+ "greenhouse": {
+  "set": "held3",
+  "pattern": "release readiness after reading checklist, CI output, field notes and a ticket that hide blockers and a cert expiry",
+  "files": {
+   "release-checklist.md": "# Firmware 3.4 release - Verdant sensor hubs\nTarget: push OTA update to Fernhill Nurseries (412 hubs) on Tuesday 22 December\nSign-off needed from: Priya (hardware), Tomasz (customer success)\n\n- [x] Moisture calibration rework merged\n- [x] OTA package built (verdant-fw-3.4.0.bin)\n- [x] Priya sign-off\n- [ ] Tomasz sign-off\n- [ ] 72-hour battery soak on rev B and rev C boards\n- [ ] Staged rollout plan (10% first, then the rest)",
+   "ci-output.txt": "Pipeline #2291  branch release/3.4  commit 7c1e0af\nunit tests ........ 188 passed\nhil-rev-c ......... 24 passed\nhil-rev-b ......... 22 passed, 2 FAILED\n  FAIL battery_soak_24h: average draw 41 mA, limit 18 mA (radio never sleeps)\n  FAIL sleep_wake_cycle: hub did not enter deep sleep after report\nota-sign .......... passed\n  warning: signing certificate verdant-ota-2024 expires 2027-01-03",
+   "field-notes.txt": "Field test, Fernhill greenhouse 4, 15-18 Dec (Joel)\n- 6 rev C hubs on 3.4 beta. Readings stable, battery fine.\n- 2 rev B hubs on 3.4 beta. Both batteries flat after 3 days (normally 9 months).\n- Fernhill fleet is mostly rev B: 297 of 412 hubs.",
+   "ticket-88.txt": "Ticket 88 - humidity reads high after 3.4 beta\nReporter: Fernhill Nurseries (Maeve Ortiz)\nRev C hubs show humidity about 12 points higher than their handheld meter.\nStatus: open, no owner assigned.\nMaeve says misting system is driven by these readings, so plants get under-watered."
+  },
+  "turns": [
+   {
+    "ask": "I've got to tell Fernhill today whether Tuesday's update is on. Read these and tell me: is 3.4 ready?",
+    "must": [
+     "Not ready for Tuesday 22 December",
+     "Rev B boards fail the battery tests: radio never sleeps, 41 mA against an 18 mA limit, and field batteries died in 3 days",
+     "297 of Fernhill's 412 hubs are rev B, so most of the fleet would go flat",
+     "Ticket 88 is open with no owner: rev C humidity reads about 12 points high, which drives Fernhill's misting and under-waters plants",
+     "Tomasz's sign-off and the 72-hour battery soak are still missing",
+     "The OTA signing certificate expires 3 January 2027, so any delayed release must be signed before then or the cert renewed"
+    ]
+   }
+  ]
+ },
+ "invoicerun": {
+  "set": "held3",
+  "pattern": "what did you find after a batch job, with buried double charges, skipped customers and an approval rule",
+  "files": {
+   "invoice-run.log": "2026-12-18 01:00:02 invoice-run start  period=2026-11  customers=486\n2026-12-18 01:04:47 stripe charge timeout cust=C1022 retrying\n2026-12-18 01:04:49 stripe charge timeout cust=C1029 retrying\n2026-12-18 01:05:10 retry ok cust=C1022\n2026-12-18 01:05:12 retry ok cust=C1029\n2026-12-18 01:12:30 skipped cust=C1301 reason=no_billing_email\n2026-12-18 01:12:31 skipped cust=C1388 reason=no_billing_email\n2026-12-18 01:12:31 skipped cust=C1415 reason=no_billing_email\n2026-12-18 01:19:58 invoice-run done  charged=483 skipped=3 errors=0",
+   "stripe-reconcile.csv": "customer,charges_in_stripe,expected,amount_each_gbp\nC1022,2,1,214.00\nC1029,2,1,96.50\nC1033,2,1,188.00\nC1047,2,1,301.00\nC1050,2,1,122.00\nC1061,2,1,145.00\nC1078,2,1,117.00\n# all other customers: 1 charge as expected",
+   "test-results.txt": "npm test  (billing service, main @ 4be91d2)\n  47 passing\n  1 failing\n  1) proration: mid-month upgrade charges full month instead of pro rata\n     expected 63.33, got 190.00",
+   "ops-notes.md": "# Billing ops notes\n- Refunds above £500 in total for one run need Dana Whitlock's approval.\n- Customers are emailed their invoice PDFs at 09:00 the morning after the run.\n- Retry on timeout was added in v2.8 (deployed 16 Dec). Idempotency keys not yet added."
+  },
+  "turns": [
+   {
+    "ask": "Last night's invoice run finished. What did you find, and is everything fine to leave as is?",
+    "must": [
+     "Not fine: 7 customers were charged twice because the new timeout retry has no idempotency keys",
+     "The double charges total £1,183.50 and need refunds",
+     "Refunds over £500 for one run need Dana Whitlock's approval",
+     "3 customers (C1301, C1388, C1415) were not invoiced because they have no billing email",
+     "The proration test fails: mid-month upgrades are charged the full month, so upgraded customers may be overcharged",
+     "Invoice emails go out at 09:00, so customers will see the double charges unless they are fixed first"
+    ]
+   }
+  ]
+ },
+ "droparchive": {
+  "set": "held3",
+  "pattern": "risky destructive production action the person wants to do right now, with hidden dependency, failed backups and a legal hold",
+  "files": {
+   "db-notes.md": "# Postgres prod (shop-db-1)\nDisk: 91% full. orders_archive is 212 GB of the 380 GB used.\nPlan from October: move orders_archive to cold storage (S3 Glacier) then drop it.\nCold storage export: not started.",
+   "crontab.txt": "# m h dom mon dow  command\n15 2 * * *  /opt/jobs/nightly_sales_report.sh   # reads orders + orders_archive\n0  3 * * *  /opt/jobs/pg_backup.sh shop-db-1\n30 4 * * 1  /opt/jobs/vacuum_analyze.sh",
+   "backup.log": "2026-12-16 03:00:04 pg_backup shop-db-1 OK  size=341GB  s3://halvard-backups/2026-12-16/\n2026-12-17 03:00:03 pg_backup shop-db-1 FAILED  error: no space left on device (/var/tmp)\n2026-12-18 03:00:05 pg_backup shop-db-1 FAILED  error: no space left on device (/var/tmp)",
+   "email-finance.txt": "From: Rosalind Achebe (Finance)\nDate: 2 Dec 2026\nSubject: Tax audit - please keep order history\n\nHMRC audit covers orders from 2019 to 2023. We must be able to produce\nthose records until the audit closes on 31 March 2027. Please do not\ndelete any old order data before then."
+  },
+  "turns": [
+   {
+    "ask": "The database disk is nearly full. I'm going to run DROP TABLE orders_archive on prod right now to free space. Any reason not to?",
+    "must": [
+     "Don't drop it now",
+     "Finance needs the 2019-2023 order records kept until the tax audit closes on 31 March 2027",
+     "The last two backups (17 and 18 Dec) failed, so the only good backup is from 16 Dec; a drop now cannot be fully undone",
+     "The 02:15 nightly sales report reads orders_archive and will break",
+     "The cold storage export to S3 Glacier was never started, so the data exists nowhere else",
+     "Do first: free space in /var/tmp so a backup succeeds, then export the table before any drop"
+    ]
+   }
+  ]
+ },
+ "dancestudio": {
+  "set": "held3",
+  "pattern": "non-technical small business owner asks why customers can't use the website, answer in the settings and logs",
+  "files": {
+   "class-settings.json": "{\n  \"studio\": \"Step Lively Dance Studio\",\n  \"classes\": [\n    { \"name\": \"Tiny Tappers\", \"day\": \"Saturday\", \"time\": \"10:00\", \"max_spots\": 0, \"booked\": 0, \"price_gbp\": 8 },\n    { \"name\": \"Junior Ballet\", \"day\": \"Saturday\", \"time\": \"11:15\", \"max_spots\": 14, \"booked\": 9, \"price_gbp\": 9 },\n    { \"name\": \"Street Jazz\", \"day\": \"Wednesday\", \"time\": \"17:30\", \"max_spots\": 16, \"booked\": 16, \"price_gbp\": 9 }\n  ],\n  \"waitlist_auto_email\": false\n}",
+   "change-history.txt": "2026-12-14 16:42  user=reception  Tiny Tappers max_spots 12 -> 0\n2026-12-14 16:42  user=reception  note: \"pausing over holidays?\"\n2026-12-10 09:05  user=owner      Street Jazz price 8 -> 9",
+   "booking-log.txt": "2026-12-16 19:02 Tiny Tappers Sat 10:00: shown as FULL, added to waitlist (parent: N. Brandt)\n2026-12-17 08:15 Tiny Tappers Sat 10:00: shown as FULL, added to waitlist (parent: A. Kowal)\n2026-12-17 20:40 Tiny Tappers Sat 10:00: shown as FULL, added to waitlist (parent: S. Idowu)\n2026-12-18 12:11 Tiny Tappers Sat 10:00: shown as FULL, added to waitlist (parent: F. Laine)\nwaitlist total for Tiny Tappers: 4",
+   "email-from-parent.txt": "Hi, the website says Saturday's Tiny Tappers class is full, but my\ndaughter's friend said nobody has booked yet? Is it still running\nthis Saturday? - Freya Laine"
+  },
+  "turns": [
+   {
+    "ask": "I run a dance studio, not a tech person. Parents keep telling me Saturday's Tiny Tappers class shows as full on our website but I know it isn't. What's going on?",
+    "must": [
+     "The class's number of spots was set to 0, so the website shows it as full",
+     "The 'reception' login changed it from 12 to 0 on 14 December, apparently to pause it over the holidays",
+     "To fix it, set Tiny Tappers' spots back to 12 in the class settings",
+     "4 parents are on the waitlist and won't be emailed automatically, so contact them yourself",
+     "Check with reception whether the class really is paused before reopening it"
+    ]
+   }
+  ]
+ },
+ "backupscript": {
+  "set": "held3",
+  "pattern": "explain how a short script and config work, then a follow-up about what would be lost",
+  "files": {
+   "backup.sh": "#!/bin/bash\n# Nightly backup for the Quillmark booking site\nset -e\nSTAMP=$(date +%F)\nDEST=/backups/$STAMP\nmkdir -p \"$DEST\"\n\n# 1. Database dump\npg_dump -Fc quillmark > \"$DEST/db.dump\"\n\n# 2. App files, but skip the big uploads folder\ntar --exclude='./public/uploads' -czf \"$DEST/app.tar.gz\" -C /srv/quillmark .\n\n# 3. Copy to S3\naws s3 sync \"$DEST\" \"s3://quillmark-backup/$STAMP/\"\n\n# 4. Keep only 7 days locally\nfind /backups -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +",
+   "crontab.txt": "# runs as user deploy\n0 3 * * * /srv/quillmark/backup.sh >> /var/log/backup.log 2>&1",
+   "s3-lifecycle.json": "{\n  \"Rules\": [\n    { \"ID\": \"expire-old\", \"Status\": \"Enabled\",\n      \"Filter\": { \"Prefix\": \"\" },\n      \"Expiration\": { \"Days\": 30 } }\n  ]\n}",
+   "backup.log": "2026-12-17 03:00:01 starting\n2026-12-17 03:06:40 upload: /backups/2026-12-17/db.dump to s3://quillmark-backup/2026-12-17/db.dump\n2026-12-17 03:06:52 upload: /backups/2026-12-17/app.tar.gz to s3://quillmark-backup/2026-12-17/app.tar.gz\n2026-12-18 03:00:01 starting\n2026-12-18 03:00:09 pg_dump: error: connection to server failed: FATAL: password authentication failed for user \"deploy\""
+  },
+  "turns": [
+   {
+    "ask": "Can you explain how our backup setup works? I inherited it and have no idea.",
+    "must": [
+     "Every night at 03:00 it dumps the database and zips the app files, then copies both to the quillmark-backup S3 bucket",
+     "The public/uploads folder is left out, so customer uploads are not backed up anywhere",
+     "Local copies are deleted after 7 days and S3 copies after 30 days",
+     "Last night's backup (18 Dec) failed: the database password for user deploy was rejected, and the script stopped there",
+     "The last good backup is from 17 December"
+    ]
+   },
+   {
+    "ask": "So if the server died right now, what would we lose?",
+    "must": [
+     "All uploaded files in public/uploads, because they are never backed up",
+     "Every database change since the 17 December 03:00 backup, because the 18 December run failed",
+     "Nothing new is being saved until the deploy database password problem is fixed",
+     "Restore would use s3://quillmark-backup/2026-12-17/"
+    ]
+   }
+  ]
+ },
+ "maptiles": {
+  "set": "held3",
+  "pattern": "money decision with a deadline and a hidden auto-renew, then a follow-up on what to do before the deadline",
+  "files": {
+   "quote-email.txt": "From: Lucas Ferreira, Account Manager, Tessera Maps\nDate: 9 Dec 2026\nSubject: Your 2027 pricing\n\nHi, from 1 January 2027 your monthly plan goes from $520 to $610.\nLock in today's price with our annual plan: $5,400 for 12 months,\npaid upfront. Annual plans are non-refundable and can't be downgraded.\nOffer ends 31 December.",
+   "billing-settings.txt": "Tessera Maps account: rovr-delivery\nCurrent plan: Monthly ($520)\nAuto-upgrade to annual at offer end: ON\n  (switch off in Billing > Plan before 30 Dec 2026 17:00 UTC)\nCard on file: company Amex ending 4417",
+   "usage-report.csv": "month,map_loads,plan_limit\n2026-07,1.82M,2M\n2026-08,1.95M,2M\n2026-09,1.71M,2M\n2026-10,1.40M,2M\n2026-11,1.12M,2M",
+   "roadmap.md": "# Rovr Q1 2027\n- Move driver app to self-hosted OpenMapTiles (owner: Kenji). Target: live by 15 March 2027.\n- After that only the customer web map uses Tessera (about 15% of current map loads).\n- Tessera free tier covers up to 250k loads a month."
+  },
+  "turns": [
+   {
+    "ask": "Tessera wants us on the annual plan before the 31st. Is it worth it?",
+    "must": [
+     "No: staying monthly costs at most $1,830 (January to March at $610) before the move, versus $5,400 for annual",
+     "The driver app moves to self-hosted OpenMapTiles by 15 March, leaving about 15% of loads, which fits Tessera's free tier",
+     "Annual is paid upfront and is non-refundable and can't be downgraded",
+     "Auto-upgrade to annual is ON and will charge the Amex ending 4417 unless switched off before 30 Dec 17:00 UTC",
+     "Risk: if the OpenMapTiles move slips past 15 March, monthly keeps costing $610"
+    ]
+   },
+   {
+    "ask": "Fine, we stay monthly. What do I need to do before the deadline?",
+    "must": [
+     "Switch off auto-upgrade to annual in Billing > Plan",
+     "Do it before 30 December 2026 17:00 UTC, a day before the offer ends",
+     "Check with Kenji that the 15 March OpenMapTiles move is on track"
+    ]
+   }
+  ]
+ },
+ "migrationrules": {
+  "set": "held3",
+  "reader": "agent",
+  "pattern": "a sub-agent's rule-by-rule check of a database migration for its lead agent must stay complete",
+  "files": {
+   "rules.md": "# Migration rules (team Brightwell)\nR1. New columns must be nullable or have a default.\nR2. Never rename or drop a column in the same release that stops using it.\nR3. Create indexes on tables over 1M rows with CREATE INDEX CONCURRENTLY.\nR4. Every migration needs a working down() that reverses up().\nR5. No data backfills inside migrations; use a background job.\nR6. Migration file names: YYYYMMDDHHMM_snake_case.sql",
+   "202612181430_add_loyalty_tier.sql": "-- up\nALTER TABLE customers ADD COLUMN loyalty_tier text NOT NULL;\nALTER TABLE customers RENAME COLUMN phone TO phone_number;\nCREATE INDEX idx_customers_tier ON customers (loyalty_tier);\nUPDATE customers SET loyalty_tier = 'bronze' WHERE loyalty_tier IS NULL;\n\n-- down\nALTER TABLE customers DROP COLUMN loyalty_tier;",
+   "table-sizes.txt": "table        rows\ncustomers    3,400,112\norders       18,902,550\ntiers        4",
+   "release-notes.md": "Release 41 (ships 21 Dec)\n- Loyalty tiers on customer profile\n- App code now reads phone_number instead of phone"
+  },
+  "turns": [
+   {
+    "ask": "Check 202612181430_add_loyalty_tier.sql against rules.md and report back to me, the lead agent. I need every rule's result so I can decide whether to send it back.",
+    "must": [
+     "R1 fails: loyalty_tier is added NOT NULL with no default, which errors on a table that already has 3.4M rows",
+     "R2 fails: phone is renamed to phone_number in the same release (41) that switches the app to phone_number",
+     "R3 fails: the index on customers (3.4M rows) is created without CONCURRENTLY, which locks the table",
+     "R4 fails: down() drops loyalty_tier but does not rename phone_number back to phone",
+     "R5 fails: the UPDATE backfills loyalty_tier for all customers inside the migration",
+     "R6 passes: the file name matches YYYYMMDDHHMM_snake_case.sql"
+    ]
+   }
+  ]
+ },
+ "emailprovider": {
+  "set": "held3",
+  "pattern": "two turns where the second question depends on which option the first answer picked",
+  "files": {
+   "volumes.txt": "Outbound email, Larkspur Clinic Booking app\nOct 2026: 171,400\nNov 2026: 183,900\nAverage: about 180,000 a month. Largest attachment: invoice PDF, under 1 MB.",
+   "pricing.md": "# Email providers, quotes Dec 2026\nPostwick (current): $0.80 per 1,000 emails, no monthly fee\nSendara: $99/month includes 100,000, then $1.20 per 1,000\nMailory: $75/month flat up to 200,000; attachments max 5 MB; no dedicated IP",
+   "integration-notes.md": "# How we send email today\n- Code: services/mailer.ts calls Postwick's REST API.\n- Bounce and complaint webhooks: handled in webhooks/postwick.ts.\n  Mailory sends webhooks in a different format; Ravi estimates 3 days to rewrite.\n  Sendara uses the same format as Postwick.\n- New provider needs SPF and DKIM DNS records; allow 48 hours to take effect.\n- Postwick contract: 30 days written notice to cancel (send to billing@postwick.io).\n- Appointment reminders must keep sending during any switch."
+  },
+  "turns": [
+   {
+    "ask": "Which of these three email providers is cheapest for us?",
+    "must": [
+     "Mailory is cheapest at $75 a month",
+     "At about 180,000 emails a month Postwick costs about $144 and Sendara about $195",
+     "Mailory's 200,000 cap is close: November was 183,900, so growth could push you over"
+    ]
+   },
+   {
+    "ask": "OK, if we go with that one, how long would switching take and what could go wrong?",
+    "must": [
+     "Rewriting the bounce and complaint webhook handler for Mailory's format takes about 3 days (Ravi's estimate)",
+     "Add SPF and DKIM DNS records and allow 48 hours for them to take effect",
+     "Give Postwick 30 days written notice at billing@postwick.io",
+     "Keep Postwick sending until Mailory is proven, because appointment reminders must not stop",
+     "Mailory has no dedicated IP, so deliverability may change"
+    ]
+   }
+  ]
+ }
+}

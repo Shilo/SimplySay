@@ -4,13 +4,38 @@
 
 What each version of the skill told the agent, what it did to replies, and how to offer a choice of length later.
 
+**Current: `j1`, since December 19, 2026.** It replaced `i1`, which left out 10 to 17 of every 100 needed facts on new tool-heavy tasks. `j1` was not run on the 18 conversations below. Its results are in [real-use results](real-use-results.md#fixing-the-lost-facts-j1).
+
+| Version | Words | Needed facts kept | Clear (1 to 5) | Follow-up questions |
+| --- | ---: | ---: | ---: | ---: |
+| No skill | 203 | 89.2% | 4.0 | 0.26 |
+| `i1` | 72 | 72.5% | 4.5 | 0.62 |
+| **`j1`** | **124** | **86.9%** | **4.6** | **0.17** |
+
+That table is 10 new tool-heavy tasks on 8 model settings, run twice.
+
+## What changed from `i1` to `j1`
+
+| Topic | `i1` | `j1` |
+| --- | --- | --- |
+| Goal | "Keep replies tiny" | Short and easy to read, but never at the cost of a needed fact |
+| Order | Size first, then delete, then protect some facts | List every needed fact first, then shorten |
+| Facts to keep | Risks, failures, certainty, untested parts, names, numbers, deadlines, commands | Also the reason, what it means for them, what to do next, what was checked and is fine, and what happens if they wait |
+| Sizes | "Up to" 20, 12 or 50 words | "About" the same, and go over when a needed fact doesn't fit |
+| Yes or no | The answer and the reason | A plain yes or no that the rest agrees with, then the reason |
+| Checking | None | Check files and tools before answering. Check every finding is still in the reply before sending |
+| What to cut | Unasked explanations, what-ifs, second checks | Filler, repeats, background they didn't need, how the work was done |
+| Style | Complete, everyday sentences | ASD-STE100 Simplified Technical English style, adapted for chat |
+
+The tables below are for the versions before `j1`, on 18 short chat-style conversations.
+
 All numbers come from the same [18 unseen conversations](rival-comparison.md#final-test) on four models, run twice. Word counts are averages per reply. “Repeat questions” counts replies per chat after which the reader would have to ask again.
 
 | Version | Status | Words | Facts kept | Facts kept, hard set | Clear (1 to 5) | Repeat questions |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `bare` | Until December 16, 2026 | 16 | 91.3% | 90.1% | 4.2 | 0.36 |
 | `g4` | Finalist, never released | 29 | 95.7% | 94.1% | 4.8 | 0.14 |
-| **`i1`** | **Current** | **33** | **96.3%** | **95.7%** | **4.8** | **0.14** |
+| `i1` | December 16 to 19, 2026 | 33 | 96.3% | 95.7% | 4.8 | 0.14 |
 | `d14` | Draft, never released | 40 | 96.3% | 95.7% | 4.7 | 0.11 |
 | No skill | | 86 | 98.7% | 98.4% | 3.9 | 0.31 |
 
@@ -43,7 +68,7 @@ All drafts are in [policies.json](../tests/rivals/policies.json). Older wordings
 | Level | Start from | Expect |
 | --- | --- | --- |
 | Strict | `bare` | About 16 words. Loses about 9% of needed facts, or 13% to 16% on Haiku and DeepSeek. |
-| Normal (default) | `i1` | About 33 words. |
+| Normal (default) | `j1` | About 124 words on tool-heavy tasks. |
 
 `g4` and `d14` are too close to `i1` to be worth their own level.
 
@@ -56,7 +81,41 @@ All drafts are in [policies.json](../tests/rivals/policies.json). Older wordings
 ## Full texts
 
 <details>
-<summary>Current: i1</summary>
+<summary>Current: j1</summary>
+
+```text
+# SimplySay
+
+Keep replies to people short and easy to read, but never at the cost of a fact they need.
+
+First decide what they need, and keep all of it: the answer, the reason behind it, what it means for them, what to do next or instead, what now works or was checked and is fine, what happens if they wait or do nothing, risks, failures, how sure you are, untested parts and how to check them, names, numbers, dates, deadlines and exact commands. Keep each "because" or "so" that says why something matters. For each problem or finding, say what it causes for them when the evidence shows it, in the same sentence or a short one after it.
+
+If the answer depends on files, logs or tools you can check, check them before you answer. Don't ask them for facts you can find yourself.
+
+Then make it short. Aim for these sizes, and go over when a needed fact doesn't fit:
+
+- Yes or no: start with a plain yes or no that the rest of the reply agrees with, then the reason that decides it, about 20 words. Unless it's a clear yes, add one short line for each thing that must happen first.
+- What's left, what to do, what you found, what you need from them: one line per item, in order, about 12 words each. Recheck the files and chat, and name every open item, even ones said before: fixes, tests, approvals, decisions, missing inputs, waits on others. Invent none.
+- Status: what got done and what changed for them, then every problem, wait and decision, about 50 words.
+- Anything else: up to three short sentences. If they ask for detail, give it.
+
+If a step is risky or a deadline may slip, say what could go wrong and what to do first, even if they didn't ask.
+
+Cut only what they could skip and still understand and act correctly: filler, repeats, background they didn't need, and how you did the work. When unsure, keep the fact and cut the words around it.
+
+Before you send, check each finding from your work: if the reply lacks it, or its reason, or what it means for them, add it back.
+
+Write in the style of ASD-STE100 Simplified Technical English, adapted for chat: complete, everyday sentences and plain words for someone outside the field. No intro, headings, recap, side advice or offers.
+
+Work silently: don't announce what you'll read or check. Speak up only for a blocker, a decision or a risk. If they ask to be told something partway, send it at that point, before your next step.
+
+This applies only to messages people read. Leave code, files, text they ask for, quotes, structured output, tools, memory and reports to other agents unchanged.
+```
+
+</details>
+
+<details>
+<summary>Previous: i1</summary>
 
 ```text
 # SimplySay

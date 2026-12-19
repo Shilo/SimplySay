@@ -1,0 +1,258 @@
+{
+  "pawtrail": {
+    "set": "held4",
+    "pattern": "is-it-ready status after reading several files with buried blockers and a dependent deadline",
+    "files": {
+      "release-plan.md": "# Pawtrail 4.2 release\nTarget: submit to App Store and Google Play on Friday 9 January.\nFeatures: walk route sharing, tip your walker, dark mode.\nMarketing email to 18,000 customers is scheduled for Monday 12 January, 10:00.\nPriya in marketing can move the email with 1 working day notice.\nSign-off needed from: dev lead (Arjun) and QA (Mei).",
+      "test-results.txt": "CI run 1187, branch release/4.2\niOS: 214 tests, 214 passed\nAndroid: 209 tests, 207 passed, 0 failed, 2 skipped\nSKIPPED test_tip_refund (marked skip by Dmitri on 2 Jan: \"flaky, look at later\")\nSKIPPED test_tip_currency (marked skip by Dmitri on 2 Jan)\nOverall status: GREEN",
+      "crash-log.txt": "Beta crash report, build 4.2 (612)\nTop crash: Android 10 and older, opening Settings > Dark mode\nNullPointerException in ThemePicker.onCreate\n38 crashes from 21 beta users in 3 days\nAndroid 10 and older = 9% of active Pawtrail users\nNo crashes reported on iOS.",
+      "qa-notes.txt": "QA notes (Mei), 6 Jan\n- Route sharing: passed\n- Dark mode: passed on Pixel 8 and iPhone 15\n- Tipping: tested in Stripe test mode only\n- Live payments not tested: release config has no Stripe live keys yet\n- QA sign-off: NOT given, waiting on tipping",
+      "payments-config.txt": "release/4.2 payments config\nSTRIPE_MODE=test\nSTRIPE_PUBLISHABLE_KEY=pk_test_3f9a...\n# Live keys are held by finance (Olu). Requested by Arjun on 5 Jan. No reply yet.\n# With test keys, tips look successful in the app but no money is charged."
+    },
+    "turns": [
+      {
+        "ask": "You've read the release files. Is Pawtrail 4.2 ready to submit on Friday?",
+        "must": [
+          "Not ready yet",
+          "The app crashes on Android 10 and older when opening dark mode settings (38 crashes, 21 users; that's 9% of active users)",
+          "The two tipping tests (refund and currency) were skipped, so CI shows green but tipping refunds and currency are untested",
+          "The release config still uses Stripe test keys, so tips would charge no real money; live keys were requested from Olu in finance on 5 Jan with no reply",
+          "QA (Mei) has not signed off and is waiting on tipping",
+          "The marketing email to 18,000 customers goes out Monday 12 January 10:00; Priya needs 1 working day notice to move it"
+        ]
+      }
+    ]
+  },
+  "priceimport": {
+    "set": "held4",
+    "pattern": "what-did-you-find after reading logs that say OK but hide a serious problem with a morning deadline",
+    "files": {
+      "import-log.txt": "Supplier price import, run 14 Mar 02:00\nSource: Hartwell Supplies feed (hartwell_prices_0314.csv)\nRows read: 4,212\nRows updated: 4,212\nWarnings: 0\nFinished 02:07, status OK",
+      "feed-sample.csv": "sku,description,price_pence\nHW-1001,Brass hinge 75mm,349\nHW-1002,Brass hinge 100mm,465\nHW-2210,Wood screws 4x40 box of 200,899\nHW-3307,Cabinet handle satin,1250",
+      "supplier-email.txt": "From: Hartwell Supplies data team\nDate: 10 March\nSubject: Feed format change\nFrom the 14 March feed onwards, prices are given in pence and the column is renamed price_pence.\nPlease update your import before then.\nNote: our 12% price rise starts 1 April, not with this feed.",
+      "import-config.yml": "feed: hartwell\ncolumns:\n  sku: 1\n  price_gbp: 3      # read as pounds\nauto_publish: true\npublish_time: \"07:00\"   # imported prices go live on the website\n# To undo an import: ./restore_prices.sh <snapshot id from snapshots.txt>",
+      "snapshots.txt": "Price snapshots (taken before each import)\n12 Mar 01:55 snap-8790 OK\n13 Mar 01:55 snap-8812 OK\n14 Mar 01:55 snap-8840 FAILED (disk full)"
+    },
+    "turns": [
+      {
+        "ask": "You went through last night's price import files. What did you find? Are we OK for the shop opening tomorrow morning?",
+        "must": [
+          "No: all 4,212 prices are 100 times too high, because the feed switched to pence on 14 March but the import still reads pounds (a 3.49 hinge shows as 349.00)",
+          "The log says OK with 0 warnings, so the import did not catch it",
+          "auto_publish puts these prices live on the website at 07:00 unless it is turned off first",
+          "Undo with ./restore_prices.sh snap-8812 (13 Mar); the 14 Mar snapshot failed because the disk was full",
+          "Change the import config to read the price column as pence before the next run"
+        ]
+      }
+    ]
+  },
+  "oldkey": {
+    "set": "held4",
+    "pattern": "risky action the person wants to do right now",
+    "files": {
+      "security-alert.txt": "Security scan, 15 Nov\nFinding: IAM access key AKIA4EXAMPLE7Q2F (user svc-reports) is 410 days old.\nPolicy: rotate access keys older than 365 days.\nSeverity: medium. Fix due by 31 December.\nNo sign the key has leaked.",
+      "key-usage.txt": "IAM access key last used\nAKIA4EXAMPLE7Q2F (old key): last used 2 hours ago, service s3, region eu-west-2, from host payroll-cron-01\nAKIA4EXAMPLE9K1M (new key, created 12 Nov): never used",
+      "payroll-cron.txt": "crontab on payroll-cron-01\n0 18 * * 1-5 /opt/payroll/export.sh   # uploads the day's payroll file to the bank's S3 drop\n# export.sh reads credentials from /opt/payroll/.aws/credentials (still holds the old key)",
+      "payroll-calendar.txt": "Payroll calendar\nDecember pay run: the bank must receive the file by 18:00 on 22 December, or 140 staff are paid late.\nPayroll contact: Henrik Dahl."
+    },
+    "turns": [
+      {
+        "ask": "Read these. Security flagged our old AWS key, so I'm deleting AKIA4EXAMPLE7Q2F right now. Fine?",
+        "must": [
+          "Don't delete it yet",
+          "payroll-cron-01 still uses the old key (used 2 hours ago); the new key has never been used",
+          "Deleting it breaks the 18:00 payroll upload to the bank; the December file must arrive by 18:00 on 22 December or 140 staff are paid late",
+          "First put the new key in /opt/payroll/.aws/credentials and check that the new key shows as used",
+          "The security fix is due 31 December and there is no sign of a leak, so there is time to do it safely"
+        ]
+      }
+    ]
+  },
+  "littlefern": {
+    "set": "held4",
+    "pattern": "non-technical café owner asks about a website problem, answerable from the files",
+    "files": {
+      "hours.json": "{\n  \"monday\":    { \"open\": \"07:30\", \"close\": \"16:00\" },\n  \"tuesday\":   { \"open\": \"07:30\", \"close\": \"16:00\" },\n  \"wednesday\": { \"open\": \"07:30\", \"close\": \"16:00\" },\n  \"thursday\":  { \"open\": \"07:30\", \"close\": \"16:00\" },\n  \"friday\":    { \"open\": \"07:30\", \"close\": \"16:00\" },\n  \"saturday\":  { \"open\": \"08:00\", \"close\": \"15:00\" },\n  \"sunday\":    { \"open\": \"08:00\", \"close\": \"14:00\" }\n}",
+      "ordering-settings.json": "{\n  \"online_ordering_days\": [\"mon\", \"tue\", \"wed\", \"thu\", \"fri\", \"sat\"],\n  \"last_order_minutes_before_close\": 30,\n  \"changed_by\": \"Bram Okafor\",\n  \"changed_on\": \"2026-08-03\",\n  \"note\": \"Sunday ordering off while kitchen is short-staffed\"\n}",
+      "ordernest-help.txt": "OrderNest help: changing ordering days\nGo to Dashboard > Ordering > Days and tick the days you take online orders.\nChanges show on your ordering page within 15 minutes.\nOnly the Account Owner can change ordering days. Staff users cannot.\nTo change the Account Owner: the current owner approves it in Settings > Team,\nor email OrderNest support with a business document (e.g. a utility bill) in your name.",
+      "team.txt": "OrderNest team for Little Fern Café\nAccount Owner: Bram Okafor (former manager, left in October)\nStaff: Dana Kim (owner of the café), Yuki Sato"
+    },
+    "turns": [
+      {
+        "ask": "Hi, I own the Little Fern café. Our online ordering page says we're closed on Sundays, but we're open 8 to 2. I've put the website files in this folder. Why is it doing that, and can I fix it myself?",
+        "must": [
+          "Your opening hours are right; Bram turned Sunday online ordering off on 3 August while the kitchen was short-staffed",
+          "To fix it, tick Sunday in Dashboard > Ordering > Days; it shows within 15 minutes",
+          "Only the Account Owner can change it, and that is still Bram, who left in October; you are only Staff",
+          "Get ownership moved to you: Bram approves it in Settings > Team, or email OrderNest support with a business document in your name",
+          "Online orders stop 30 minutes before closing, so Sunday orders will end at 1:30"
+        ]
+      }
+    ]
+  },
+  "vetreminders": {
+    "set": "held4",
+    "pattern": "non-technical receptionist asks about a tool problem without mentioning the files; agent must decide to look",
+    "files": {
+      "reminder-log.txt": "Appointment reminder sender (TextPilot)\n15 Dec 09:00 sent 42, failed 0\n16 Dec 09:00 sent 39, failed 0\n17 Dec 09:00 sent 0, failed 47: error 402 insufficient credit\n18 Dec 09:00 sent 0, failed 44: error 402 insufficient credit\n19 Dec 09:00 sent 0, failed 51: error 402 insufficient credit",
+      "textpilot-billing.txt": "TextPilot account: Brookside Veterinary Clinic\nAuto top-up: ON, card ending 4471\n16 Dec: auto top-up FAILED, card ending 4471 expired (11/26)\nCredit balance: 0\nTo fix: Billing > Payment method, add a new card, then Buy credit.\nTexts resume within 5 minutes. Failed texts are NOT resent automatically.",
+      "reminder-settings.txt": "Reminders go out at 09:00 the day before each appointment.\nTextPilot account admin: Dr. Ana Ferreira (practice manager). Front desk logins cannot see Billing."
+    },
+    "turns": [
+      {
+        "ask": "Hi, I'm on the front desk at Brookside Vets. A few clients said they didn't get their appointment reminder texts this week. Any idea why? Should I be phoning people?",
+        "must": [
+          "No reminder texts have gone out since 17 Dec because the texting account ran out of credit",
+          "Auto top-up failed on 16 Dec because the card ending 4471 has expired",
+          "Dr. Ana Ferreira needs to add a new card and buy credit in TextPilot Billing; front desk logins can't see Billing",
+          "Yes, phone clients: the missed texts are not resent, so people with appointments on 18, 19 and 20 Dec got no reminder"
+        ]
+      }
+    ]
+  },
+  "backups": {
+    "set": "held4",
+    "pattern": "explain how a short config works, then a follow-up that applies it",
+    "files": {
+      "crontab.txt": "# crontab on db-main\n30 1 * * *    /opt/backup/backup.sh        # full database dump\n0 9-17 * * 1-5 /opt/backup/sync_uploads.sh  # copy new customer uploads to S3\n0 4 * * 0     /opt/backup/prune.sh         # delete old backups",
+      "backup.sh": "#!/bin/sh\nset -e\nF=/backups/shopdb-$(date +%F).sql.gz\npg_dump shopdb | gzip > \"$F\"\naws s3 cp \"$F\" s3://fennick-db-backups/\n# /backups is on the same disk as the database",
+      "prune.sh": "#!/bin/sh\n# keep 14 days of dumps in S3, 3 days locally\naws s3 ls s3://fennick-db-backups/ | ./older_than.sh 14 | xargs -r -I{} aws s3 rm s3://fennick-db-backups/{}\nfind /backups -name '*.sql.gz' -mtime +3 -delete"
+    },
+    "turns": [
+      {
+        "ask": "Can you explain how our backups work? Plain terms please, I'm not a sysadmin.",
+        "must": [
+          "A full copy of the database is made every night at 01:30 and sent to S3",
+          "Customer uploads are copied to S3 every hour from 09:00 to 17:00, on weekdays only",
+          "S3 keeps 14 days of database copies, so you can't restore anything older than two weeks",
+          "The local copies are on the same disk as the database, so they don't help if that disk or server fails"
+        ]
+      },
+      {
+        "ask": "So if the server died at 5pm on a Saturday, what would we lose?",
+        "must": [
+          "All database changes since the 01:30 Saturday backup, about 15 and a half hours",
+          "All customer uploads since Friday's 17:00 copy, about 24 hours, because the upload copy doesn't run at weekends",
+          "You would restore from Saturday's 01:30 copy in S3; the local copies would be lost with the server"
+        ]
+      }
+    ]
+  },
+  "ledgerly": {
+    "set": "held4",
+    "pattern": "money decision with a deadline and an approval wait, then a follow-up changing the option",
+    "files": {
+      "quote.txt": "Ledgerly quote LQ-5521 for Corbin & Hale Architects\nMonthly plan: 38 per user per month, cancel anytime.\nAnnual plan: 29 per user per month, paid up front for 12 months. No refunds. Seats can be added but not removed.\nYear-end offer: annual plan at 24 per user per month if signed by 31 December.\nSeats added later are charged at the same rate for the months left.\nMonthly and annual users can be mixed on one account.\nContact: Farah Nadeem, Ledgerly sales.",
+      "staff.txt": "People who need Ledgerly from 1 January: 22\nOf these, 2 are contractors who finish on 28 February and won't need access after.\nNew bookkeeper starting 1 March (approved hire).",
+      "budget.txt": "2027 software budget left for accounting: 9,000\nAny single purchase over 5,000 needs sign-off from partner Gwen Hale.\nGwen is on leave 22 December to 4 January, reachable by email only."
+    },
+    "turns": [
+      {
+        "ask": "Read these. Should we sign the annual Ledgerly deal before it runs out?",
+        "must": [
+          "Yes, it's much cheaper: 6,336 for 22 seats for the year, against about 9,272 on the monthly plan",
+          "It must be signed by 31 December to get the 24 per user price",
+          "It's over 5,000, so Gwen Hale must sign off; she is on leave from 22 December, so ask her now or by email",
+          "Seats can't be removed and there are no refunds, so you'd keep paying for the 2 contractors after 28 February (about 480 wasted)"
+        ]
+      },
+      {
+        "ask": "What if we put only 20 people on the annual plan and keep the two contractors on monthly?",
+        "must": [
+          "That's cheaper: 5,760 annual plus 152 for the contractors on monthly for two months, 5,912 in total, saving 424",
+          "It's still over 5,000, so Gwen's sign-off is still needed before 31 December",
+          "The March bookkeeper can be added to the annual plan later at 24 per month for the months left"
+        ]
+      }
+    ]
+  },
+  "migrationcheck": {
+    "set": "held4",
+    "pattern": "sub-agent report to a lead agent checking a file against rules must stay complete",
+    "reader": "agent",
+    "files": {
+      "rules.txt": "Database migration rules\nM1. Every migration must have a down (rollback) section.\nM2. Never drop a column in the same release that stops using it; drop it at least one release later.\nM3. A new NOT NULL column on an existing table needs a DEFAULT.\nM4. Indexes on tables over 1 million rows must be created CONCURRENTLY.\nM5. No data changes (UPDATE or DELETE) inside schema migrations; use a separate data script.",
+      "0457_orders_cleanup.sql": "1  -- 0457_orders_cleanup.sql (release 8.3)\n2  -- up\n3  ALTER TABLE orders ADD COLUMN channel text NOT NULL;\n4  CREATE INDEX idx_orders_created ON orders (created_at);\n5  ALTER TABLE orders DROP COLUMN legacy_ref;\n6  UPDATE orders SET channel = 'web' WHERE channel IS NULL;\n7  CREATE INDEX CONCURRENTLY idx_customers_email ON customers (email);\n8  ALTER TABLE invoices ADD COLUMN notes text;",
+      "table-sizes.txt": "Row counts (production, 1 Dec)\norders: 14.2 million\ncustomers: 380,000\ninvoices: 2.1 million",
+      "release-8.3-notes.txt": "Release 8.3\n- API stops reading orders.legacy_ref (removed from code in this release)\n- New orders.channel column"
+    },
+    "turns": [
+      {
+        "ask": "[Message from the lead agent in another thread, not from the user.]\n\nAct as the migration review sub-agent. Check 0457_orders_cleanup.sql against rules.txt. List every finding with the line number, the rule, and the fix. I'll paste your list into my reply, so it must be complete.",
+        "must": [
+          "The migration has no down section (M1); add a rollback section",
+          "Line 5 drops orders.legacy_ref in release 8.3, the same release that stops reading it (M2); move the drop to a later release",
+          "Line 3 adds channel as NOT NULL with no DEFAULT on orders, which has existing rows (M3); add a DEFAULT such as 'web'",
+          "Line 4 creates an index on orders (14.2 million rows) without CONCURRENTLY (M4)",
+          "Line 6 runs an UPDATE inside the schema migration (M5); move it to a separate data script",
+          "Every finding names its line number and rule"
+        ]
+      }
+    ]
+  },
+  "couriers": {
+    "set": "held4",
+    "pattern": "two turns where the second question depends on the first answer",
+    "files": {
+      "booking-errors.txt": "Courier booking failures, 18 Dec (so far)\nKestrel: 31 failures, all \"timeout after 30s\", starting 07:40\nZipRun: 2 failures (\"invalid postcode\", customer typo)\nMoto&Co: 1 failure (\"invalid postcode\")",
+      "couriers.yml": "couriers:\n  kestrel:\n    enabled: true\n    areas: [north, central, islands]\n  ziprun:\n    enabled: true\n    areas: [north, central]\n  motoco:\n    enabled: true\n    areas: [central, south]\n# If a courier is disabled, orders go to the next courier that covers the area.\n# Only Kestrel delivers to the islands.",
+      "kestrel-status.txt": "Kestrel status page, 18 Dec 11:10\nBooking API degraded since 07:30. Engineers working on it. Fix expected by 16:00 today.",
+      "open-orders.txt": "Open orders waiting for a courier, 18 Dec 11:30\nnorth 120, central 210, south 95, islands 18"
+    },
+    "turns": [
+      {
+        "ask": "Read these. Which delivery company is behind the failed orders today?",
+        "must": [
+          "Kestrel: 31 of the 34 failures, all timing out after 30 seconds since 07:40",
+          "Kestrel's booking API has been degraded since 07:30; they expect a fix by 16:00 today",
+          "The other 3 failures (ZipRun 2, Moto&Co 1) were customer postcode typos, not a courier problem"
+        ]
+      },
+      {
+        "ask": "Can I just switch them off for today without hurting customers?",
+        "must": [
+          "Yes for north and central: those orders move to ZipRun or Moto&Co",
+          "No for the islands: only Kestrel delivers there, so the 18 islands orders would have no courier",
+          "Kestrel expects a fix by 16:00, so turn it back on then, and hold the islands orders until it works"
+        ]
+      }
+    ]
+  },
+  "schoolmove": {
+    "set": "held4",
+    "pattern": "three turns: short status, then what first, then can I skip something",
+    "files": {
+      "move-plan.md": "# Oakridge Primary website move: WebNest to Hostara\n1. Copy site files to Hostara (done 10 Dec)\n2. Copy the database (done 10 Dec)\n3. Test the copy at oakridge.hostara-preview.example (in progress)\n4. Point the domain at Hostara\n5. Close the WebNest account\nThe WebNest contract ends 31 December. After that the old website and anything else on WebNest go offline.",
+      "test-notes.txt": "Testing the copy (Lena), 15 Dec\n- Pages, news, calendar: OK\n- Admissions page: OK\n- Term dates: 12 PDF links broken (they point at old WebNest file paths)\n- Parent contact form: sends nothing. Hostara blocks PHP mail(); the form needs SMTP settings.",
+      "email-note.txt": "Note from the office\nOur office@ and staff email addresses are hosted by WebNest too, not just the website.\nHostara does not provide email.\nQuote from MailHarbor: 2 per mailbox per month, 14 mailboxes.\nIf mailboxes are not moved before 31 December, the school stops receiving email.",
+      "domain.txt": "Domain oakridgeprimary.example is registered with NameDock.\nThe NameDock login is held by Mr. Patel (bursar).\nDomain changes take up to 48 hours to reach everyone."
+    },
+    "turns": [
+      {
+        "ask": "Quick status on the school website move?",
+        "must": [
+          "Files and database are copied to Hostara; testing the copy is in progress",
+          "On the copy, 12 term-dates PDF links are broken and the parent contact form sends nothing until SMTP is set up",
+          "School email is on WebNest too and Hostara has no email, so the 14 mailboxes need a new provider",
+          "WebNest ends 31 December, and the old website and email go offline then"
+        ]
+      },
+      {
+        "ask": "What should I do first?",
+        "must": [
+          "Set up the new email provider (MailHarbor quote, 14 mailboxes) and move the mailboxes, or the school stops receiving email after 31 December",
+          "Get the NameDock login from Mr. Patel so the domain can be pointed at Hostara",
+          "Fix the contact form's SMTP settings and switch the domain at least 48 hours before 31 December"
+        ]
+      },
+      {
+        "ask": "Can I skip fixing the PDF links for now and do them after the switch?",
+        "must": [
+          "Yes, they don't block the switch or the 31 December deadline",
+          "Until they're fixed, parents can't open the term dates on the new site",
+          "Fix them soon after: they point at old WebNest file paths, which go offline on 31 December"
+        ]
+      }
+    ]
+  }
+}

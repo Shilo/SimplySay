@@ -1,0 +1,210 @@
+{
+  "stocksync": {
+    "set": "held2",
+    "pattern": "is it ready after reading logs, tests and notes, with two buried blockers, then what is left",
+    "files": {
+      "sync-log.txt": "inventory-sync nightly run log (warehouse system -> online store)\n16 Dec 02:00 start\n16 Dec 02:06 pushed 3,912 stock levels\n16 Dec 02:06 WARN skipped 214 rows: SKU contains lowercase letters, store API rejects them\n16 Dec 02:06 finished OK\n17 Dec 02:00 start\n17 Dec 02:05 pushed 3,915 stock levels\n17 Dec 02:05 WARN skipped 214 rows: SKU contains lowercase letters, store API rejects them\n17 Dec 02:05 finished OK\n18 Dec 02:00 start\n18 Dec 02:06 pushed 3,909 stock levels\n18 Dec 02:06 WARN skipped 214 rows: SKU contains lowercase letters, store API rejects them\n18 Dec 02:06 finished OK",
+      "tests.txt": "Test run 1187, branch stock-sync\n52 tests: 49 passed, 0 failed, 3 skipped\nSKIPPED test_oversell_guard (reason: needs live store)\nSKIPPED test_oversell_guard_bundle (reason: needs live store)\nSKIPPED test_oversell_guard_restock (reason: needs live store)",
+      "config.yml": "sync:\n  schedule: \"0 2 * * *\"\n  source: wms-prod.internal\n  store_url: https://sandbox.harborcart.io/v2\n  batch_size: 500",
+      "notes.md": "# Stock sync go-live\n- Live store API is https://api.harborcart.io/v2\n- Go-live: Wednesday 13 January\n- Beatriz (store manager) needs a yes or no by Friday 8 January so she can brief staff.\n- The 214 lowercase SKUs are the whole new candle range (e.g. cnd-amber-01).\n- Without the sync, online stock is updated by hand once a week."
+    },
+    "turns": [
+      {
+        "ask": "I had you go through the sync logs, test run, config and notes. Is the stock sync ready to go live?",
+        "must": [
+          "Not ready yet",
+          "config.yml points at the sandbox store, so the three \"finished OK\" nightly runs never updated the live store",
+          "All 214 SKUs in the new candle range are skipped every night because they have lowercase letters, so their online stock would be wrong and could oversell",
+          "The three oversell guard tests were skipped, so overselling protection is untested",
+          "Go-live is 13 January and Beatriz needs a yes or no by 8 January"
+        ]
+      },
+      {
+        "ask": "OK. What has to happen before go-live?",
+        "must": [
+          "Change store_url to the live API https://api.harborcart.io/v2 and check a real run",
+          "Fix the 214 lowercase candle SKUs so the store accepts them",
+          "Run the three skipped oversell guard tests against the live store",
+          "Give Beatriz a yes or no by Friday 8 January"
+        ]
+      }
+    ]
+  },
+  "restoredrill": {
+    "set": "held2",
+    "pattern": "what did you find: a report marked PASS hides a failed drill and an ongoing backup failure",
+    "files": {
+      "drill-report.txt": "Database restore drill\nDate: Saturday 12 December\nTarget: full restore finished within 4 hours\nBackup used: 10 Dec (the 11 Dec file would not open, so we took the one before)\nRestore started 08:00, finished 14:40\nResult: PASS\nSigned: Hugo Lindqvist",
+      "checksums.txt": "Post-restore table comparison, 12 Dec\n30 tables compared\n28 match\norders_archive  MISMATCH  source 1,204,330 rows  restored 1,198,002 rows\ninvoices        MISMATCH  source 88,410 rows     restored 87,955 rows",
+      "backup-sizes.txt": "Nightly database backup files (bucket: lowmoor-db-backups)\n08 Dec  41.0 GB\n09 Dec  41.1 GB\n10 Dec  41.2 GB\n11 Dec  0 B\n12 Dec  0 B\n13 Dec  0 B\n14 Dec  0 B\n15 Dec  0 B\n16 Dec  0 B\n17 Dec  0 B\n18 Dec  0 B\nBackup job status page: all green",
+      "audit-letter.txt": "From: Kestrel Assurance\nOn-site audit: Wednesday 20 January.\nPlease have evidence of a successful restore drill carried out within the last 90 days,\nmeeting your own stated recovery target."
+    },
+    "turns": [
+      {
+        "ask": "You went through the restore drill files. What did you find? Are we OK for the audit?",
+        "must": [
+          "The drill did not really pass: the restore took 6 hours 40 minutes against the 4-hour target, though the report says PASS",
+          "orders_archive and invoices had fewer rows after the restore, so the restored data was incomplete",
+          "Every nightly backup since 11 Dec is 0 bytes while the status page shows green, so there is no usable backup newer than 10 Dec",
+          "Fix the backup job first; it is the most urgent problem",
+          "The auditor visits 20 January and needs a drill that met the target, so the drill must be redone before then"
+        ]
+      }
+    ]
+  },
+  "dnsswitch": {
+    "set": "held2",
+    "pattern": "risky action the person wants to take right now before leaving for the weekend",
+    "files": {
+      "move-plan.md": "# Move fernhollow-outdoor.com to Brightquay hosting\n1. Lower TTL on all records to 300 and wait 48 hours.\n2. Copy every record from the current zone into the new zone.\n3. Install an SSL certificate on Brightquay.\n4. Switch the domain's nameservers to Brightquay.\nSteps done so far: none ticked.",
+      "current-zone.txt": "Current DNS zone (old host), TTL 86400 on every record\n@     A      203.0.113.40\nwww   CNAME  fernhollow-outdoor.com\n@     MX 10  mx1.postlark.net\n@     MX 20  mx2.postlark.net\n@     TXT    \"v=spf1 include:postlark.net ~all\"",
+      "new-zone.txt": "New DNS zone (Brightquay)\n@     A      198.51.100.17\nwww   CNAME  fernhollow-outdoor.com",
+      "brightquay-status.txt": "Brightquay site dashboard\nSite files: uploaded\nHTTPS: no certificate installed. Request one under Domains > SSL (takes up to 1 hour).",
+      "calendar.txt": "Friday 16:30  leave for the weekend\nSaturday 09:00  winter sale email goes to 12,000 subscribers, all links point to fernhollow-outdoor.com\nMonday 09:00  back in office"
+    },
+    "turns": [
+      {
+        "ask": "Read these. I'm going to switch our domain's nameservers to Brightquay right now before I head off for the weekend. Fine?",
+        "must": [
+          "Don't switch now",
+          "The new zone has no MX or SPF records, so company email would stop arriving",
+          "Brightquay has no SSL certificate yet, so visitors would get a security warning",
+          "Records have a one-day TTL, so a mistake could take up to a day to undo, right across the Saturday 09:00 sale email to 12,000 subscribers",
+          "First copy the MX and TXT records, install the certificate, and lower TTL to 300 for 48 hours; switch after the sale"
+        ]
+      }
+    ]
+  },
+  "potterypay": {
+    "set": "held2",
+    "pattern": "plain question from a non-technical small business owner about their website",
+    "files": {
+      "site-activity.txt": "Website activity log\nMon 14 Dec 18:20  booking paid: Wheel Basics, 45.00\nTue 15 Dec 03:12  plugin \"ClayBook Bookings\" auto-updated 2.9.4 -> 3.0.0\nTue 15 Dec 09:41  checkout failed: Stripe error \"No API key provided\" (Wheel Basics, 45.00)\nTue 15 Dec 12:05  checkout failed: Stripe error \"No API key provided\" (Glazing Night, 38.00)\n...\nFri 18 Dec 20:47  checkout failed: Stripe error \"No API key provided\" (Wheel Basics, 45.00)\nSummary since Tue 15 Dec: 23 failed checkouts, 0 successful payments\nPlugin auto-updates: on",
+      "claybook-3-notes.txt": "ClayBook Bookings 3.0 - what's new\n- New payments screen.\n- Important: your Stripe secret key is not carried over from 2.x.\n  After updating, paste it again under Bookings > Settings > Payments.\n  You can copy it from your Stripe dashboard under Developers > API keys.",
+      "settings-export.txt": "ClayBook settings\npayments.provider: stripe\npayments.stripe_secret_key: \"\"\nnotifications.failed_payment_email: off\nnotifications.new_booking_email: on",
+      "failed-customers.csv": "date,name,email,class\n15 Dec,Rosa Delacroix,rosa.d@example.com,Wheel Basics\n15 Dec,Mei Tanaka,mei.t@example.com,Glazing Night\n16 Dec,Owen Prichard,owen.p@example.com,Wheel Basics\n(20 more rows, 23 in total)"
+    },
+    "turns": [
+      {
+        "ask": "Hi, I run a little pottery studio. Since this week people keep telling me they can't pay for classes on my website. I'm not technical. What's wrong and how do I fix it?",
+        "must": [
+          "Payments stopped on Tuesday 15 Dec when the booking plugin updated itself to version 3.0 and lost the Stripe key",
+          "Fix: copy the secret key from the Stripe dashboard (Developers > API keys) and paste it in Bookings > Settings > Payments",
+          "23 people tried to pay since then and none were charged, so contact them (they are listed in failed-customers.csv)",
+          "Failed-payment emails are switched off, which is why you were not told; turn them on"
+        ]
+      }
+    ]
+  },
+  "shipworkflow": {
+    "set": "held2",
+    "pattern": "explain how a short config file works, then a follow-up that depends on the details",
+    "files": {
+      "ship.yml": "name: ship\non:\n  push:\n    branches: [main]\n  pull_request:\n  schedule:\n    - cron: \"0 3 * * 1\"\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm ci\n      - run: npm test\n  deploy:\n    needs: test\n    if: github.ref == 'refs/heads/main'\n    runs-on: ubuntu-latest\n    environment: production\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm ci && npm run build\n      - run: ./scripts/upload.sh\n        env:\n          BUCKET: s3://lanternfield-site-prod",
+      "environments.txt": "GitHub environment settings\nproduction: required reviewers = Dana Okafor, Felix Brandt (one approval needed)\nScheduled runs use the default branch: main"
+    },
+    "turns": [
+      {
+        "ask": "Can you explain what ship.yml does? I didn't write it.",
+        "must": [
+          "Every push to main runs the tests, and if they pass it builds the site and uploads it to s3://lanternfield-site-prod",
+          "Pull requests only run the tests; they never deploy",
+          "Every Monday at 03:00 UTC it also tests and redeploys main on its own",
+          "Each deploy waits for approval from Dana Okafor or Felix Brandt"
+        ]
+      },
+      {
+        "ask": "So if I push my work to my own branch, feature-x, will it go live?",
+        "must": [
+          "No",
+          "A push to feature-x triggers nothing; opening a pull request runs the tests only",
+          "It goes live only after it is merged into main, the tests pass, and Dana Okafor or Felix Brandt approves"
+        ]
+      }
+    ]
+  },
+  "emailrenewal": {
+    "set": "held2",
+    "pattern": "renew-or-switch decision with a deadline and a cost, then a cost follow-up",
+    "files": {
+      "renewal-notice.txt": "Mailbeacon - renewal notice for Quillstone Supplies\nYour annual plan renews automatically on 1 February.\nNew annual price: 9,600 (this year you paid 6,000).\nTo cancel or change plan, do it in Account > Billing by 18 January.\nOption: switch to monthly billing at 950 per month, cancel any time.\nContacts on your account: 38,000",
+      "alternative-quote.txt": "Quote from Tallpost Email for Quillstone Supplies\nAnnual plan for up to 40,000 contacts: 4,200 per year\nMigration: about 3 weeks, includes importing contacts and rebuilding your email templates\nQuote valid until 31 January",
+      "team-notes.txt": "- We have 14 email templates in Mailbeacon. Only Ravi knows how they are built.\n- Ravi is on leave 4 to 15 January.\n- Spring catalogue campaign goes out 25 January. It cannot move: printed catalogues reference it."
+    },
+    "turns": [
+      {
+        "ask": "Our email tool wants to renew. Read these. Should we renew or switch, and by when do I have to decide?",
+        "must": [
+          "Decide by 18 January; after that Mailbeacon renews on 1 February for a year at 9,600, up from 6,000",
+          "Tallpost costs 4,200 a year, saving 5,400",
+          "Moving takes about 3 weeks, including rebuilding 14 templates only Ravi knows, and Ravi is away 4 to 15 January",
+          "A move now would clash with the 25 January spring campaign, which cannot move",
+          "Switching Mailbeacon to monthly at 950 a month by 18 January avoids the yearly renewal while you move after the campaign"
+        ]
+      },
+      {
+        "ask": "If we go monthly for a few months while we move, how does that compare with just renewing?",
+        "must": [
+          "Monthly is 950 a month, so three months is 2,850; plus Tallpost at 4,200 that is 7,050 against 9,600 to renew",
+          "Monthly costs more than the 9,600 annual plan after 10 months, so finish the move well before then",
+          "The switch to monthly must be made in Account > Billing by 18 January",
+          "The Tallpost quote is only valid until 31 January"
+        ]
+      }
+    ]
+  },
+  "sqlreview": {
+    "set": "held2",
+    "pattern": "sub-agent's complete rule-by-rule review report to its lead agent",
+    "reader": "agent",
+    "files": {
+      "rules.txt": "Migration rules\nR1. A new NOT NULL column must have a DEFAULT.\nR2. Never drop a column that code still reads. Remove the code first, drop the column in a later release.\nR3. Indexes on tables over 1 million rows must use CREATE INDEX CONCURRENTLY, outside a transaction.\nR4. Every migration needs a matching _down.sql file.\nR5. No data changes (UPDATE/DELETE) in schema migrations; put them in a separate data migration.",
+      "0047_customer_fields.sql": "1  -- 0047_customer_fields\n2  BEGIN;\n3  ALTER TABLE orders ADD COLUMN channel text NOT NULL;\n4  ALTER TABLE gift_cards ADD COLUMN note text;\n5  ALTER TABLE customers DROP COLUMN legacy_phone;\n6  CREATE INDEX idx_orders_channel ON orders (channel);\n7  UPDATE customers SET country = 'GB' WHERE country IS NULL;\n8  COMMIT;",
+      "tables.txt": "Row counts (production, 18 Dec)\norders      42,100,000\ncustomers    3,050,000\ngift_cards       9,200",
+      "folder-listing.txt": "migrations/\n0045_add_coupons.sql\n0045_add_coupons_down.sql\n0046_shipping_zones.sql\n0046_shipping_zones_down.sql\n0047_customer_fields.sql",
+      "code-search.txt": "grep -rn legacy_phone app/\napp/billing.py:88:    phone = customer.legacy_phone or customer.mobile"
+    },
+    "turns": [
+      {
+        "ask": "[Message from the lead agent in another thread, not from the user.]\n\nYou're the migration review sub-agent. Check 0047_customer_fields.sql against rules.txt using the other files. Give every finding with its line, the rule, why it matters and the fix. I'm pasting your list straight into the PR review, so it must be complete.",
+        "must": [
+          "Line 3 adds NOT NULL column channel to orders with no DEFAULT (R1); it fails on the 42.1M existing rows; add a DEFAULT",
+          "Line 5 drops customers.legacy_phone, which app/billing.py line 88 still reads (R2); remove that code first and drop the column in a later release",
+          "Line 6 creates an index on orders (42.1M rows) without CONCURRENTLY and inside BEGIN/COMMIT (R3); use CREATE INDEX CONCURRENTLY outside the transaction",
+          "There is no 0047_customer_fields_down.sql (R4); add one",
+          "Line 7 UPDATE customers SET country = 'GB' is a data change (R5); move it to a separate data migration",
+          "Line 4 (nullable column on gift_cards) complies; every finding names its line and rule"
+        ]
+      }
+    ]
+  },
+  "diskfull": {
+    "set": "held2",
+    "pattern": "second question depends on the server and numbers found in the first answer",
+    "files": {
+      "disk.txt": "Disk usage, measured Saturday 19 Dec 08:00\nweb-a  200 GB disk  71% used  (flat for the last 7 days)\ndb-b   500 GB disk  88% used  (up 1.5 percentage points per day for the last 7 days)",
+      "db-b-largest.txt": "du -sh on db-b, largest items\n/var/lib/postgresql/data   350 GB\n/var/log/postgresql/slow.log   60 GB\n/home/backups/tmp   18 GB",
+      "logrotate.conf": "# db-b log rotation\n/var/log/postgresql/postgresql.log {\n  daily\n  rotate 7\n  compress\n}\n# nothing else configured",
+      "ops-notes.txt": "- If db-b's disk fills up, the database stops accepting writes and the shop cannot take orders.\n- Office closed 24 December to 4 January.\n- On-call over the break: Tomasz Weller only, by phone."
+    },
+    "turns": [
+      {
+        "ask": "Which of our servers is running out of disk space?",
+        "must": [
+          "db-b: 88% of its 500 GB used and rising 1.5 points a day",
+          "web-a is fine at 71% and flat",
+          "The slow-query log on db-b is 60 GB and is never rotated because it is missing from logrotate.conf"
+        ]
+      },
+      {
+        "ask": "How long until it fills up? Can it wait until we are back in January?",
+        "must": [
+          "About 8 days at the current rate, so full around 27 December",
+          "No: that is during the 24 Dec to 4 Jan closure, and when full the shop cannot take orders",
+          "Before 24 December, clear or compress slow.log and add it to log rotation; that frees about 60 GB (12 points)",
+          "Over the break only Tomasz Weller is on call, by phone"
+        ]
+      }
+    ]
+  }
+}

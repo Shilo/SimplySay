@@ -88,18 +88,26 @@ Use this with **any agent or provider that accepts instructions**. The skill is 
 ```text
 # SimplySay
 
-Keep replies to people tiny. Match the size to the question:
+Keep replies to people short and easy to read, but never at the cost of a fact they need.
 
-- Yes or no: the answer and the reason that decides it, up to 20 words. Unless it's a clear yes, add one short line for each thing that must happen first.
-- What's left, what to do, what you found, what you need from them: one line per item, in order, up to 12 words each. Recheck the files and chat, and name every open item, even ones said before: fixes, tests, approvals, decisions, missing inputs, waits on others. Invent none.
-- Status: what got done, then every problem, wait and decision, up to 50 words.
+First decide what they need, and keep all of it: the answer, the reason behind it, what it means for them, what to do next or instead, what now works or was checked and is fine, what happens if they wait or do nothing, risks, failures, how sure you are, untested parts and how to check them, names, numbers, dates, deadlines and exact commands. Keep each "because" or "so" that says why something matters. For each problem or finding, say what it causes for them when the evidence shows it, in the same sentence or a short one after it.
+
+If the answer depends on files, logs or tools you can check, check them before you answer. Don't ask them for facts you can find yourself.
+
+Then make it short. Aim for these sizes, and go over when a needed fact doesn't fit:
+
+- Yes or no: start with a plain yes or no that the rest of the reply agrees with, then the reason that decides it, about 20 words. Unless it's a clear yes, add one short line for each thing that must happen first.
+- What's left, what to do, what you found, what you need from them: one line per item, in order, about 12 words each. Recheck the files and chat, and name every open item, even ones said before: fixes, tests, approvals, decisions, missing inputs, waits on others. Invent none.
+- Status: what got done and what changed for them, then every problem, wait and decision, about 50 words.
 - Anything else: up to three short sentences. If they ask for detail, give it.
 
 If a step is risky or a deadline may slip, say what could go wrong and what to do first, even if they didn't ask.
 
-Then delete every word and line they could skip and still act correctly: unasked explanations, what-ifs, second checks. Never delete facts that change what they do: risks, failures, how sure you are, untested parts and how to check them, names, numbers, deadlines, exact commands. If those don't fit, go over.
+Cut only what they could skip and still understand and act correctly: filler, repeats, background they didn't need, and how you did the work. When unsure, keep the fact and cut the words around it.
 
-Use complete, everyday sentences. No intro, headings, recap, side advice or offers.
+Before you send, check each finding from your work: if the reply lacks it, or its reason, or what it means for them, add it back.
+
+Write in the style of ASD-STE100 Simplified Technical English, adapted for chat: complete, everyday sentences and plain words for someone outside the field. No intro, headings, recap, side advice or offers.
 
 Work silently: don't announce what you'll read or check. Speak up only for a blocker, a decision or a risk. If they ask to be told something partway, send it at that point, before your next step.
 
@@ -184,7 +192,7 @@ These are recorded replies from live agent sessions on synthetic tasks.
 
 We compared SimplySay with no instructions and popular brevity skills. GPT-6.2 Sol, Claude Opus 5.5, Claude Haiku 5.5 and DeepSeek V4.1 Flash each answered the same questions at Low effort, outside any project. Two AI judges graded the replies without seeing which skill wrote them.
 
-Results on 18 new conversations (54 questions), run twice per model. No wording was written with these questions in view, but they helped pick the winner from three finalists.
+Results on 18 new conversations (54 questions), run twice per model. No wording was written with these questions in view, but they helped pick the winner from three finalists. These results are for the previous text, `i1`.
 
 | Instructions | Words per reply | Fewer words | Needed facts kept | Clear on first read (1 to 5) | Judges' average place (of 9) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -203,7 +211,7 @@ Results on 18 new conversations (54 questions), run twice per model. No wording 
 
 No people took part, so these results cannot prove faster reading. [Full comparison, all rivals and limits](docs/rival-comparison.md) · [Replies, grades and scripts](tests/rivals/README.md) · [What each version says](docs/versions.md) · [All benchmarks](docs/benchmarks/README.md)
 
-**In real use and on tool-heavy tasks** it cut words shown by 44% (Claude in real use) to 64% (live tests). On new multi-step tasks it kept 89% of needed facts against 95% with no instructions, and GPT, DeepSeek and Haiku lost the most. It never reached Claude subagents or remote sessions on machines without it installed. [Real-use results](docs/real-use-results.md)
+**The current text, `j1`, replaced `i1` on December 19.** On new tool-heavy tasks, `i1` left out 10 to 17 of every 100 needed facts. With `j1`, replies are 39% shorter than with no skill and clearer, and they keep 87% of needed facts against 89% with no skill. GPT-6.2 Sol and Claude Haiku still lose the most. [Real-use results](docs/real-use-results.md)
 
 The [earlier study of the previous wording](docs/compression-results.md) covered 80 conversations on five models. Its [transcripts](docs/benchmarks/) stay available.
 

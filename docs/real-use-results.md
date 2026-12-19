@@ -4,7 +4,7 @@
 
 December 19, 2026 · [Invented test cases, replies and grades](../tests/realuse/README.md) · [Current skill](../skills/simplysay/SKILL.md)
 
-**One person used SimplySay `i1` for two days of daily work in T3 Code. It made replies shorter and plainer on every agent, and Claude still wrote the longest replies. On new tool-heavy test tasks it dropped about 6% of needed facts, more than the earlier benchmark showed. None of eight wording changes beat `i1`, so `i1` stays.**
+**One person used SimplySay `i1` for two days of daily work in T3 Code. It made replies shorter and plainer on every agent. But on new tool-heavy test tasks it left out 10 to 17 of every 100 needed facts. A rewrite, `j1`, now replaces it: on 10 brand-new tasks, replies are 39% shorter than with no skill and clearer, and they leave out about 2 more facts in 100 than no skill. GPT-6.2 Sol and Claude Haiku still leave out 5 to 9 more.**
 
 ## Method
 
@@ -21,7 +21,7 @@ Nothing from the real chats is published. Every example and test case is invente
 | --- | --- |
 | Claude Code in T3 (plugin `SessionStart` hook) | Reached all 85 sessions started after install, and was re-sent after every compaction. Older sessions got it at their first compaction. |
 | Claude remote (SSH) sessions | **Not reached.** All 28 post-install sessions tagged `claude-desktop` (4 main, 24 subagents) ran on a remote machine over SSH, where SimplySay was not installed. Not a delivery bug. |
-| Claude subagents | **Never reached** (0 of 4 after install). They only see the skill's one-line description. |
+| Claude subagents | Not sent (0 of 4 after install); they only see the skill's one-line description. This is expected: subagents report to the lead agent, and the skill leaves reports to agents unchanged. |
 | Codex (`~/.codex/AGENTS.md`) | Reached all 13 sessions and both review subagents. Continued sessions carry it forward from the first segment. |
 | OpenCode (plugin) | Added to every request, including tasks delegated by another agent. Not logged, so this is inferred from the install time. |
 
@@ -73,7 +73,8 @@ Ranges run from the most lenient reviewer to the strictest.
 | GPT-6.3 Astra | Working on format | Low | Only 2 or 3 sessions where the person wrote the prompt themselves. |
 | DeepSeek V4.1 Flash | Partly working | Low | Much shorter, but all three reviewers found more missing facts and more internal code terms for the reader. Most of this came from two sessions. |
 | Agent-to-agent reports | Working | Low | Kept complete in the graded sample. |
-| Claude subagents; remote machines without it installed | Not delivered | High | See the delivery table above. |
+| Claude subagents | Not sent, by design | High | See the delivery table above. |
+| Remote machines without SimplySay installed | Not delivered | High | See the delivery table above. |
 
 ## Live tests
 
@@ -114,7 +115,50 @@ Each changed one sentence of `i1`. They ran on the 10 comparison cases with Clau
 | Claude: hook text with a lead line | −1.1 | None |
 | Claude: one-line reminder every turn | −0.6 | Fewer headings, extra tokens every turn |
 
-**Decision: keep `i1`.** `c3` was the only change worth a held-out test. It cut bold labels from 10% to 2% of replies and headings from 6% to 1%, with fewer wrong claims. But it kept 0.4 points fewer facts than `i1`, and three models lost more: Sonnet, Flash at high effort and Opus at low effort. GPT-6.2 Sol and DeepSeek V4.1 Flash both voted to keep `i1` under the rule that a release must keep at least as many facts. Claude Opus called the gap noise (95% interval −1.9 to +0.9) and voted to ship. `c3` waits for a fresh held-out set with a noise margin agreed in advance.
+**First decision: keep `i1`.** `c3` was the only change worth a held-out test. It cut bold labels from 10% to 2% of replies and headings from 6% to 1%, with fewer wrong claims. But it kept 0.4 points fewer facts than `i1`, and three models lost more: Sonnet, Flash at high effort and Opus at low effort. GPT-6.2 Sol and DeepSeek V4.1 Flash both voted to keep `i1` under the rule that a release must keep at least as many facts. Claude Opus called the gap noise (95% interval −1.9 to +0.9) and voted to ship. `c3` waits for a fresh held-out set with a noise margin agreed in advance.
+
+## Fixing the lost facts: `j1`
+
+The goal is shorter, plainer replies that keep every fact the reader needs. `i1` failed that. Its word limits and "delete unasked explanations" made agents drop the reason behind a problem and what it means for the reader.
+
+**What changed.** `j1` puts facts first and length second:
+
+- It first lists what the reader needs, including the reason, what it means for them, what to do next, what was checked and is fine, and what happens if they wait.
+- Sizes are now targets ("about 20 words"), and the agent should go over when a needed fact doesn't fit.
+- Before sending, the agent checks each finding is still there.
+- The agent checks the files and tools before answering, instead of asking the reader for facts it can find.
+- It asks for writing in the style of ASD-STE100 Simplified Technical English: complete, everyday sentences and plain words.
+
+**How it was tested.** We tried 14 wordings on 17 known tasks and 16 fresh ones, with six to ten model settings and two runs each. Two judges graded every reply blind. Then `j1` (tested as `g13`) ran on 10 new tasks it had never seen, written by a separate agent.
+
+**Results on the 10 new tasks** (8 model settings, 2 runs each):
+
+| | No skill | `i1` (old) | `j1` (new) |
+| --- | ---: | ---: | ---: |
+| Words per reply | 203 | 72 | 124 |
+| Needed facts kept | 89.2% | 72.5% | 86.9% |
+| Clear on first read (1 to 5) | 4.0 | 4.5 | 4.6 |
+| Wrong or misleading claims per chat | 0.57 | 0.40 | 0.43 |
+| Replies that needed a follow-up question | 0.26 | 0.62 | 0.17 |
+
+**Needed facts kept, per model, on the same 10 new tasks:**
+
+| Model | No skill | `i1` | `j1` |
+| --- | ---: | ---: | ---: |
+| Claude Opus 5.5, medium | 93.9% | 85.2% | 96.3% |
+| Claude Sonnet 5.5, medium | 92.0% | 79.3% | 91.2% |
+| Claude Haiku 5.5, medium | 88.3% | 75.4% | 82.6% |
+| GPT-6.3 Astra, high | 86.5% | 73.0% | 87.5% |
+| GPT-6.3 Astra, low | 87.1% | 71.1% | 85.2% |
+| GPT-6.2 Sol, medium | 85.0% | 64.3% | 80.3% |
+| GPT-6.2 Sol, low | 87.3% | 61.9% | 79.5% |
+| DeepSeek V4.1 Flash, low | 93.4% | 69.7% | 92.4% |
+
+On the two earlier fresh sets, `j1` kept 84.6% against 84.7% with no skill, and 88.8% against 90.9%.
+
+**What's still wrong.** Claude Opus, Sonnet, Astra and Flash are at or near no-skill level. GPT-6.2 Sol and Claude Haiku still leave out about 5 to 9 needed facts in 100 on new tasks, every time we tested. A version with no size targets made replies 40% longer and didn't fix them. Wrong claims are a little higher than with `i1`, but lower than with no skill.
+
+**Decision: ship `j1`.** GPT-6.2 Sol, DeepSeek V4.1 Flash and Claude Opus each reviewed the data and voted to replace `i1` with `j1`. All three said it doesn't yet meet the goal of no lost facts on Sol and Haiku.
 
 ## Limits
 
@@ -130,10 +174,7 @@ Each changed one sentence of `i1`. They ran on the 10 comparison cases with Clau
 
 | Question | Next test |
 | --- | --- |
-| Can a wording keep reasons and consequences without growing replies? | Add "the reason and what happens if they wait" to the facts that must stay. Test it on the old held-out cases, then on a fresh held-out set with a noise margin fixed in advance. |
-| Does SimplySay cause the real-use gains, and the repeat questions? | Turn the Claude hook on or off at random per new session for two weeks, logged locally, then blind-grade matched turns. |
-| Do remote SSH sessions get it once installed there? | Run setup on the remote machine, start a session and look for the hook output. |
+| Can GPT-6.2 Sol and Claude Haiku keep every needed fact? | Test wordings on those two only, such as "start with three short sentences, then add any evidence they need to act", then confirm on new tasks. |
+| Does SimplySay cause the real-use gains, and the repeat questions? | Running: since December 19 the Claude hook is on or off at random per new session, logged locally, until January 2. Then blind-grade matched turns. |
 | Should Claude subagents get the text? | Test a `SubagentStart` hook, or a line in the agent brief, against none, on reports to a lead agent. |
 | How should SimplySay handle the "say what you're doing" reminder? | Replay it on sequential tasks and compare `i1` with `c4`, grading only update content. |
-| Does `c3` help Claude in real use, where 18% of its replies still have headings? | Include it in the randomized test above. |
-| Does `c8` (stop listing "unasked explanations" as something to cut) keep more facts? | It was slightly ahead on the comparison cases but never ran on held-out cases. Run it on the fresh held-out set. |
