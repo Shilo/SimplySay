@@ -14,6 +14,19 @@ What each version of the skill told the agent, what it did to replies, and how t
 
 That table is 10 new tool-heavy tasks on 8 model settings, run twice.
 
+## Released versions and their exact text
+
+Each released text is in the commit that shipped it. To see a past text, run `git show <commit>:skills/simplysay/SKILL.md`. To go back to one, copy that file over `skills/simplysay/SKILL.md`, update the README and `AGENTS.md` copy blocks to match, and run `setup` for each host.
+
+| Version | In use | Commit | Draft name in tests |
+| --- | --- | --- | --- |
+| `j1` | December 19, 2026 to now | `216c681` | `g13` in [tests/realuse/arms](../tests/realuse/arms/g13.md) |
+| `i1` | December 16 to 19, 2026 | `81cbce7` | `i1` in [policies.json](../tests/rivals/policies.json) |
+| `bare` | December 12 to 16, 2026 | `8581c4e` | `bare` in [policies.json](../tests/rivals/policies.json) |
+| Earlier wordings | December 12, 2026 | `1ee3c98` to `d60c0bc` | See the [earlier study](compression-results.md) |
+
+Drafts that never shipped keep their exact text in `tests/rivals/policies.json` (chat tests) and `tests/realuse/arms/` (real-use tests). When a new version ships, add a row here with its commit.
+
 ## What changed from `i1` to `j1`
 
 | Topic | `i1` | `j1` |
