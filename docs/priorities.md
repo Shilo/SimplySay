@@ -136,6 +136,11 @@ From now on, the keep lists in SimplySay and `/shorter` name practical facts onl
 
 [Research on short, practical, plain replies](research-short-practical-plain.md) covers how people read, why models over-explain, how to choose practical facts, STE and plain language, and other brevity skills. Main points for wording: state the practical-facts rule as a reader test ("keep a fact if, without it, they would act differently"), say "nothing is needed from you" when true, use only the items that apply, keep word counts soft, and show STE through a few rules and one example rather than the name alone. Main points for tests: check facts one at a time, use a judge from another model family, repeat runs, and compare against a plain "be brief" line.
 
+### Ideas to test later
+
+- **Counter the length reward in the instruction.** Models over-explain because training rewarded longer answers ([research](research-short-practical-plain.md#ai-models-are-trained-to-talk-too-much-so-a-short-rule-is-always-under-pressure)). An instruction cannot change that training, but it can redefine what a good answer is here. For example: "A good reply here is the shortest one that lets them act. Extra detail counts against it, not for it." Promised rewards such as tips have mixed evidence, so test the redefinition, not a reward. Compare it against the same text without that line.
+- **Shorten after the work, not during it.** `/shorter` works on a finished reply. The main skill could ask the agent to draft, then cut what fails the reader test before sending. Watch for longer response times.
+
 ## Next steps
 
 1. Done: `g5` on fresh cases ([results](j2.md#third-try-the-earlier-short-text-g5)). `sv8` shipped as `/shorter` ([skill](../skills/shorter/SKILL.md)).
