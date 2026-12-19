@@ -93,6 +93,23 @@ What did not:
 
 Other useful sources were [claude-token-efficient](https://github.com/drona23/claude-token-efficient), [OpenAI's length guidance](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.2) and [Claude Code's Concise style](https://code.claude.com/docs/en/output-styles#concise). No rival text was copied.
 
+## Real use: tool-heavy tasks
+
+December 19, 2026. The tests above use chat questions. TLDR ([0p9b/TLDR](https://github.com/0p9b/TLDR/blob/753a0862b7a6237a7cc2c51f4705a39af610bdef/TLDR.md)) reports 62% to 70% shorter replies with the same accuracy, on 32 single-turn questions without tools, and says it loses on tool-heavy agent work. Our old `i1` also looked fine on chat questions and lost facts only on tool-heavy tasks. So we ran three popular rivals on the 10 fresh tool-heavy `held4` tasks from the [real-use tests](real-use-results.md). One run per model, judged by Claude Opus 5.5 only. `j1` is the current SimplySay text.
+
+| Model | No skill | `j1` | TLDR (0p9b) | concise-mode | Caveman |
+| --- | --- | --- | --- | --- | --- |
+| Claude Opus 5.5, medium | 268 words, 95.9% | 207 words, 97.5% | 121 words, 91.8% | 184 words, 95.9% | 225 words, 97.5% |
+| Claude Haiku 5.5, medium | 237 words, 88.5% | 145 words, 86.9% | 122 words, 65.6% | 152 words, 65.6% | 175 words, 79.5% |
+| DeepSeek V4.1 Flash, low | 260 words, 97.5% | 138 words, 95.9% | 108 words, 86.1% | 139 words, 83.6% | 148 words, 97.5% |
+
+Words are per reply to a person; percentages are needed facts kept.
+
+- **The two results don't conflict.** TLDR is the shortest here too, but on tool-heavy tasks it keeps 4 to 23 points fewer facts than no skill, most on the smaller models.
+- **TLDR on Opus is the nearest to half the length of no skill** (45%), at 4 points fewer facts. `j1` keeps more facts but uses 77% of no skill's words.
+- concise-mode lost 14 to 23 points on Haiku and Flash. Caveman kept facts on Opus and Flash but cut the fewest words, and read the least clearly.
+- Rival texts are not stored here. Replies and grades are in [`tests/realuse`](../tests/realuse/README.md) under tag `rv-held4`. Rival versions: caveman and concise-mode at the commits in the table under [All rivals](#all-rivals) and [`tests/rivals`](../tests/rivals/README.md); TLDR at commit `753a086`.
+
 ## Method
 
 The archive holds 4,541 conversations on 39 tasks, plus three checks shared with an earlier study. Each ran in its own empty folder outside every project. Codex used a separate home with project instructions off, Claude Code ran in safe mode with only file reading, and OpenCode used an empty configuration. An isolation check found no user, project or `AGENTS.md` instructions in any of the four. Codex still listed some installed skill names, none about reply style.
