@@ -5,9 +5,9 @@
   </picture>
 </h1>
 
-<p align="center"><b>Less to read, everything you need.</b><br>AI agents reply in short, plain messages, with the answer first.</p>
+**Less to read, everything you need.** AI agents reply in short, plain messages, with the answer first.
 
-<p align="center"><a href="#install">Install</a> · <a href="#use-it">Use it</a> · <a href="#how-it-compares">How it compares</a> · <a href="#limits">Limits</a> · <a href="docs/install.md">Setup guide</a></p>
+**[Install](#install)** · [Use it](#use-it) · [How it compares](#how-it-compares) · [Limits](#limits) · [Setup guide](docs/install.md) · [Brand assets](docs/brand.md)
 
 In our tests, agents with SimplySay wrote **about half as many words** and kept **the facts you need to act**.
 
@@ -159,6 +159,6 @@ AI models scored every test, on made-up tasks. No people took part. A test on re
 
 ## More
 
-[Full results](docs/real-use-results.md) · [Comparison](docs/rival-comparison.md) · [Versions](docs/versions.md) · [All tests](docs/benchmarks/README.md) · [Research](docs/research-short-practical-plain.md) · [Setup guide](docs/install.md) · [Checks](docs/checks.md) · [Design](docs/design.md) · [Brand](docs/brand.md)
+[Full results](docs/real-use-results.md) · [Comparison](docs/rival-comparison.md) · [Versions](docs/versions.md) · [All tests](docs/benchmarks/README.md) · [Research](docs/research-short-practical-plain.md) · [Setup guide](docs/install.md) · [Checks](docs/checks.md) · [Design](docs/design.md)
 
-[MIT License](LICENSE) © 2026 Shilo · [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md)
+SimplySay is [MIT-licensed](LICENSE) and independently built. See [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md).
