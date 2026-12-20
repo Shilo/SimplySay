@@ -746,7 +746,9 @@ export function settle(out, candidates, windows, latest = Infinity, { onlyCompar
   const useless = item => onlyCompared && Array.isArray(item.chat.models) && !models.has('unknown') && !item.chat.models.some(model => models.has(model));
   // A reader may also tell, from the chat's prompts alone (chat.startedByAgent), that an agent started it: it gives no
   // turns, so its replies, the slow part, are not read.
-  const fromAnAgent = item => typeof item.chat.startedByAgent === 'function' && item.chat.startedByAgent();
+  const fromAnAgent = item => {
+    try { return typeof item.chat.startedByAgent === 'function' && item.chat.startedByAgent(); } catch (error) { debug(item.chat.session, error); out.skipped++; return true; } // a bad row skips only this chat
+  };
   const read = item => !fromAnAgent(item) && load(item);
   // Chats without SimplySay: every chat that may hold a turn inside a group's 30-day baseline window, or the 30 days
   // before it that the "already changing" check compares with, is read. Older ones are read newest last change first,
@@ -917,9 +919,8 @@ function openSqlite(Database, file) {
 function openStore(out, Database, file) {
   let db;
   try {
-    regularFile(file);
     db = openSqlite(Database, file);
-    db.prepare('select count(*) from sqlite_master').get(); // a file that is not a database, or is damaged, fails here
+    if (!db.liveWal) db.prepare('select count(*) from sqlite_master').get(); // a file that is not a database, or is damaged, fails here (the live open checked it already)
     if (!db.liveWal && walPending(file)) out.walUnread = true;
     return db;
   } catch (error) { debug(file, error); try { db?.close(); } catch { /* closed */ } out.problem = dbProblem(error); return null; }
@@ -1010,11 +1011,14 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
         if (session.parent_id || !(session.time_updated >= since)) continue;
         if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
         candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss: mayMiss(session.time_created),
-          ...(typeof session.model === 'string' && session.model && !switched.has(session.id) ? { models: [session.model] } : {}), recordedSure: session.time_created < OPENCODE_PLUGIN_FIRST,
+          ...(typeof session.model === 'string' && session.model && !switched.has(session.id) && !session.fork_session_id ? { models: [session.model] } : {}), recordedSure: session.time_created < OPENCODE_PLUGIN_FIRST,
           startedByAgent: () => startedByAgent((function* () { for (const row of userTexts.iterate(session.id)) yield row.txt; })()),
           events: () => {
             const events = [];
+            // A chat started before any SimplySay plugin could exist and resumed after: its later prompts are unknown.
+            const cut = states.get(session.id) !== true && session.time_created < OPENCODE_PLUGIN_FIRST ? OPENCODE_PLUGIN_FIRST : Infinity;
             for (const row of rows.iterate(session.id)) {
+              if (row.type === 'user' && row.at >= cut) { out.notSplit = true; break; }
               if (row.type === 'user') events.push(prompt(String(row.txt ?? ''), row.at));
               else {
                 if (row.model) events.push({ k: 'model', model: row.model });
@@ -1696,21 +1700,21 @@ if (!isMainThread && workerData?.flag === OTHERS_FLAG) {
   parentPort.postMessage({ ready: true }); // the thread runs: from now on, a crash is the agent's
 }
 // The other agents are read in up to 3 threads of their own, one agent at a time each, while the workers read Claude
-// Code and Codex; the largest stores go first. wait() gives what has come by the deadline, counted from the start, or
-// at once if Claude Code and Codex took longer: an agent not read by then is named "took too long" rather than making
-// the run slow. A thread that stops while reading an agent is replaced, and that agent is tried once more in the new
-// thread, under the same deadline; if it stops the thread again, the agent is "unreadable data". Only when threads
-// cannot run at all (one fails to start, or stops before it is ready) are the agents read here, in the main thread.
-export const OTHERS_DEADLINE = 4000;
+// Code and Codex; the largest stores go first. wait() waits for every agent; a cap, counted from the start, guards only
+// against a read that hangs: an agent not read by then "did not finish reading". A thread that stops while reading an
+// agent is replaced, and that agent is tried once more in the new thread; if it stops the thread again, the agent is
+// "unreadable data". Only when threads cannot run at all (one fails to start, or stops before it is ready) are the
+// agents read here, in the main thread.
+export const OTHERS_DEADLINE = 60000;
 const OTHER_NAMES = ['OpenCode', 'Cursor', 'Gemini CLI', 'Copilot', 'Grok', 'Antigravity', 'Cline', 'Kiro'];
 function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   const end = Date.now() + deadline;
   const queue = [...OTHER_NAMES];
   const results = {}, here = [], workers = new Set();
-  let finished = null, release = () => {}, broken = false;
+  let finished = null, release = () => {}, broken = false, timer = null;
   const retried = new Set();
   let started = 0;
-  const stop = late => { if (finished) return; finished = { late }; for (const worker of workers) worker.terminate().catch(() => {}); release(); };
+  const stop = late => { if (finished) return; finished = { late }; clearTimeout(timer); for (const worker of workers) worker.terminate().catch(() => {}); release(); };
   const settled = () => !queue.length && Object.keys(results).length + here.length === OTHER_NAMES.length;
   const start = () => {
     if (!queue.length || finished) return;
@@ -1730,6 +1734,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
       if (settled()) stop(false); else if (!broken) start(); // a new thread for the rest
     };
     worker.on('message', message => {
+      if (finished) return; // after the cap, or once all are read
       if (message?.ready) { ready = true; next(); return; }
       results[message.name] = message.result;
       if (settled()) stop(false); else next();
@@ -1741,8 +1746,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   if (settled()) stop(false);
   return {
     wait: async () => {
-      if (!finished) await new Promise(resolve => { release = resolve; if (!Number.isFinite(end)) return; const timer = setTimeout(() => stop(true), Math.max(0, end - Date.now())); timer.unref?.(); });
-      stop(false);
+      if (!finished) await new Promise(resolve => { release = resolve; timer = setTimeout(() => stop(true), Math.max(0, end - Date.now())); timer.unref?.(); });
       if (broken) here.push(...queue.splice(0));
       if (here.length) Object.assign(results, await readOthers(options, here.filter(name => !results[name])));
       return { results, late: finished.late };
@@ -2306,7 +2310,7 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
   // are listed, because no agent has added anything yet.
   const contributing = new Set((summary.hosts ?? []).filter(host => host.count > 0).map(host => host.host));
   const rank = name => { const i = ['Claude Code', 'Codex', ...OTHER_NAMES].indexOf(name); return i < 0 ? 99 : i; };
-  // An agent with a note of its own (busy, too many chats, needs a newer Node) is named there only: one line is enough.
+  // An agent with a note of its own (busy, did not finish, needs a newer Node) is named there only: one line is enough.
   const ownNote = new Set([...late, ...sqliteMissing, ...problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent)]);
   const leftNames = [...new Set([...(enough ? read : []), ...notSplit, ...unsupported, ...problems.map(([agent]) => agent)])]
     .filter(agent => (!enough || !contributing.has(agent)) && !ownNote.has(agent)).sort((x, y) => rank(x) - rank(y));
@@ -2323,7 +2327,7 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
   const locked = problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent);
   if (locked.length) notes.push(`${list(locked)} ${locked.length === 1 ? 'was' : 'were'} busy; try again later`);
   if (partProblems.length) notes.push(`${list(partProblems)} chats could not be read`);
-  if (late.length) notes.push(`${list(late)} took too long to read and ${late.length === 1 ? 'is' : 'are'} not counted. Run with --all to wait for ${late.length === 1 ? 'it' : 'them'}`);
+  if (late.length) notes.push(`${list(late)} did not finish reading and ${late.length === 1 ? 'is' : 'are'} not counted`);
   if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.15 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
   if (capped.length) notes.push(`Read the newest ${Math.round(budget / 2 ** 30)} GB of ${list(capped.map(shown))} chats. Run with --all to read everything.`);
@@ -2434,12 +2438,11 @@ export async function main(args = process.argv.slice(2)) {
   // Also when run as "simplysay stats": a failure gives one short line, never a raw error.
   if (all && days) throw Object.assign(new Error(usage), { usage: true });
   try {
-    // Every chat is read, up to BUDGET bytes per agent (newest files first); --all lifts the budget and waits for every
-    // agent, however long it takes. There is no default
+    // Every chat is read, up to BUDGET bytes per agent (newest files first); --all lifts the budget. There is no default
     // date window: the "already changing" check compares the 30 days before each group's baseline window, so a result
     // needs history from 60 days before the first prompt with SimplySay, and a short window would only read twice.
     const budget = all ? Infinity : BUDGET;
-    const found = await collect({ days, budget, ...(all ? { othersDeadline: Infinity } : {}) });
+    const found = await collect({ days, budget });
     return render({ ...found, days, budget }, summarize(found.turns), { format });
   } catch (error) {
     if (process.env.SIMPLYSAY_STATS_DEBUG === '1') process.stderr.write(`simplysay-stats: ${error?.stack ?? error}\n`);
