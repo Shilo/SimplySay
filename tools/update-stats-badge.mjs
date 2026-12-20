@@ -58,22 +58,43 @@ export function badgeDuration(minutes) {
   return [days && `${number(days)} d`, hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(' ');
 }
 
+function readIssues(found) {
+  return [
+    ...(found.skipped ?? []).map(([agent, count, unit]) => ({ agent, skipped: true, message: `${number(count)} ${unit}${count === 1 ? '' : 's'} could not be read. The estimate uses the rest.` })),
+    ...(found.problems ?? []).map(([agent, reason]) => ({ agent, message: reason === 'database locked' ? 'Its chat history is busy. Try again after the agent finishes.' : 'Its chat history could not be read.' })),
+    ...(found.late ?? []).map(agent => ({ agent, message: 'Reading its chat history took too long.' })),
+    ...(found.partProblems ?? []).map(agent => ({ agent, message: 'Part of its chat history could not be read.' })),
+    ...(found.sqliteMissing ?? []).map(agent => ({ agent, message: 'Reading its chat history requires Node.js 22.15 or later.' })),
+    ...(found.walUnread ?? []).map(agent => ({ agent, message: 'Its newest chats are not saved to disk yet.' })),
+    ...(found.receiptHosts ?? []).map(agent => ({ agent, message: 'Its SimplySay setup record could not be read.' })),
+    ...(found.zstSkipped ? [{ agent: 'Codex', message: 'Reading its older chats requires a newer Node.js version.' }] : []),
+  ];
+}
+
+function concernsAgent(issue, agents) {
+  return agents.some(agent => issue.agent === agent || issue.agent.startsWith(`${agent} `));
+}
+
 export function badgeData(found, previousAgents = []) {
   const summary = summarize(found.turns);
   const agents = summary.hosts.filter(host => host.count > 0).map(host => host.host);
-  const included = new Set([...agents, ...previousAgents]);
-  const affected = [
-    ...(found.late ?? []), ...(found.problems ?? []).map(([agent]) => agent),
-    ...(found.sqliteMissing ?? []), ...(found.walUnread ?? []), ...(found.receiptHosts ?? []),
-    ...(found.zstSkipped ? ['Codex'] : []),
+  const included = [...new Set([...agents, ...previousAgents])];
+  const blockers = readIssues(found).filter(issue => !issue.skipped && concernsAgent(issue, included));
+  const missing = previousAgents.filter(agent => found.read && !found.read.includes(agent) && !agents.includes(agent));
+  const incomplete = [
+    ...blockers.map(issue => `${issue.agent}: ${issue.message}`),
+    ...(missing.length ? [`Chat history used by the previous badge was not found for ${missing.join(', ')}.`] : []),
+    ...(found.capped?.length ? [`The scan stopped early for ${found.capped.join(', ')}.`] : []),
+    ...(found.windowCut || found.days ? ['The scan covered only part of the available date range.'] : []),
+    ...(found.receiptDamaged ? ['The SimplySay setup record could not be read.'] : []),
   ];
-  const missing = previousAgents.some(agent => found.read && !found.read.includes(agent) && !agents.includes(agent));
-  const partial = [...included].some(agent => found.partProblems?.some(part => part === agent || part.startsWith(`${agent} `)));
-  if (missing || partial || affected.some(agent => included.has(agent)) || found.capped?.length || found.windowCut || found.days || found.receiptDamaged) {
-    throw new Error('Stats could not read the full history for the badge. The badge was left alone.');
+  if (incomplete.length) {
+    throw new Error(['Stats could not read the full history for the badge. No badge files were updated.', ...incomplete].join('\n'));
   }
   if (!summary.overall || summary.overall.count < MIN_WITH || summary.overall.sessions < MIN_SESSIONS) {
-    throw new Error('Not enough comparable chats. The badge was left alone.');
+    const matched = summary.overall?.count ?? 0;
+    const sessions = summary.overall?.sessions ?? 0;
+    throw new Error(`Not enough comparable chats. Found ${number(matched)} matched prompts with SimplySay across ${number(sessions)} chats. Need at least ${MIN_WITH} matched prompts across ${MIN_SESSIONS} chats. No badge files were updated.`);
   }
   const { count, withoutCount, withoutWords, withWords, low, high, percent } = summary.overall;
   const matched = matchGroups(found.turns);
@@ -118,22 +139,51 @@ export function updateBadgeAlt(readme, data, now) {
   return readme.replace(badge, (_match, start, end) => start + escape(badgeAlt(data, now)) + end);
 }
 
-function badgeComparison(fun, ink) {
+function comparisonParts(fun) {
   const [lead, activity = '', tail = ''] = fun.replace(/\.$/, '').split('**');
   const shorterLead = lead.replace(/^Enough time /, 'Time ');
   const withoutTripCount = activity.replace(/ [\d.,e+]+ times$/, '');
   for (const [prefix, subject] of [[lead, activity], [shorterLead, activity], [shorterLead, withoutTripCount]]) {
     if (textWidth(prefix + tail) + textWidth(subject, 16, true) <= textArea) {
-      const bold = subject ? `<tspan fill="${ink}" font-weight="700">${escape(subject)}</tspan>` : '';
-      return escape(prefix) + bold + escape(tail);
+      return [prefix, subject, tail];
     }
   }
-  return '';
+  return [];
+}
+
+export function badgeRefreshReport(found, data, now) {
+  const counted = data.agents.map(agent => agent === 'Claude' ? 'Claude Code' : agent);
+  const included = [...counted, ...data.agents];
+  const sources = [...(found.read ?? []), ...(found.unsupported ?? []), ...(found.notSplit ?? [])];
+  const issues = readIssues(found);
+  const notCounted = [...new Set([...sources, ...issues.map(issue => sources.find(agent => concernsAgent(issue, [agent])) ?? issue.agent)])]
+    .filter(agent => !concernsAgent({ agent }, included));
+  const warnings = issues.filter(issue => concernsAgent(issue, included))
+    .map(({ agent, message }) => `Warning: ${agent}: ${message}`);
+  if (found.badTimes) warnings.push(`Warning: ${number(found.badTimes)} prompts with missing or invalid dates were left out.`);
+  if (data.changing) warnings.push('Warning: Reply length was already changing before SimplySay. Treat the estimate with care.');
+  const fun = comparisonParts(data.fun).join('');
+  return [
+    '',
+    `Badge preview for ${longDate(now)}`,
+    `  Dates with SimplySay: ${longDate(data.first)} to ${longDate(data.last)}`,
+    `  Agents counted: ${counted.join(', ')}`,
+    ...(notCounted.length ? [`  Agents not counted in this update: ${notCounted.join(', ')}`] : []),
+    `  Prompts compared: ${number(data.count)} with SimplySay and ${number(data.withoutCount)} without it`,
+    `  Result: ${data.reading}${data.range ? ` (${data.range} estimated range)` : ' (estimate)'}`,
+    ...(data.time ? [`  Time on badge: ${data.time}`, `  Time in notes: ${data.exactTime}`] : ['  Time on badge: no estimate shown']),
+    ...(data.words ? [`  Words: ${data.words}`] : []),
+    ...(fun ? [`  Comparison on badge: ${fun}`] : []),
+    ...warnings,
+    '',
+  ].join('\n');
 }
 
 export function renderBadge(data, theme, now, mark) {
   const { background, edge, ink, muted, empty } = themes[theme];
-  const comparison = badgeComparison(data.fun, ink);
+  const [prefix = '', subject = '', tail = ''] = comparisonParts(data.fun);
+  const bold = subject ? `<tspan fill="${ink}" font-weight="700">${escape(subject)}</tspan>` : '';
+  const comparison = escape(prefix) + bold + escape(tail);
   const separateTime = data.time && metricRowWidth(data.reading, data.time) > textArea;
   const offset = separateTime ? 29 : 0;
   const warningHeight = data.changing ? 23 : 0;
@@ -168,7 +218,17 @@ ${cells}
 
 function git(args, { directory = root, input, statuses = [0] } = {}) {
   const result = spawnSync('git', args, { cwd: directory, input, encoding: 'utf8' });
-  if (result.error || !statuses.includes(result.status)) throw new Error(`Git ${args[0]} failed. Check the repository before retrying.`);
+  if (result.error || !statuses.includes(result.status)) {
+    const diagnostic = result.stderr ?? '';
+    // Report the likely cause without echoing paths, remote URLs, or credential prompts.
+    let detail = result.status == null ? 'Git could not start.' : `Git exited with code ${result.status}.`;
+    if (result.error?.code === 'ENOENT') detail = 'Git was not found. Install Git or add it to your PATH.';
+    else if (/non-fast-forward|fetch first/i.test(diagnostic)) detail = 'The remote branch moved. Check origin/main before retrying.';
+    else if (/authentication failed|could not read username|permission denied \(publickey\)|write access .*not granted|could not read password|requested URL returned error: (401|403)/i.test(diagnostic)) detail = 'Git could not sign in or does not have permission to write to origin.';
+    else if (/could not resolve host|failed to connect|connection timed out/i.test(diagnostic)) detail = 'Git could not connect to origin.';
+    else if (/author identity unknown|unable to auto-detect email/i.test(diagnostic)) detail = 'Set your Git user name and email before committing.';
+    throw new Error(`Git ${args[0]} failed. ${detail}`);
+  }
   return result.stdout;
 }
 
@@ -254,8 +314,8 @@ export async function publishBadge({ directory = root, head, before, changes, co
   }
   try {
     git(['push', '--no-follow-tags', 'origin', `${commit}:${mainRef}`], options);
-  } catch {
-    throw new Error(`Badge committed locally as ${commit}. Push failed. If main has not moved, retry with: git push --no-follow-tags origin ${commit}:${mainRef}`);
+  } catch (error) {
+    throw new Error(`Badge committed locally as ${commit}. ${error.message}\nIf main has not moved, retry with: git push --no-follow-tags origin ${commit}:${mainRef}`);
   }
   return commit;
 }
@@ -264,6 +324,7 @@ export async function main(args = process.argv.slice(2)) {
   const publish = args.length === 1 && args[0] === '--publish';
   if (args.length && !publish) throw new Error('Usage: node tools/update-stats-badge.mjs [--publish]');
   if (publish && !process.stdin.isTTY) throw new Error('Publish from an interactive terminal so you can review the diff.');
+  if (publish) process.stdout.write('Checking that local main matches origin/main.\n');
   const head = publish ? publishBase() : null;
 
   const now = Date.now();
@@ -273,17 +334,10 @@ export async function main(args = process.argv.slice(2)) {
   const previous = oldNotes.match(snapshot)?.[0];
   if (!previous) throw new Error('The badge section is missing from the results docs.');
   const previousAgents = previous.match(/Agents counted: ([^.]+)\./)?.[1].split(', ') ?? ['Claude Code', 'Codex'];
+  process.stdout.write('Reading local chat history and matching comparable prompts.\n');
   const found = await collect({ now, othersDeadline: 60_000 });
-  for (const [agent, count, unit] of found.skipped ?? []) {
-    process.stdout.write(`Skipped ${agent}: ${count} unreadable ${unit}${count === 1 ? '' : 's'}.\n`);
-  }
-  for (const [label, names] of [
-    ['Timed out', found.late], ['Could not read', found.problems?.map(([agent]) => agent)],
-    ['Part of store unreadable', found.partProblems], ['Needs a newer Node', found.sqliteMissing],
-    ['Unflushed database changes', found.walUnread], ['Setup record damaged', found.receiptHosts],
-    ['No comparison', [...new Set([...(found.unsupported ?? []), ...(found.notSplit ?? [])])]],
-  ]) if (names?.length) process.stdout.write(`${label}: ${names.join(', ')}.\n`);
   const data = badgeData(found, previousAgents);
+  process.stdout.write(badgeRefreshReport(found, data, now));
   const output = new Map(Object.entries(themes).map(([theme, colors]) => {
     const symbol = readFileSync(local(`docs/brand/artwork/${colors.mark}`), 'utf8');
     const mark = symbol.match(/<(?:path|circle) [^>]+\/>/g)?.join('');
@@ -302,25 +356,28 @@ export async function main(args = process.argv.slice(2)) {
   ].join(oldNotes.includes('\r\n') ? '\r\n' : '\n')));
   const changes = new Map([...output].filter(([path, content]) => before.get(path) !== content));
   if (!changes.size) {
-    process.stdout.write('The badge is already up to date.\n');
+    process.stdout.write('\nNo files changed. The badge is already up to date.\n');
     return;
   }
+  process.stdout.write(`\nFiles to update:\n${[...changes.keys()].map(path => `  ${path}`).join('\n')}\n`);
   if (!publish) {
     applyChanges(root, before, changes);
-    process.stdout.write('Badge files and notes updated locally.\n');
+    process.stdout.write('Updated locally. No commit or push.\n');
     return;
   }
 
   const commit = await publishBadge({ head, before, changes, confirm: async diff => {
-    process.stdout.write(diff);
+    process.stdout.write(`\nProposed changes:\n${diff}`);
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     try {
-      return (await rl.question('Commit and push this badge update? [y/N] ')).trim().toLowerCase() === 'y';
+      const approved = (await rl.question('Commit and push this badge update? [y/N] ')).trim().toLowerCase() === 'y';
+      if (approved) process.stdout.write('Saving the reviewed update and pushing it to origin/main.\n');
+      return approved;
     } finally { rl.close(); }
   } });
-  process.stdout.write(commit ? 'Badge update pushed.\n' : 'Publication cancelled. No badge files were written.\n');
+  process.stdout.write(commit ? `Published to origin/main in commit ${commit}.\n` : 'Publication cancelled. No files changed.\n');
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  main().catch(error => { process.stderr.write(`${error.message}\n`); process.exitCode = 1; });
+  main().catch(error => { process.stderr.write(`Error: ${error.message}\n`); process.exitCode = 1; });
 }

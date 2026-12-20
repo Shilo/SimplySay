@@ -20,7 +20,7 @@ The bar shows estimated reading time with SimplySay. A full bar is 100% of the t
 
 To refresh Shilo’s badge on the maintainer’s machine, run `node tools/update-stats-badge.mjs` from the repository. On Windows, run `.\tools\update-stats-badge.ps1` in PowerShell or open the script with **Run with PowerShell** in File Explorer. The launcher shows the updater's output and pauses at the end.
 
-The updater reads stats locally and updates the two SVGs, the README image description and the totals above. It keeps the previous badge if too few chats match, the scan stops early, or an agent in the estimate could not be read. The terminal lists any skipped records and notes about other agents.
+The updater reads stats locally. It prints the dates, agents, prompt counts, and estimates used for the badge, then lists the files it will update. It groups agents outside the estimate and explains any warnings that affect the result. It keeps the previous badge if too few chats match, the scan stops early, or an agent in the estimate could not be read.
 
 To publish, start from a clean `main` that matches `origin/main`. Run `node tools/update-stats-badge.mjs --publish` or `.\tools\update-stats-badge.ps1 -Publish`. The updater shows the proposed diff. It writes, commits and pushes the badge files after you confirm. Only the displayed totals are published.
 
