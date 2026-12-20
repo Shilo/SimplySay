@@ -45,7 +45,7 @@ const claudeSession = (on, count, replyWords, { model, prefix = 'question' } = {
 const xMeta = (extra = {}) => ({ type: 'session_meta', timestamp: at(), payload: { id: 'x', cwd: '/work', originator: 'codex_cli_rs', source: 'cli', ...extra } });
 const xContext = model => ({ type: 'turn_context', timestamp: at(), payload: { model } });
 const xMessage = (role, text) => ({ type: 'response_item', timestamp: at(), payload: { type: 'message', role, content: [{ type: role === 'user' ? 'input_text' : 'output_text', text }] } });
-const xAgents = on => xMessage('user', `# AGENTS.md instructions for /work\n\n${on ? MARK : 'Be nice.'}`);
+const xAgents = on => xMessage('user', `# AGENTS.md instructions for /work\n\n<INSTRUCTIONS>\n${on ? MARK : 'Be nice.'}\n</INSTRUCTIONS>`);
 const xCall = () => ({ type: 'response_item', timestamp: at(), payload: { type: 'function_call', name: 'shell', arguments: '{}' } });
 const codexSession = (on, count, replyWords, model = 'gpt-6.2-sol') => [
   xMeta(), xContext(model), xAgents(on),
@@ -1432,13 +1432,20 @@ test('Review 4, item 10 and 11: SQLite stores are read without creating files; a
     const windows = { periods: [{ from: 0, to: null }] };
     assert.equal(readKiro({ file, Database, since: -Infinity, roots: [], windows }).chats.length, 1);
     assert.deepEqual(listing(folder), before);
-    // While the agent runs: its -wal and -shm files exist, and rows only in the -wal file are seen.
+    // While the agent runs: its -wal and -shm files exist. The store is still opened immutable (a read-only open could
+    // recreate them if the agent deletes them first), so rows only in the -wal file are not seen, and that is named.
     const live = kiroStore(file, [{ cwd: '/work/b', turns: [['Two.', 10]] }], { wal: true, keep: true });
     try {
       const running = listing(folder);
       assert.deepEqual(running, ['data.sqlite3', 'data.sqlite3-shm', 'data.sqlite3-wal']);
-      assert.equal(readKiro({ file, Database, since: -Infinity, roots: [], windows }).chats.length, 2);
+      const live2 = readKiro({ file, Database, since: -Infinity, roots: [], windows });
+      assert.deepEqual([live2.chats.length, live2.walUnread], [1, true]);
       assert.deepEqual(listing(folder), running);
+      // Round 5: the -shm file is gone (the agent was closing) while the -wal file is left: still nothing is created.
+      try { rmSync(join(folder, 'data.sqlite3-shm'), { force: true }); } catch { /* Windows keeps it while the writer is open */ }
+      const partial = listing(folder);
+      readKiro({ file, Database, since: -Infinity, roots: [], windows });
+      assert.deepEqual(listing(folder), partial);
     } finally { live.close(); }
     writeFileSync(file, 'not a database');
     const broken = readKiro({ file, Database, since: -Infinity, roots: [], windows });
@@ -1756,5 +1763,90 @@ test('Cursor: a message blob or bubble listed twice counts once (CLI root and ID
     assert.equal(ideEvents.filter(e => e.k === 'prompt').length, 2);
     assert.deepEqual(ideEvents.filter(e => e.k === 'reply').map(e => e.words.words), [20, 20]);
     assert.equal(ideEvents.filter(e => e.k === 'tool').length, 2);
+  } finally { b.done(); }
+});
+
+test('Review 5: instructions by shape, a slow agent holds up only itself, Cline answers after tools, chats across an install, Copilot clients', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    // 2. A typed prompt that starts with "# AGENTS.md" and quotes the marker is a prompt, and does not turn SimplySay on.
+    b.write(codexPath(ids[0]), [xMeta(), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', `# AGENTS.md\nPlease explain: ${MARK}`), xMessage('assistant', words(30)), xMessage('user', 'Next.'), xMessage('assistant', words(20))]);
+    // 3. OpenCode takes 5 s; Gemini CLI is still read before the deadline.
+    mkdirSync(join(b.home, '.local', 'share', 'opencode'), { recursive: true });
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-1.json'], [{ sessionId: 's', startTime: at(), messages: [gUser('Hi.'), gReply(words(5))] }]);
+    const started = Date.now();
+    const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [], othersDeadline: 1500, faults: { slow: { name: 'OpenCode', ms: 5000 } } });
+    assert.ok(Date.now() - started < 4500);
+    assert.deepEqual(found.late, ['OpenCode']);
+    assert.ok(found.read.includes('Gemini CLI'));
+    const codex = found.turns.filter(turn => turn.host === 'Codex');
+    assert.deepEqual(codex.map(turn => [turn.on, turn.read]), [[false, 30], [false, 20]]);
+    // 4. Cline: the answer after a tool result belongs to the prompt's turn.
+    b.write(['.cline', 'data', 'sessions', 'c', 'c.messages.json'], [{ version: 1, agent: 'lead', messages: [
+      { role: 'user', content: [{ type: 'text', text: 'Fix it.' }] }, { role: 'assistant', ts: day, content: [{ type: 'text', text: words(4) }, { type: 'tool_use', id: 't', name: 'run', input: {} }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] }, { role: 'assistant', ts: day + 1, content: [{ type: 'text', text: words(40) }] }] }]);
+    const cline = readCline({ sessionsDir: join(b.home, '.cline', 'data', 'sessions'), legacyDirs: [], since: -Infinity, list: [MARK], windows: { periods: [{ from: 0, to: null }] } });
+    const turns = [];
+    replayEvents('Cline', cline.chats[0].events, -Infinity, turns, 's', cline.chats[0].decision);
+    assert.deepEqual(turns.map(turn => [turn.read, turn.tools]), [[44, 1]]);
+    // 5. A Kiro chat with prompts before and after the install is unknown, not off.
+    const install = day + 864e5;
+    const file = join(b.home, 'k', 'data.sqlite3');
+    kiroStore(file, [{ cwd: '/work/a', turns: [['Before.', 10, { at: new Date(install - 60e3).toISOString() }], ['After.', 10, { at: new Date(install + 60e3).toISOString() }]] },
+      { cwd: '/work/b', turns: [['Only after.', 10, { at: new Date(install + 120e3).toISOString() }]] }]);
+    const kiro = readKiro({ file, Database, since: -Infinity, roots: [], windows: { periods: [{ from: install, to: null }], fresh: true } });
+    assert.deepEqual(kiro.chats.map(chat => [chat.cwd, chat.decision.on]), [['/work/b', true]]);
+    assert.equal(kiro.notSplit, true);
+    // 6. Copilot: a session VS Code's agent host wrote is another client than the CLI.
+    copilotChat(b, 'cli', { system: MARK });
+    copilotChat(b, 'host', { system: MARK });
+    b.write(['.copilot', 'session-state', 'host', 'workspace.yaml'], ['id: host', 'client_name: vscode-agent-host']);
+    const copilot = readCopilot({ home: join(b.home, '.copilot'), since: -Infinity, list: [MARK], roots: [] });
+    assert.deepEqual(Object.fromEntries(copilot.chats.map(chat => [chat.session, chat.client])), { 'copilot:cli': 'cli', 'copilot:host': 'vscode' });
+  } finally { b.done(); }
+});
+
+test('Review 5: a global CLAUDE.md hides only its own profile; one odd Cursor chat skips only itself; files with no records are named', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    // 7. Profiles.
+    b.write(['.claude', 'projects', 'p', 'main.jsonl'], claudeSession(false, 3, 100));
+    b.write(['.claude_api', 'projects', 'p', 'api.jsonl'], claudeSession(false, 2, 100));
+    b.write(['.claude_api', 'CLAUDE.md'], ['<!-- simplysay:begin -->', MARK]);
+    // 9. A file with lines but no record, and a file whose last line is torn.
+    b.write(['.claude', 'projects', 'p', 'junk.jsonl'], ['not json', 'still not json']);
+    const rows = claudeSession(false, 1, 50).map(row => JSON.stringify(row));
+    b.write(['.claude', 'projects', 'p', 'torn.jsonl'], [...rows, rows[0].slice(0, 20)]);
+    const found = await run(b.home);
+    assert.equal(found.turns.filter(turn => turn.host === 'Claude Code').length, 4);
+    assert.equal(found.hidden, 2);
+    assert.deepEqual(found.skipped, [['Claude Code', 1, 'file']]);
+    // 8. Cursor IDE: a chat with numeric child ids and a row of another shape do not hide the other chats.
+    const file = join(b.home, 'ide', 'state.vscdb');
+    cursorIdeStore(file, [{ id: 'good', rules: MARK, created: day, prompts: 1 }, { id: 'odd', rules: MARK, created: day + 1000, prompts: 1 }]);
+    const db = new Database(file);
+    const odd = JSON.parse(db.prepare("select value from cursorDiskKV where key = 'composerData:odd'").get().value);
+    db.prepare("update cursorDiskKV set value = ? where key = 'composerData:odd'").run(JSON.stringify({ ...odd, subagentComposerIds: [5], fullConversationHeadersOnly: 7 }));
+    db.prepare("insert into cursorDiskKV values ('composerData:bad', ?)").run(JSON.stringify({ composerId: 12 }));
+    db.close();
+    const ide = readCursorIde({ file, Database, since: -Infinity, list: [MARK], roots: [] });
+    assert.equal(ide.problem, null);
+    assert.deepEqual(ide.chats.map(chat => chat.session), ['cursor:good']);
+    assert.equal(ide.skipped, 1);
+  } finally { b.done(); }
+});
+
+test('Review 5: Codex instruction messages in every shape Codex writes still turn SimplySay on', async () => {
+  const b = box();
+  try {
+    const shapes = [
+      [{ type: 'input_text', text: `# AGENTS.md instructions\n\n<INSTRUCTIONS>\n${MARK}\n</INSTRUCTIONS>` }, { type: 'input_text', text: '<environment_context>\n<cwd>/work</cwd>\n</environment_context>' }],
+      [{ type: 'input_text', text: `# AGENTS.md instructions for C:\\work\r\n\r\n<INSTRUCTIONS>\r\n${MARK}\r\n</INSTRUCTIONS>` }],
+      [{ type: 'input_text', text: `<user_instructions>\n${MARK}\n</user_instructions>` }],
+    ];
+    shapes.forEach((content, i) => b.write(codexPath(ids[i]), [xMeta(), xContext('gpt-6.2-sol'), { type: 'response_item', timestamp: at(), payload: { type: 'message', role: 'user', content } },
+      xMessage('user', 'Go.'), xMessage('assistant', words(10))]));
+    const found = await run(b.home);
+    assert.deepEqual(found.turns.map(turn => turn.on), [true, true, true]);
   } finally { b.done(); }
 });

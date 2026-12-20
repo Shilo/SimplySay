@@ -139,6 +139,18 @@ const walk = (folder, compressed = false) => {
   });
 };
 const isZst = file => file.endsWith('.zst');
+// Watches the lines a reader judges: a file with lines but not one JSON record (an object with a "type") is damaged,
+// and counts as unreadable. A torn last line in a file with records is normal for a live log and is not reported.
+const recordWatch = decide => {
+  const watch = { lines: false, records: false };
+  watch.decide = (bytes, whole) => {
+    watch.lines = true;
+    if (!watch.records) { const open = bytes.indexOf(0x7b); if (open >= 0 && open <= 3 && has(bytes, '"type":"')) watch.records = true; }
+    return decide(bytes, whole);
+  };
+  watch.damaged = () => watch.lines && !watch.records;
+  return watch;
+};
 // Bad input never stops the run: a broken part is skipped, counted and named in the Data list. --debug (or
 // SIMPLYSAY_STATS_DEBUG=1, which worker threads share) prints what was skipped and why to stderr, never chat text:
 // a JSON error message can quote the text, so it is shown only as "invalid JSON".
@@ -284,7 +296,8 @@ export function extractClaude(file, markers, roots) {
   const hasMark = text => markers.some(marker => text.includes(marker));
   const events = [];
   let cwd;
-  for (const { kind, bytes } of lines(file, claudeKind)) {
+  const watch = recordWatch(claudeKind);
+  for (const { kind, bytes } of lines(file, watch.decide)) {
     // A tool call: only the fact and its id, so a resumed file's copy counts once.
     if (kind === 'tool') { if (!has(bytes, '"isSidechain":true')) events.push({ k: 'tool', uuid: toolId(bytes) }); continue; }
     if (kind !== 'parse') continue;
@@ -306,6 +319,7 @@ export function extractClaude(file, markers, roots) {
         words: wordsOf(content.filter(part => part?.type === 'text').map(part => part.text).join('\n')) });
     }
   }
+  if (watch.damaged()) return { failed: true };
   return { cwd, events };
 }
 
@@ -333,12 +347,20 @@ function replayClaude({ cwd, events }, since, turns, seen, openTurns, hiddenIn, 
   }
   chat.close();
   // SimplySay in a CLAUDE.md leaves no trace in the log, so "without" is unknown for these turns.
-  if (cwd && hiddenIn(cwd)) for (let i = first; i < turns.length; i++) if (!turns[i].on) turns[i].on = null;
+  if (hiddenIn(cwd)) for (let i = first; i < turns.length; i++) if (!turns[i].on) turns[i].on = null;
 }
 
 const threadId = file => basename(file).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0];
-// Instructions Codex sends as a user message: AGENTS.md, or <user_instructions> in older versions.
-const agentsMessage = payload => payload?.type === 'message' && payload.role === 'user' && /^(# AGENTS\.md|<user_instructions>)/.test(textOf(payload.content));
+// Instructions Codex sends as a user message, in the exact shape Codex writes: a content part "# AGENTS.md instructions"
+// (newer versions add " for <folder>") then the files inside <INSTRUCTIONS>...</INSTRUCTIONS>, often followed by an
+// <environment_context> part; or <user_instructions>...</user_instructions> in older versions. A prompt the person typed
+// that only starts with "# AGENTS.md" is a prompt, not instructions.
+const agentsText = text => /^# AGENTS\.md instructions(?: for [^\n]*)?\r?\n\r?\n<INSTRUCTIONS>[\s\S]*<\/INSTRUCTIONS>\s*$/.test(text) || /^<user_instructions>[\s\S]*<\/user_instructions>\s*$/.test(text);
+const agentsMessage = payload => {
+  if (payload?.type !== 'message' || payload.role !== 'user') return false;
+  const first = Array.isArray(payload.content) ? payload.content.find(part => typeof part?.text === 'string')?.text : payload.content;
+  return typeof first === 'string' && agentsText(first);
+};
 // Rows of a Codex file that matter: session and turn settings, and messages. Tool calls only count as a fact.
 // The row type and payload type come first in each row, so the first 4 KB decide.
 function codexKind(bytes) {
@@ -397,12 +419,13 @@ function codexExtractor(markers, roots, head = false) {
 }
 export function extractCodex(file, markers, roots) {
   const reader = codexExtractor(markers, roots);
-  for (const line of isZst(file) ? zstLinesSync(file, codexLine) : lines(file, codexLine)) {
+  const watch = recordWatch(codexLine);
+  for (const line of isZst(file) ? zstLinesSync(file, watch.decide) : lines(file, watch.decide)) {
     const row = codexRow(line);
     const stop = row && reader.row(row);
     if (stop) return stop;
   }
-  return reader.result();
+  return watch.damaged() ? { failed: true } : reader.result();
 }
 // The start of a compressed chat: zstd can decompress the first bytes of a file on their own, so this reads a
 // growing start (16 KB, then 4 times more) until the first prompt decides, without a stream or the thread pool.
@@ -416,14 +439,15 @@ export function extractCodexZstHead(file, markers, roots) {
       readSync(fd, bytes, 0, length, 0);
       const data = zlib.zstdDecompressSync(bytes, { finishFlush: zlib.constants.ZSTD_e_flush });
       const reader = codexExtractor(markers, roots, true);
-      const split = new LineReader(codexLine);
+      const watch = recordWatch(codexLine);
+      const split = new LineReader(watch.decide);
       const whole = length === size;
       for (const line of whole ? [...split.feed(data, data.length), ...split.end()] : split.feed(data, data.length)) {
         const row = codexRow(line);
         const stop = row && reader.row(row);
         if (stop) return stop;
       }
-      if (whole) return reader.result();
+      if (whole) return watch.damaged() ? { failed: true } : reader.result();
     }
   } finally { closeSync(fd); }
 }
@@ -433,12 +457,13 @@ const ZST_AT_ONCE = 32 << 20;
 export async function extractCodexZst(file, markers, roots) {
   if (statSync(file).size <= ZST_AT_ONCE) return extractCodex(file, markers, roots);
   const reader = codexExtractor(markers, roots);
-  for await (const line of zstLines(file, codexLine)) {
+  const watch = recordWatch(codexLine);
+  for await (const line of zstLines(file, watch.decide)) {
     const row = codexRow(line);
     const stop = row && reader.row(row);
     if (stop) return stop;
   }
-  return reader.result();
+  return watch.damaged() ? { failed: true } : reader.result();
 }
 
 function replayCodex({ events }, since, turns, inheritedOn, session) {
@@ -563,6 +588,12 @@ function settle(out, candidates, windows) {
     let events = null;
     try { events = typeof chat.events === 'function' ? chat.events() : chat.events; } catch (error) { debug(chat.session, error); }
     if (!Array.isArray(events)) { out.skipped++; continue; }
+    // Install times decide from the chat's start. A chat whose prompts, or last change, fall on the other side of an
+    // install or removal had SimplySay for only part of it, so it is unknown.
+    if (decision.estimated) {
+      const times = [chat.end, ...events.filter(event => event.k === 'prompt').map(event => event.at)].filter(Number.isFinite);
+      if (times.some(at => decideOn({ windows, at }).on !== decision.on)) { out.notSplit = true; continue; }
+    }
     out.chats.push({ session: chat.session, client: chat.client, cwd: chat.cwd ?? null, events, decision });
   }
   return out;
@@ -634,24 +665,23 @@ export async function loadSqlite() {
   try { sqliteModule = (await import('node:sqlite')).DatabaseSync ?? null; } catch { sqliteModule = null; } finally { process.emitWarning = emit; }
   return sqliteModule;
 }
-// Reads only and never creates a file. A read-only connection to a database in WAL mode creates its -wal and -shm files
-// when they are missing, so: while both exist (the agent is running, or left them), a read-only connection sees every
-// change and creates nothing. Otherwise the database is opened "immutable": SQLite creates nothing and takes no lock, but
-// does not see changes still in a -wal file that has no -shm beside it.
+// Reads only and never creates a file: always "immutable", so SQLite creates no -wal or -shm file and takes no lock.
+// A read-only connection would create them whenever they are missing, and an agent can delete them between a check
+// and the open (https://www.sqlite.org/wal.html#readonly). The price: changes still in a -wal file (an agent that is
+// running, or did not close cleanly) are not seen, and the Data list says so.
 function openSqlite(Database, file) {
-  if (existsSync(`${file}-wal`) && existsSync(`${file}-shm`)) {
-    try { const db = new Database(file, { readOnly: true }); db.exec('pragma busy_timeout = 1000'); return db; } catch (error) { debug(file, error); /* try immutable */ }
-  }
   const url = pathToFileURL(file);
   url.search = '?immutable=1';
   return new Database(url, { readOnly: true });
 }
+const walPending = file => fileTime(`${file}-wal`).size > 0;
 // Opens a store for a reader, or records why it cannot be read.
 function openStore(out, Database, file) {
   let db;
   try {
     db = openSqlite(Database, file);
     db.prepare('select count(*) from sqlite_master').get(); // a file that is not a database, or is damaged, fails here
+    if (walPending(file)) out.walUnread = true;
     return db;
   } catch (error) { debug(file, error); try { db?.close(); } catch { /* closed */ } out.problem = dbProblem(error); return null; }
 }
@@ -723,7 +753,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
         seen.add(session.id);
         if (session.parent_id || !(session.time_updated >= since)) continue;
         if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
-        candidates.push({ session: `opencode:${root(session.id)}`, client: 'v2', at: session.time_created, cwd: session.directory, recorded: states.get(session.id), mayMiss,
+        candidates.push({ session: `opencode:${root(session.id)}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss,
           events: () => {
             const events = [];
             for (const row of rows.iterate(session.id)) {
@@ -748,7 +778,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
       for (const session of db.prepare('select id, parent_id, directory, time_created, time_updated from session').all()) {
         if (seen.has(session.id) || session.parent_id || !(session.time_updated >= since)) continue;
         if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
-        candidates.push({ session: `opencode:${session.id}`, client: 'v1', at: session.time_created, cwd: session.directory, recorded: undefined,
+        candidates.push({ session: `opencode:${session.id}`, client: 'v1', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: undefined,
           events: () => {
             const events = [];
             for (const row of rows.iterate(session.id)) {
@@ -906,7 +936,10 @@ export function readCopilot({ home, since, list, roots, windows }) {
       }
     }
     if (!known) { out.skipped++; continue; }
-    candidates.push(cwd && insideAny(cwd, roots) ? { automated: true } : { session: `copilot:${sessionId}`, at: start, cwd, recorded, events });
+    // VS Code's agent host writes sessions here too; they are another client than the Copilot CLI.
+    let host = '';
+    try { host = readText(join(folder, 'workspace.yaml')).match(/^client_name:\s*["']?([\w.-]+)/m)?.[1] ?? ''; } catch { /* no workspace file: the CLI */ }
+    candidates.push(cwd && insideAny(cwd, roots) ? { automated: true } : { session: `copilot:${sessionId}`, client: host === 'vscode-agent-host' ? 'vscode' : 'cli', at: start, cwd, recorded, events });
   }
   return settle(out, candidates, windows);
 }
@@ -986,6 +1019,7 @@ export function readCursorCli({ home, Database, since, list, roots, windows }) {
     if (!(updated >= since)) continue;
     let db;
     try { db = openSqlite(Database, join(folder, 'store.db')); } catch (error) { debug(folder, error); out.skipped++; continue; } // one chat's store
+    if (walPending(join(folder, 'store.db'))) out.walUnread = true;
     try {
       const meta = JSON.parse(Buffer.from(String(db.prepare("select value from meta where key = '0'").get()?.value ?? ''), 'hex').toString('utf8'));
       if (meta?.subagentInfo) continue;
@@ -995,11 +1029,11 @@ export function readCursorCli({ home, Database, since, list, roots, windows }) {
       if (!ids) { out.skipped++; continue; }
       const messages = ids.map(id => { try { return { ...JSON.parse(Buffer.from(blob.get(id)?.data ?? []).toString('utf8')), id }; } catch { return null; } }).filter(Boolean);
       const id = meta.agentId ?? basename(folder);
-      if (!chats.has(id) || messages.length > chats.get(id).messages.length) chats.set(id, { messages, cwd: info.cwd ?? null, at: Number.isFinite(info.createdAtMs) ? info.createdAtMs : Number(meta.createdAt) });
+      if (!chats.has(id) || messages.length > chats.get(id).messages.length) chats.set(id, { messages, cwd: info.cwd ?? null, at: Number.isFinite(info.createdAtMs) ? info.createdAtMs : Number(meta.createdAt), end: updated });
     } catch (error) { debug(folder, error); out.skipped++; } finally { db.close(); }
   }
   const candidates = [...chats].map(([id, chat]) => chat.cwd && insideAny(chat.cwd, roots) ? { automated: true }
-    : { session: `cursor:${id}`, client: 'cli', at: chat.at, cwd: chat.cwd, recorded: cursorRules(chat.messages, list), mayMiss, events: () => cursorEvents(chat.messages, chat.at) });
+    : { session: `cursor:${id}`, client: 'cli', at: chat.at, end: chat.end, cwd: chat.cwd, recorded: cursorRules(chat.messages, list), mayMiss, events: () => cursorEvents(chat.messages, chat.at) });
   return settle(out, candidates, windows);
 }
 
@@ -1021,14 +1055,17 @@ export function readCursorIde({ file, Database, since, list, roots, windows, may
     if (!cols.has('key') || !cols.has('value')) { out.problem = 'unknown format'; return out; }
     const text = value => value == null ? '' : typeof value === 'string' ? value : Buffer.from(value).toString('utf8');
     const parse = value => { try { return JSON.parse(text(value)); } catch { return null; } };
-    const composers = db.prepare("select value from cursorDiskKV where key >= 'composerData:' and key < 'composerData;'").all().map(row => parse(row.value)).filter(chat => chat?.composerId);
+    const rows = db.prepare("select value from cursorDiskKV where key >= 'composerData:' and key < 'composerData;'").all().map(row => parse(row.value));
+    const composers = rows.filter(chat => typeof chat?.composerId === 'string');
+    out.skipped += rows.length - composers.length; // a row that is not a chat of the known shape
     if (!composers.length) return out;
     out.found = true;
-    const children = new Set(composers.flatMap(chat => [...(chat.subagentComposerIds ?? []), ...(chat.subComposerIds ?? [])]));
+    const idList = value => Array.isArray(value) ? value.filter(id => typeof id === 'string') : [];
+    const children = new Set(composers.flatMap(chat => [...idList(chat.subagentComposerIds), ...idList(chat.subComposerIds)]));
     const blob = db.prepare('select value from cursorDiskKV where key = ?');
     const bubbles = db.prepare('select key, value from cursorDiskKV where key >= ? and key < ?');
     const candidates = [];
-    for (const chat of composers) {
+    for (const chat of composers) try {
       if (children.has(chat.composerId) || chat.isBestOfNSubcomposer) continue;
       const headers = Array.isArray(chat.fullConversationHeadersOnly) ? chat.fullConversationHeadersOnly : [];
       if (!headers.length || !(Number(chat.lastUpdatedAt ?? chat.createdAt) >= since)) continue;
@@ -1040,7 +1077,7 @@ export function readCursorIde({ file, Database, since, list, roots, windows, may
       const firstUser = headers.map(header => byId.get(header?.bubbleId)).find(bubble => bubble?.type === 1);
       const cwd = fileFolder(firstUser?.workspaceUris?.[0]);
       if (cwd && insideAny(cwd, roots)) { candidates.push({ automated: true }); continue; }
-      candidates.push({ session: `cursor:${chat.composerId}`, client: 'ide', at: Number(chat.createdAt), cwd, recorded, mayMiss,
+      candidates.push({ session: `cursor:${chat.composerId}`, client: 'ide', at: Number(chat.createdAt), end: Number(chat.lastUpdatedAt), cwd, recorded, mayMiss,
         events: () => {
           const events = [];
           const seen = new Set();
@@ -1058,7 +1095,7 @@ export function readCursorIde({ file, Database, since, list, roots, windows, may
           }
           return events;
         } });
-    }
+    } catch (error) { debug(`${file} ${chat.composerId}`, error); out.skipped++; } // one chat of another shape
     settle(out, candidates, windows);
   } catch (error) { debug(file, error); out.problem = dbProblem(error); } finally { db.close(); }
   return out;
@@ -1153,7 +1190,7 @@ export function readGrok({ home, since, list, roots, windows }) {
     let system;
     try { system = readText(join(folder, 'system_prompt.txt')); } catch { /* not recorded: install times decide */ }
     const start = Date.parse(summary.created_at);
-    candidates.push({ session: `grok:${root(id)}`, at: start, cwd, recorded: system === undefined ? undefined : holdsSimplySay(system, list),
+    candidates.push({ session: `grok:${root(id)}`, at: start, end: fileTime(updates).mtime, cwd, recorded: system === undefined ? undefined : holdsSimplySay(system, list),
       events: () => grokEvents(readText(updates).split('\n'), id, start) });
   }
   return settle(out, candidates, windows);
@@ -1234,10 +1271,12 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
         const events = [];
         chat.messages.forEach((message, index) => {
           if (message?.role === 'user') {
-            if (Array.isArray(message.content) && message.content.some(block => block?.type === 'tool_result')) { events.push({ k: 'end' }); return; }
+            // Tool results and tagged context are what Cline sends back during the same turn: the turn stays open, so the
+            // agent's final answer still counts for the person's prompt.
+            if (Array.isArray(message.content) && message.content.some(block => block?.type === 'tool_result')) return;
             const text = textOf(message.content);
             const input = text.match(/<user_input\b[^>]*>([\s\S]*?)<\/user_input>/);
-            if (!input && /^\s*</.test(text)) { events.push({ k: 'end' }); return; }
+            if (!input && /^\s*</.test(text)) return;
             if (!(input ? input[1] : text).trim()) return;
             const at = chat.messages.slice(index).map(next => Number(next?.ts)).find(Number.isFinite) ?? times.at(-1);
             events.push(prompt((input ? input[1] : text).trim(), at));
@@ -1331,7 +1370,7 @@ async function otherReaders(options) {
   const windows = new Map(windowEntries);
   const Database = paths.needsSqlite && !options.faults?.noSqlite ? await loadSqlite() : null;
   const join2 = (a, b) => ({ chats: [...a.chats, ...b.chats], notSplit: a.notSplit || b.notSplit, skipped: a.skipped + b.skipped, found: a.found || b.found,
-    problem: a.problem ?? b.problem, sqliteMissing: a.sqliteMissing || b.sqliteMissing });
+    problem: a.problem ?? b.problem, walUnread: a.walUnread || b.walUnread, sqliteMissing: a.sqliteMissing || b.sqliteMissing });
   return [
     ['OpenCode', () => readOpenCode({ file: paths.openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), configHome: paths.configHome })],
     ['Copilot', () => readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') })],
@@ -1348,47 +1387,72 @@ async function otherReaders(options) {
   ];
 }
 // Every agent in this thread. An agent whose reader throws (a bug or input no guard expected) is named as not read.
-export async function readOthers(options, each = () => {}) {
+export async function readOthers(options, only) {
   const out = {};
   for (const [name, read] of await otherReaders(options)) {
+    if (only && !only.includes(name)) continue;
     try { out[name] = read(); } catch (error) { debug(name, error); out[name] = { ...newResult(), problem: 'unreadable data' }; }
-    each(name, out[name]);
   }
   return out;
 }
-// In a worker, each agent's result is sent when it is ready, so a slow agent does not hold back the others.
+// A worker reads one agent per message, so a slow agent holds up only its own thread.
 const OTHERS_FLAG = 'simplysay-stats-others';
 if (!isMainThread && workerData?.flag === OTHERS_FLAG) {
   if (workerData.options.faults?.others === 'crash') throw new Error('test fault: other agents thread crash');
-  readOthers(workerData.options, (name, result) => parentPort.postMessage({ name, result })).then(() => parentPort.postMessage({ done: true }), () => parentPort.postMessage({ done: true }));
+  const readers = otherReaders(workerData.options).then(list => new Map(list));
+  parentPort.on('message', async ({ name }) => {
+    let result;
+    const slow = workerData.options.faults?.slow; // test fault: this agent takes this long
+    if (slow?.name === name) { const until = Date.now() + slow.ms; while (Date.now() < until) { /* busy */ } }
+    try { result = (await readers).get(name)(); } catch (error) { debug(name, error); result = { ...newResult(), problem: 'unreadable data' }; }
+    parentPort.postMessage({ name, result });
+  });
 }
-// The other agents' stores are read in their own thread while the workers read Claude Code and Codex. wait() gives
-// what has come by the deadline, counted from the start, or at once if Claude Code and Codex took longer: an agent not
-// read by then is named "took too long" rather than making the run slow. If the thread cannot start, they are read here.
+// The other agents are read in up to 3 threads of their own, one agent at a time each, while the workers read Claude
+// Code and Codex; the largest stores go first. wait() gives what has come by the deadline, counted from the start, or
+// at once if Claude Code and Codex took longer: an agent not read by then is named "took too long" rather than making
+// the run slow. An agent whose thread crashed, or every agent if no thread can start, is read here.
 export const OTHERS_DEADLINE = 4000;
+const OTHER_NAMES = ['OpenCode', 'Cursor', 'Gemini CLI', 'Copilot', 'Grok', 'Antigravity', 'Cline', 'Kiro'];
 function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   const end = Date.now() + deadline;
-  let worker;
-  try { worker = new Worker(new URL(import.meta.url), { workerData: { flag: OTHERS_FLAG, options } }); } catch { return { wait: () => readOthers(options).then(results => ({ results, late: false })) }; }
-  const results = {};
-  let finished = null; // set when the thread is done: { late }
-  let release = () => {};
-  const stop = state => { if (finished) return; finished = state; worker.terminate().catch(() => {}); release(); };
-  worker.on('message', message => { if (message.done) stop({ late: false }); else results[message.name] = message.result; });
-  worker.on('error', () => stop({ late: false, broken: true }));
-  worker.on('exit', () => stop({ late: false }));
+  const queue = [...OTHER_NAMES];
+  const results = {}, here = [], workers = new Set();
+  let finished = null, release = () => {}, broken = false;
+  const stop = late => { if (finished) return; finished = { late }; for (const worker of workers) worker.terminate().catch(() => {}); release(); };
+  const settled = () => !queue.length && Object.keys(results).length + here.length === OTHER_NAMES.length;
+  const start = () => {
+    if (!queue.length || finished) return;
+    let worker;
+    try { worker = new Worker(new URL(import.meta.url), { workerData: { flag: OTHERS_FLAG, options } }); } catch (error) { debug('other agents threads', error); broken = true; here.push(...queue.splice(0)); return; }
+    workers.add(worker);
+    let current = null;
+    const next = () => { current = queue.shift() ?? null; if (current) worker.postMessage({ name: current }); else { workers.delete(worker); worker.terminate().catch(() => {}); } };
+    worker.on('message', ({ name, result }) => { results[name] = result; if (settled()) stop(false); else next(); });
+    worker.on('error', error => {
+      debug(`other agents thread stopped while reading ${current}`, error);
+      workers.delete(worker);
+      if (current) here.push(current);
+      current = null;
+      if (settled()) stop(false); else start(); // a new thread for the rest
+    });
+    next();
+  };
+  for (let i = 0; i < 3; i++) start();
+  if (settled()) stop(false);
   return {
     wait: async () => {
-      if (!finished) await new Promise(resolve => { release = resolve; const timer = setTimeout(() => stop({ late: true }), Math.max(0, end - Date.now())); timer.unref?.(); });
-      // A thread that failed: what it did not send is read here.
-      if (finished.broken) return { results: { ...(await readOthers(options)), ...results }, late: false };
+      if (!finished && !broken) await new Promise(resolve => { release = resolve; const timer = setTimeout(() => stop(true), Math.max(0, end - Date.now())); timer.unref?.(); });
+      stop(false);
+      if (broken) here.push(...queue.splice(0));
+      if (here.length) Object.assign(results, await readOthers(options, here.filter(name => !results[name])));
       return { results, late: finished.late };
     },
   };
 }
 
 export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE, faults } = {}) {
-  // faults: test-only fault injection ({ worker: 'crash', others: 'crash', noSqlite, noZstd }).
+  // faults: test-only fault injection ({ worker: 'crash', others: 'crash', noSqlite, noZstd, slow: { name, ms } }).
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
   const list = (markers ?? [...releasedMarkers, packageMarker()]).filter(Boolean);
@@ -1403,18 +1467,19 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const codexHome = env.CODEX_HOME || join(home, '.codex');
   // Projects where a CLAUDE.md holds SimplySay now. Claude Code does not log that file.
   const holds = path => { try { return holdsSimplySay(readText(path), list); } catch { return false; } };
-  // A chat's profile is not kept with its turns, so a global CLAUDE.md with SimplySay in any profile hides every chat.
-  const global = [claudeHome, ...claudeHomes].some(folder => holds(join(folder, 'CLAUDE.md')));
+  // A global CLAUDE.md applies only to the chats of its own profile.
+  const globals = new Map();
+  const globalHeld = profile => { if (!globals.has(profile)) globals.set(profile, holds(join(profile, 'CLAUDE.md'))); return globals.get(profile); };
   const checked = new Map();
-  const hiddenIn = cwd => {
-    if (global) return true;
+  const projectHidden = cwd => {
     // Claude Code also loads CLAUDE.md files from every parent folder.
     if (!checked.has(cwd)) {
       const parent = dirname(cwd);
-      checked.set(cwd, ['CLAUDE.md', 'CLAUDE.local.md', join('.claude', 'CLAUDE.md')].some(name => holds(join(cwd, name))) || (parent !== cwd && hiddenIn(parent)));
+      checked.set(cwd, ['CLAUDE.md', 'CLAUDE.local.md', join('.claude', 'CLAUDE.md')].some(name => holds(join(cwd, name))) || (parent !== cwd && projectHidden(parent)));
     }
     return checked.get(cwd);
   };
+  const hiddenIn = (cwd, profile = claudeHome) => globalHeld(profile) || (!!cwd && projectHidden(cwd)); // a global file applies to chats without a folder too
 
   // Other agents' stores, and what each needs.
   const configHome = env.XDG_CONFIG_HOME || join(home, '.config');
@@ -1441,7 +1506,8 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     return projectChecked.get(cwd);
   };
 
-  const claudeFiles = claudeHomes.flatMap(folder => walk(join(folder, 'projects')));
+  const claudeJobs = claudeHomes.flatMap(folder => walk(join(folder, 'projects')).map(file => ({ host: 'claude', file, profile: folder })));
+  const claudeFiles = claudeJobs.map(job => job.file);
   const codexAll = [join(codexHome, 'sessions'), join(codexHome, 'archived_sessions')].flatMap(folder => walk(folder, true));
   // A compressed copy next to its plain file is read once, from the plain file.
   const plain = new Set(codexAll.filter(file => !isZst(file)));
@@ -1451,7 +1517,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const zstSkipped = zstd ? 0 : compressed.length;
   const read = [...(claudeFiles.length ? ['Claude Code'] : []), ...(codexFiles.length ? ['Codex'] : [])];
   // Files are skipped by their modified time before they are opened.
-  const jobs = [...claudeFiles.map(file => ({ host: 'claude', file })), ...codexFiles.map(file => ({ host: 'codex', file }))]
+  const jobs = [...claudeJobs, ...codexFiles.map(file => ({ host: 'codex', file }))]
     .map(job => ({ ...job, ...fileTime(job.file), head: job.host === 'codex' && isZst(job.file) }))
     .filter(job => job.mtime >= since);
   lastRun.workers = 0;
@@ -1545,7 +1611,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
       if (result.subagent || result.agentChat || result.deferred) return;
       // One session per chat: prompts in one chat are not independent, so the range resamples whole sessions. A Codex
       // chat is a thread with its continuations and forks; a resumed Claude Code file joins the chat it resumes.
-      if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, hiddenIn, index);
+      if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, cwd => hiddenIn(cwd, job.profile), index);
       else {
         const thread = threadId(job.file);
         const root = rootThread(thread ?? result.base) ?? result.base;
@@ -1584,14 +1650,15 @@ export async function collect({ home = homedir(), env = process.env, days, now =
 
   // The other agents' chats, replayed after Claude Code and Codex.
   const otherTurns = [];
-  const notSplit = [], problems = [], late = [], sqliteMissing = [];
+  const notSplit = [], problems = [], late = [], sqliteMissing = [], walUnread = [];
   const skipped = [['Claude Code', failedBy.claude, 'file'], ['Codex', failedBy.codex, 'file']];
   let otherAutomated = 0, otherFailed = 0;
-  const present = ['OpenCode', 'Copilot', 'Cursor', 'Grok', 'Antigravity', 'Cline', 'Kiro', 'Gemini CLI'];
+  const present = OTHER_NAMES;
   if (othersLate) for (const name of present) if (!others[name] && unsupported.includes(name)) late.push(name); // only agents with a store
   for (const [name, result] of Object.entries(others)) {
     if (result.found && !read.includes(name)) read.push(name);
     if (result.problem) problems.push([name, result.problem]);
+    if (result.walUnread) walUnread.push(name);
     if (result.sqliteMissing && !result.found) sqliteMissing.push(name);
     if (result.skipped) { otherFailed += result.skipped; skipped.push([name, result.skipped, 'chat']); }
     let split = !result.notSplit;
@@ -1621,7 +1688,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const counted = all.filter(turn => turn.on !== null);
   return { turns: counted.filter(timed), read, unsupported: notRead, notSplit, sqliteMissing, problems, late, hidden, days,
     automated: automated + otherAutomated, failed: failed + otherFailed, skipped: skipped.filter(([, count]) => count), badTimes: counted.filter(turn => !timed(turn)).length,
-    receiptDamaged: !!windows.damaged, zstSkipped };
+    receiptDamaged: !!windows.damaged, walUnread, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -1795,7 +1862,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported, notSplit = [], sqliteMissing = [], problems = [], late = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported, notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const dash = unicode ? '–' : '-';
@@ -1881,6 +1948,7 @@ export function render({ read, unsupported, notSplit = [], sqliteMissing = [], p
   if (sqliteMissing.length) details.push(`${sqliteMissing.join(' and ')} chats not read: needs Node 22.13 or later`);
   for (const reason of [...new Set(problems.map(([, why]) => why))]) details.push(`${list(problems.filter(([, why]) => why === reason).map(([agent]) => agent))} chats not read: ${reason}`);
   if (receiptDamaged) details.push('Setup record damaged: install times not used');
+  if (walUnread.length) details.push(`${list(walUnread)}: newest changes not read while the agent runs`);
   if (late.length) details.push(`${list(late)} chats not read: took too long`);
   if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later');
 
