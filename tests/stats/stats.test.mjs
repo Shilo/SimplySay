@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, sqliteUsable, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -2075,4 +2075,58 @@ test('Review 7 (Opus): only agents that add prompts get lines; huge lists; a pro
       assert.ok(Date.now() - started < 10000);
     }
   } finally { b.done(); }
+});
+
+test('Review 8: link targets in linear time; zip bombs are bounded; odd field types skip only themselves; image-only Codex prompts and Gemini tool results; Other agents keeps (estimate)', async () => {
+  // T1. Link targets are removed the same way, and "](" repeated does not take seconds.
+  assert.equal(measure('See [the docs](https://x.y/z "Title") now.').words, measure('See [the docs] now.').words);
+  assert.equal(measure('A [b](c d) e').words, 4); // not a link target: the space ends it with no title
+  const started = Date.now();
+  measure('](' .repeat(40000));
+  measure('](a "'.repeat(10000));
+  assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`);
+
+  const b = box();
+  const saved = { ...limits };
+  try {
+    // T2. A small compressed file that holds far more is stopped: the probe hands it to the stream, which stops at the limit.
+    const bomb = join(b.home, 'bomb.jsonl.zst');
+    writeFileSync(bomb, zlib.zstdCompressSync(Buffer.alloc(48 << 20, 97)));
+    Object.assign(limits, { zstHead: 1 << 20, zstOut: 4 << 20, zstAtOnce: 1 << 20 });
+    assert.deepEqual(extractCodexZstHead(bomb, [MARK], []), { whole: true });
+    await assert.rejects(extractCodexZst(bomb, [MARK], []), { code: 'TOO_LARGE' });
+  } finally { Object.assign(limits, saved); }
+
+  try {
+    // T3. A Claude row with a number for cwd does not stop the run.
+    claudeChats(b, false, 1, 1, 50);
+    b.write(['.claude', 'projects', 'p', 'odd.jsonl'], claudeSession(true, 1, 20).map(row => ({ ...row, cwd: 42 })));
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-g.json'], [{ sessionId: 'g', startTime: at(), messages: [gUser('Hi.'), gReply(words(5))] }]);
+    const found = await run(b.home);
+    assert.ok(found.turns.some(turn => turn.host === 'Claude Code'));
+    assert.ok(found.read.includes('Gemini CLI'));
+
+    // T4. Codex: the reply to an image-only prompt is not added to the prompt before it.
+    const image = { type: 'response_item', timestamp: at(), payload: { type: 'message', role: 'user', content: [{ type: 'input_image', image_url: 'x' }], internal_chat_message_metadata_passthrough: { content_item_kinds: ['user.image'] } } };
+    b.write(codexPath(ids[0]), [xMeta(), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', 'Look.'), xMessage('assistant', words(2)), image, xMessage('assistant', words(3))]);
+    const codex = (await run(b.home)).turns.filter(turn => turn.host === 'Codex');
+    assert.deepEqual(codex.map(turn => turn.read), [2]);
+  } finally { b.done(); }
+
+  // T5. Gemini: a tool result keeps the turn open, so the final reply still counts.
+  const g = box();
+  try {
+    g.write(['.gemini', 'tmp', 'app', 'chats', 'session-t.json'], [{ sessionId: 't', startTime: at(), messages: [gUser('Run it.'), gReply(words(2), { toolCalls: [{ id: 'c', name: 'shell' }] }),
+      { id: `g${uid++}`, timestamp: at(), type: 'user', content: [{ functionResponse: { id: 'c', name: 'shell', response: { output: 'ok' } } }] }, gReply(words(2))] }]);
+    const gem = readGemini({ home: g.home, since: -Infinity, roots: [], windows: { periods: [{ from: 0, to: null }] } });
+    const turns = [];
+    replayEvents('Gemini CLI', gem.chats[0].events, -Infinity, turns, 's', gem.chats[0].decision);
+    assert.deepEqual(turns.map(turn => turn.read), [4]);
+  } finally { g.done(); }
+
+  // T6. "Other agents" says (estimate) when an agent merged into it was split by install times.
+  const host = (name, estimated = false) => ({ host: name, total: 50, count: 30, sessions: 2, withWords: 50, withoutWords: 100, percent: 50, estimated });
+  const summary = { total: 300, withCount: 180, withoutCount: 100, cjkShare: 0, hosts: [host('A'), host('B'), host('C'), host('D'), host('E'), host('F', true)],
+    overall: { count: 180, sessions: 12, withoutCount: 100, withWords: 50, withoutWords: 100, percent: 50, low: 45, high: 55 } };
+  assert.match(render({ read: ['A'] }, summary, { unicode: true }), /\n- Other agents: 50% \(estimate\)\n/);
 });

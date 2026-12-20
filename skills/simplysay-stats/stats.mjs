@@ -70,11 +70,31 @@ const fence = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?)?(?:\n {0,3}\1[`~]*[ \t]*
 const chunk = /[^\s\u2013\u2014]+/g;
 const wordy = /[\p{L}\p{N}]/u;
 const listMark = /^[ \t]*(?:\d+[.)]|[-*+])[ \t]+/gm;
-const linkTarget = /\]\([^)\s]*(?:\s+"[^"]*")?\)/g;
+// Link targets ](url) or ](url "title") are removed by a scan, not a regular expression: "](" repeated thousands of
+// times made the expression try every start to the end of the text (2 s for 40 KB). A failed target stops at the same
+// place for every "](" before it, so the scan goes on from there, and the work stays linear.
+const space = code => code === 32 || (code >= 9 && code <= 13);
+const withoutLinkTargets = text => {
+  let out = '', from = 0, at = text.indexOf('](');
+  while (at !== -1) {
+    let end = at + 2;
+    while (end < text.length && text.charCodeAt(end) !== 41 && !space(text.charCodeAt(end))) end++;
+    let close = -1;
+    if (text.charCodeAt(end) === 41) close = end;
+    else if (end < text.length) { // a title: spaces, "...", then )
+      let i = end;
+      while (i < text.length && space(text.charCodeAt(i))) i++;
+      if (text.charCodeAt(i) === 34) { const quote = text.indexOf('"', i + 1); if (quote !== -1 && text.charCodeAt(quote + 1) === 41) close = quote + 1; }
+    }
+    if (close !== -1) { out += text.slice(from, at + 1); from = close + 1; at = text.indexOf('](', from); }
+    else at = text.indexOf('](', Math.max(at + 1, end));
+  }
+  return out + text.slice(from);
+};
 export function measure(text) {
   let code = 0, codeCjk = 0;
-  const prose = String(text).replace(fence, block => { for (const piece of block.replace(/^[^\n]*\n?/, '').replace(/\n? {0,3}[`~]{3,}[ \t]*$/, '').match(chunk) ?? []) if (wordy.test(piece)) { code++; if (noSpaces.test(piece)) codeCjk++; } return '\n'; })
-    .replace(linkTarget, ']').replace(listMark, '');
+  let prose = String(text).replace(fence, block => { for (const piece of block.replace(/^[^\n]*\n?/, '').replace(/\n? {0,3}[`~]{3,}[ \t]*$/, '').match(chunk) ?? []) if (wordy.test(piece)) { code++; if (noSpaces.test(piece)) codeCjk++; } return '\n'; });
+  prose = withoutLinkTargets(prose).replace(listMark, '');
   let words = 0;
   let cjk = 0;
   for (const piece of prose.match(chunk) ?? []) {
@@ -174,7 +194,10 @@ export const decodeText = bytes => {
 };
 // A file read whole (the other agents' chat files, the receipt) above this size is skipped, so memory stays bounded.
 // Claude Code and Codex files are read as streams and have no limit.
-export const limits = { wholeFile: 256 << 20 };
+// A compressed chat may hold far more than its size (a zip bomb): the head probe stops at zstHead, and a whole chat
+// at zstOut decompressed bytes; above that it is skipped and counted.
+export const limits = { wholeFile: 256 << 20, zstHead: 16 << 20, zstOut: 1 << 30, zstAtOnce: 64 << 20 };
+const tooLarge = () => Object.assign(new Error('decompressed chat too large'), { code: 'TOO_LARGE' });
 // Only regular files are read: a pipe named *.jsonl would block the open, and a link to a device such as /dev/zero
 // would never end.
 const regularFile = file => { if (!statSync(file).isFile()) throw Object.assign(new Error('not a regular file'), { code: 'NOT_FILE' }); };
@@ -248,14 +271,15 @@ async function* zstLines(file, decide) {
   source.pipe(stream);
   try {
     const reader = new LineReader(decide);
-    for await (const chunk of stream) yield* reader.feed(chunk, chunk.length);
+    let total = 0;
+    for await (const chunk of stream) { total += chunk.length; if (total > limits.zstOut) throw tooLarge(); yield* reader.feed(chunk, chunk.length); }
     yield* reader.end();
   } finally { source.destroy(); stream.destroy(); }
 }
 // The same, all at once, for the rare file needed only to look up a fork's base thread.
 function* zstLinesSync(file, decide) {
   regularFile(file);
-  const data = zlib.zstdDecompressSync(readFileSync(file));
+  const data = zlib.zstdDecompressSync(readFileSync(file), { maxOutputLength: limits.zstAtOnce }); // larger: ERR_BUFFER_TOO_LARGE
   const reader = new LineReader(decide);
   yield* reader.feed(data, data.length);
   yield* reader.end();
@@ -320,8 +344,9 @@ export function extractClaude(file, markers, roots) {
     const row = parse(bytes);
     if (!row || row.isSidechain) continue;
     // The first row that names its entry point or folder decides for the whole chat, so automated chats stop early.
-    if (automatedEntry(row.entrypoint) || (row.cwd && cwd === undefined && insideAny(row.cwd, roots))) return { automated: true };
-    if (row.cwd && cwd === undefined) cwd = row.cwd;
+    const rowCwd = typeof row.cwd === 'string' && row.cwd ? row.cwd : null; // another type is ignored, not trusted
+    if (automatedEntry(row.entrypoint) || (rowCwd && cwd === undefined && insideAny(rowCwd, roots))) return { automated: true };
+    if (rowCwd && cwd === undefined) cwd = rowCwd;
     if (row.type === 'attachment') { if (row.attachment?.hookEvent === 'SessionStart' && hasMark(JSON.stringify(row.attachment))) events.push({ k: 'on' }); continue; }
     if (row.type !== 'user' && row.type !== 'assistant') continue; // progress rows and others hold copies of subagent messages
     const content = row.message?.content;
@@ -454,7 +479,9 @@ export function extractCodexZstHead(file, markers, roots) {
       const length = Math.min(take, size);
       const bytes = Buffer.allocUnsafe(length);
       readSync(fd, bytes, 0, length, 0);
-      const data = zlib.zstdDecompressSync(bytes, { finishFlush: zlib.constants.ZSTD_e_flush });
+      let data;
+      try { data = zlib.zstdDecompressSync(bytes, { finishFlush: zlib.constants.ZSTD_e_flush, maxOutputLength: limits.zstHead }); }
+      catch (error) { if (error?.code === 'ERR_BUFFER_TOO_LARGE') return { whole: true }; throw error; } // too much for a probe: read it as a stream
       const reader = codexExtractor(markers, roots, true);
       const watch = recordWatch(codexLine);
       const split = new LineReader(watch.decide);
@@ -472,7 +499,9 @@ export function extractCodexZstHead(file, markers, roots) {
 // stays bounded.
 const ZST_AT_ONCE = 32 << 20;
 export async function extractCodexZst(file, markers, roots) {
-  if (statSync(file).size <= ZST_AT_ONCE) return extractCodex(file, markers, roots);
+  if (statSync(file).size <= ZST_AT_ONCE) {
+    try { return extractCodex(file, markers, roots); } catch (error) { if (error?.code !== 'ERR_BUFFER_TOO_LARGE') throw error; } // larger inside: a stream
+  }
   const reader = codexExtractor(markers, roots);
   const watch = recordWatch(codexLine);
   for await (const line of zstLines(file, watch.decide)) {
@@ -494,6 +523,7 @@ function replayCodex({ events }, since, turns, inheritedOn, session) {
     else if (event.k === 'skill') { chat.on = true; if (chat.turn) chat.turn.on = true; }
     else if (event.k === 'prompt') chat.prompt(event.text, event.at, event.sig);
     else if (event.k === 'reply') chat.say(event.id, event.words);
+    else if (event.k === 'end') chat.close(); // a prompt with no text (an image only)
   }
   chat.close();
 }
@@ -505,7 +535,10 @@ const WORKER_FLAG = 'simplysay-stats-worker';
 const extractOneSync = (host, file, markers, roots) => { try { return (host === 'claude' ? extractClaude : extractCodex)(file, markers, roots); } catch (error) { debug(file, error); return { failed: true }; } };
 const extractOne = async ({ host, file, head }, markers, roots) => {
   if (host !== 'codex' || !isZst(file)) return extractOneSync(host, file, markers, roots);
-  try { return head ? extractCodexZstHead(file, markers, roots) : await extractCodexZst(file, markers, roots); } catch (error) { debug(file, error); return { failed: true }; }
+  try {
+    const probe = head ? extractCodexZstHead(file, markers, roots) : null;
+    return probe && !probe.whole ? probe : await extractCodexZst(file, markers, roots);
+  } catch (error) { debug(file, error); return { failed: true }; }
 };
 export const lastRun = { workers: 0 };
 function workerPool(markers, roots, fault) {
@@ -568,6 +601,7 @@ export function tempRoots({ home = homedir() } = {}) {
     .filter(Boolean).map(folder => folder.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase());
 }
 export const insideAny = (path, roots) => {
+  if (typeof path !== 'string') return false;
   const target = String(path).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   return roots.some(root => target === root || target.startsWith(root + '/'));
 };
@@ -613,7 +647,7 @@ function settle(out, candidates, windows) {
       const edges = (windows?.periods ?? []).flatMap(period => [period.from, period.to]).filter(Number.isFinite);
       if (edges.some(edge => edge > chat.at && edge <= last)) { out.notSplit = true; continue; }
     }
-    out.chats.push({ session: chat.session, source: chat.source ?? chat.session, client: chat.client, cwd: chat.cwd ?? null, events, decision });
+    out.chats.push({ session: chat.session, source: chat.source ?? chat.session, client: chat.client, cwd: typeof chat.cwd === 'string' && chat.cwd ? chat.cwd : null, events, decision });
   }
   return out;
 }
@@ -906,7 +940,8 @@ export function readGemini({ home, since, roots, windows }) {
       for (const message of chat.messages) {
         if (message?.type === 'user') {
           // Tool results come back as user messages with a functionResponse part.
-          if (Array.isArray(message.content) && message.content.some(part => part?.functionResponse)) { events.push({ k: 'end' }); continue; }
+          // They are the agent's own work in the same turn, so the turn stays open and the reply after them still counts.
+          if (Array.isArray(message.content) && message.content.some(part => part?.functionResponse)) continue;
           const text = partsText(message.displayContent ?? message.content);
           // Gemini CLI's own filter: commands (/ and ?) and injected context are not the person's prompts.
           if (/^\s*([/?]|<session_context>|<hook_context>)/.test(text)) { events.push({ k: 'end' }); continue; }
@@ -1542,6 +1577,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const globalHeld = profile => { if (!globals.has(profile)) globals.set(profile, holds(join(profile, 'CLAUDE.md'))); return globals.get(profile); };
   const checked = new Map();
   const projectHidden = cwd => {
+    if (typeof cwd !== 'string' || !cwd) return false;
     // Claude Code also loads CLAUDE.md files from every parent folder.
     if (!checked.has(cwd)) {
       const parent = dirname(cwd);
@@ -1583,6 +1619,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     return scan(path, entries, 0);
   };
   const projectHolds = cwd => {
+    if (typeof cwd !== 'string' || !cwd) return false;
     if (!projectChecked.has(cwd)) {
       const parent = dirname(cwd);
       projectChecked.set(cwd, ['AGENTS.md', 'AGENTS.override.md', 'GEMINI.md', 'CLAUDE.md', join('.github', 'copilot-instructions.md')].some(name => holds(join(cwd, name))) ||
@@ -1696,12 +1733,16 @@ export async function collect({ home = homedir(), env = process.env, days, now =
       if (result.subagent || result.agentChat || result.deferred) return;
       // One session per chat: prompts in one chat are not independent, so the range resamples whole sessions. A Codex
       // chat is a thread with its continuations and forks; a resumed Claude Code file joins the chat it resumes.
-      if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, cwd => hiddenIn(cwd, job.profile), index);
-      else {
-        const thread = threadId(job.file);
-        const root = rootThread(thread ?? result.base) ?? result.base;
-        replayCodex(result, since, turns, () => markedThread(thread) || markedThread(result.base), root ? `codex:${root}` : index);
-      }
+      // A file with data of an unexpected shape is skipped and counted; it never stops the other files or agents.
+      const before = turns.length;
+      try {
+        if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, cwd => hiddenIn(cwd, job.profile), index);
+        else {
+          const thread = threadId(job.file);
+          const root = rootThread(thread ?? result.base) ?? result.base;
+          replayCodex(result, since, turns, () => markedThread(thread) || markedThread(result.base), root ? `codex:${root}` : index);
+        }
+      } catch (error) { debug(job.file, error); turns.length = before; failed++; failedBy[job.host]++; }
     });
     // Scripts are found by their entry point and folder above, not by repeated prompts: a person may ask the same thing every week.
     const kept = [];
@@ -1751,13 +1792,15 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     if (result.problem) problems.push([name, result.problem]);
     if (result.walUnread) walUnread.push(name);
     if (result.sqliteMissing && !result.found) sqliteMissing.push(name);
-    if (result.skipped) { otherFailed += result.skipped; skipped.push([name, result.skipped, 'chat']); }
     let split = !result.notSplit;
     for (const chat of result.chats) {
       if (chat.automated) { otherAutomated++; continue; }
       if (chat.decision.estimated && chat.cwd && projectHolds(chat.cwd)) { split = false; continue; }
-      replayEvents(name, chat.events, since, otherTurns, chat.session, chat.decision, chat.client, chat.source);
+      const before = otherTurns.length;
+      try { replayEvents(name, chat.events, since, otherTurns, chat.session, chat.decision, chat.client, chat.source); }
+      catch (error) { debug(chat.session, error); otherTurns.length = before; result.skipped = (result.skipped ?? 0) + 1; }
     }
+    if (result.skipped) { otherFailed += result.skipped; skipped.push([name, result.skipped, 'chat']); }
     if (!split) notSplit.push(name);
   }
   // A forked or copied chat repeats its source's turns, with the same time and text, in another session: each is
@@ -2084,7 +2127,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
         const rest = hosts.slice(4).filter(host => host.count);
         const total = rest.reduce((sum, host) => sum + host.count, 0);
         const weigh = pick => rest.reduce((sum, host) => sum + host[pick] * host.count, 0) / total;
-        const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
+        const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords'), estimated: rest.some(host => host.estimated) } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
       for (const host of rows) {
