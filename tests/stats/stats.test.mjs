@@ -1,12 +1,13 @@
 // Checks the stats command on small fake logs written here. It never reads real chats.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import * as zlib from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { collect, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -211,7 +212,7 @@ test('The command writes nothing and uses no network module', async () => {
     assert.match(output, /^About 60% less to read with SimplySay \(estimate\)/);
     assert.deepEqual(list(b.home), before);
     const imports = [...readFileSync(script, 'utf8').matchAll(/from '([^']+)'/g)].map(match => match[1]).sort();
-    assert.deepEqual(imports, ['node:fs', 'node:os', 'node:path', 'node:url', 'node:worker_threads']);
+    assert.deepEqual(imports, ['node:fs', 'node:os', 'node:path', 'node:url', 'node:worker_threads', 'node:zlib']);
   } finally { b.done(); }
 });
 
@@ -601,4 +602,42 @@ test('Checks: a placebo date warns when replies were already changing, code shar
   const text = render(found, chinese);
   assert.match(text, /less to read/);
   assert.doesNotMatch(text, /saves/);
+});
+
+test('Codex: compressed chats (.jsonl.zst) are read in stages, or named when Node cannot read them', { skip: !canReadZstd && 'needs Node 22.15 or later' }, async () => {
+  const b = box();
+  try {
+    const zst = (id, rows, mtime) => {
+      const plain = b.write(codexPath(id).map((part, i, all) => i === all.length - 1 ? part.replace('.jsonl', '.txt') : part), rows);
+      const file = plain.replace(/\.txt$/, '.jsonl.zst');
+      writeFileSync(file, zlib.zstdCompressSync(readFileSync(plain)));
+      rmSync(plain);
+      if (mtime) utimesSync(file, mtime / 1000, mtime / 1000);
+      return file;
+    };
+    const id = n => `0199b000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+    for (let i = 0; i < 5; i++) b.write(codexPath(id(i)), codexSession(true, 5, 30));
+    zst(id(10), codexSession(false, 15, 90));
+    const second = zst(id(11), codexSession(false, 15, 90));
+    // An old chat: its file changed long before the start, so it is read only if a group needs older prompts.
+    zst(id(12), codexSession(false, 15, 300), day - 90 * 864e5);
+    zst(id(13), [xMeta({ source: { subagent: 'review' } }), ...codexSession(false, 5, 500).slice(1)]);
+    zst(id(14), [xMeta({ originator: 'codex_exec' }), ...codexSession(false, 5, 500).slice(1)]);
+    zst(id(15), [...codexSession(false, 0, 0), xMessage('user', 'Delegated task: review it'), xMessage('assistant', words(500))]);
+    let found = await run(b.home);
+    let summary = summarize(found.turns);
+    assert.equal(found.automated, 1);
+    assert.equal(summary.withCount, 25);
+    assert.deepEqual([summary.withoutCount, summary.overall.withoutWords], [30, 90]);
+    // With only 15 recent prompts without SimplySay, the old chat is read to reach 30.
+    rmSync(second);
+    found = await run(b.home);
+    summary = summarize(found.turns);
+    assert.deepEqual([summary.withoutCount, summary.overall.withoutWords], [30, 195]);
+  } finally { b.done(); }
+});
+
+test('Older Codex chats are named when this Node cannot read them', () => {
+  const text = render({ read: ['Codex'], unsupported: [], zstSkipped: 12 }, summarize([turn('Codex', false, 10)]));
+  assert.match(text, / Older Codex chats not read: needs Node 22\.15 or later\.$/);
 });

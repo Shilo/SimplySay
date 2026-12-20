@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // Estimates how much less a person reads with SimplySay, from the chat logs their agents already keep.
 // Reads only. Writes nothing, keeps nothing and sends nothing off the computer.
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, createReadStream, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { availableParallelism, cpus, homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import * as zlib from 'node:zlib';
+
+// Codex compresses older chats to .jsonl.zst. Node 22.15 and later can read them.
+export const canReadZstd = typeof zlib.createZstdDecompress === 'function' && typeof zlib.zstdDecompressSync === 'function';
 
 // Brysbaert (2019): adults read English non-fiction silently at 238 words per minute, most of them at 175 to 300.
 // The time saved is shown for that range. See docs/stats-command.md, "Reading rate".
@@ -120,60 +124,91 @@ class Chat {
   }
 }
 
-const walk = folder => {
+const walk = (folder, compressed = false) => {
   let entries;
   try { entries = readdirSync(folder, { withFileTypes: true }); } catch { return []; }
   return entries.flatMap(entry => {
     const file = join(folder, entry.name);
-    if (entry.isDirectory()) return entry.name === 'subagents' ? [] : walk(file);
-    return entry.name.endsWith('.jsonl') ? [file] : [];
+    if (entry.isDirectory()) return entry.name === 'subagents' ? [] : walk(file, compressed);
+    return entry.name.endsWith('.jsonl') || (compressed && entry.name.endsWith('.jsonl.zst')) ? [file] : [];
   });
 };
+const isZst = file => file.endsWith('.zst');
 // Read in 4 MB pieces with bounded memory. Each line is first judged from its first 4 KB (decide(head, false)):
 // 'skip' or 'tool' is handed out at once and the rest of the line is passed over without being kept, so a huge
 // tool output never sits in memory. 'need' keeps the line; a short line is judged whole (decide(bytes, true)).
 // Most bytes in these logs are tool output, so only the few lines that can hold a prompt or reply are decoded.
 const HEAD = 4096;
+class LineReader {
+  constructor(decide) { Object.assign(this, { decide, parts: [], length: 0, passing: false }); }
+  // The lines judged in one piece. The caller may reuse the piece only when no parts are kept (parts.length === 0).
+  *feed(chunk, size) {
+    const { decide } = this;
+    let start = 0;
+    while (start < size) {
+      let end = chunk.indexOf(10, start);
+      if (end === -1 || end >= size) end = -1;
+      const stop = end === -1 ? size : end;
+      if (!this.passing) {
+        this.parts.push(chunk.subarray(start, stop));
+        this.length += stop - start;
+        if (end === -1 && this.length >= HEAD) {
+          const head = Buffer.concat(this.parts).subarray(0, HEAD);
+          const kind = decide(head, false);
+          if (kind !== 'need') { yield { kind, bytes: head }; this.parts = []; this.length = 0; this.passing = true; }
+        } else if (end !== -1) {
+          const bytes = this.parts.length === 1 ? this.parts[0] : Buffer.concat(this.parts);
+          this.parts = []; this.length = 0;
+          const kind = bytes.length > HEAD ? decide(bytes.subarray(0, HEAD), false) : decide(bytes, true);
+          if (kind === 'need') yield { kind: decide(bytes, true), bytes };
+          else if (kind) yield { kind, bytes: bytes.subarray(0, HEAD) };
+        }
+      }
+      if (end === -1) break;
+      this.passing = false;
+      start = end + 1;
+    }
+  }
+  *end() {
+    if (this.parts.length && !this.passing) { const bytes = Buffer.concat(this.parts); const kind = this.decide(bytes, true); if (kind && kind !== 'need') yield { kind, bytes }; }
+  }
+}
 function* lines(file, decide) {
   let fd;
   try { fd = openSync(file, 'r'); } catch { return; }
   try {
-    let parts = [];
-    let length = 0;
-    let passing = false; // inside a line that was already judged and is being passed over
+    const reader = new LineReader(decide);
     let chunk = Buffer.allocUnsafe(1 << 22);
     for (;;) {
-      if (parts.length) chunk = Buffer.allocUnsafe(1 << 22); // parts still point into the last one; otherwise reuse it
+      if (reader.parts.length) chunk = Buffer.allocUnsafe(1 << 22); // parts still point into the last one; otherwise reuse it
       const size = readSync(fd, chunk, 0, chunk.length, null);
       if (!size) break;
-      let start = 0;
-      while (start < size) {
-        let end = chunk.indexOf(10, start);
-        if (end === -1 || end >= size) end = -1;
-        const stop = end === -1 ? size : end;
-        if (!passing) {
-          parts.push(chunk.subarray(start, stop));
-          length += stop - start;
-          if (end === -1 && length >= HEAD) {
-            const head = Buffer.concat(parts).subarray(0, HEAD);
-            const kind = decide(head, false);
-            if (kind !== 'need') { yield { kind, bytes: head }; parts = []; length = 0; passing = true; }
-          } else if (end !== -1) {
-            const bytes = parts.length === 1 ? parts[0] : Buffer.concat(parts);
-            parts = []; length = 0;
-            const kind = bytes.length > HEAD ? decide(bytes.subarray(0, HEAD), false) : decide(bytes, true);
-            if (kind === 'need') yield { kind: decide(bytes, true), bytes };
-            else if (kind) yield { kind, bytes: bytes.subarray(0, HEAD) };
-          }
-        }
-        if (end === -1) break;
-        passing = false;
-        start = end + 1;
-      }
+      yield* reader.feed(chunk, size);
     }
-    if (parts.length && !passing) { const bytes = Buffer.concat(parts); const kind = decide(bytes, true); if (kind && kind !== 'need') yield { kind, bytes }; }
+    yield* reader.end();
   } finally { closeSync(fd); }
 }
+// A compressed Codex chat, decompressed as a stream: the reader can stop at the first rows (a subagent, a script or
+// a chat another agent started) without decompressing the rest. Memory stays bounded, as for plain files.
+async function* zstLines(file, decide) {
+  const source = createReadStream(file, { highWaterMark: 1 << 16 });
+  const stream = zlib.createZstdDecompress();
+  source.on('error', error => stream.destroy(error));
+  source.pipe(stream);
+  try {
+    const reader = new LineReader(decide);
+    for await (const chunk of stream) yield* reader.feed(chunk, chunk.length);
+    yield* reader.end();
+  } finally { source.destroy(); stream.destroy(); }
+}
+// The same, all at once, for the rare file needed only to look up a fork's base thread.
+function* zstLinesSync(file, decide) {
+  const data = zlib.zstdDecompressSync(readFileSync(file));
+  const reader = new LineReader(decide);
+  yield* reader.feed(data, data.length);
+  yield* reader.end();
+}
+
 const parse = bytes => { try { return JSON.parse(bytes.toString('utf8')); } catch { return null; } }; // a live log can end in half a line
 const has = (bytes, text) => bytes.indexOf(text) !== -1;
 // Inside JSON strings quotes are escaped, so these exact pieces only match the log's own structure.
@@ -198,7 +233,7 @@ function codexPayloadType(head) {
   const end = head.indexOf('"', start);
   return end > start && end - start < 64 ? head.toString('latin1', start, end) : null;
 }
-const modifiedSince = (file, since) => { try { return statSync(file).mtimeMs >= since; } catch { return false; } };
+const fileTime = file => { try { const stat = statSync(file); return { mtime: stat.mtimeMs, size: stat.size }; } catch { return { mtime: -Infinity, size: 0 }; } };
 const textOf = content => typeof content === 'string' ? content : Array.isArray(content) ? content.map(part => part?.text ?? '').join('\n') : '';
 
 // Prompts are kept only as far as the filters read them, plus a short fingerprint of the whole text to find copies.
@@ -279,41 +314,95 @@ function codexKind(bytes) {
   if (has(bytes, '"type":"session_meta"') || has(bytes, '"type":"turn_context"')) return 'parse';
 }
 const codexDecide = bytes => codexKind(bytes) === 'parse' ? 'need' : codexKind(bytes);
-function* codexRows(file) {
-  for (const { kind, bytes } of lines(file, (bytes, whole) => whole ? codexKind(bytes) : codexDecide(bytes))) {
-    if (kind === 'tool') { yield { type: 'response_item', payload: { type: 'tool_call' } }; continue; }
-    if (kind !== 'parse') continue;
-    const row = parse(bytes);
-    if (row) yield row;
-  }
-}
+const codexLine = (bytes, whole) => whole ? codexKind(bytes) : codexDecide(bytes);
+const codexRow = ({ kind, bytes }) => kind === 'tool' ? { type: 'response_item', payload: { type: 'tool_call' } } : kind === 'parse' ? parse(bytes) : null;
 
-export function extractCodex(file, markers, roots) {
+// Reads Codex rows one by one. row() returns a result to stop early: a subagent, an automated chat, or a chat that
+// another agent started (its first prompt is an agent's message, so the whole chat is left out at replay anyway).
+// With head set, a chat without SimplySay stops at its first prompt as { deferred: true }: it is read in full only
+// if its dates can matter (see collect).
+function codexExtractor(markers, roots, head = false) {
   const hasMark = text => markers.some(marker => text.includes(marker));
   const events = [];
   let base = null;
   let marked = false; // the file's own AGENTS.md message holds SimplySay, for threads that continue it
-  for (const row of codexRows(file)) {
-    const { type, payload } = row;
-    if (type === 'session_meta') {
-      // Subagents are left out quietly. codex exec runs and temp folders are automated.
-      if (payload?.source && typeof payload.source === 'object' && 'subagent' in payload.source) return { subagent: true };
-      if (payload?.source === 'exec' || payload?.originator === 'codex_exec' || (payload?.cwd && insideAny(payload.cwd, roots))) return { automated: true };
-      if (payload?.history_base) { base = payload.history_base.thread_id ?? null; events.push({ k: 'inherit' }); }
-    }
-    if (type === 'turn_context' && payload?.model) events.push({ k: 'model', model: payload.model });
-    if (type !== 'response_item' || !payload) continue;
-    if (/_call$/.test(payload.type ?? '')) { events.push({ k: 'tool' }); continue; }
-    if (payload.type !== 'message') continue;
-    const text = textOf(payload.content);
-    if (payload.role === 'user') {
-      if (agentsMessage(payload)) { if (hasMark(text)) { marked = true; events.push({ k: 'on' }); } continue; } // a later instructions message without the text must not undo it
-      if (/^\s*<skill\b/.test(text)) { if (hasMark(text)) events.push({ k: 'skill' }); continue; } // $simplysay
-      const kinds = payload.internal_chat_message_metadata_passthrough?.content_item_kinds;
-      if (!kinds || kinds.includes('user.text')) events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: Date.parse(row.timestamp) });
-    } else if (payload.role === 'assistant') events.push({ k: 'reply', id: payload.id ?? row.timestamp, words: wordsOf(text) });
+  let first = true;
+  return {
+    row({ type, payload, timestamp }) {
+      if (type === 'session_meta') {
+        // Subagents are left out quietly. codex exec runs and temp folders are automated.
+        if (payload?.source && typeof payload.source === 'object' && 'subagent' in payload.source) return { subagent: true };
+        if (payload?.source === 'exec' || payload?.originator === 'codex_exec' || (payload?.cwd && insideAny(payload.cwd, roots))) return { automated: true };
+        if (payload?.history_base) { base = payload.history_base.thread_id ?? null; events.push({ k: 'inherit' }); }
+      }
+      if (type === 'turn_context' && payload?.model) events.push({ k: 'model', model: payload.model });
+      if (type !== 'response_item' || !payload) return;
+      if (/_call$/.test(payload.type ?? '')) { events.push({ k: 'tool' }); return; }
+      if (payload.type !== 'message') return;
+      const text = textOf(payload.content);
+      if (payload.role === 'user') {
+        if (agentsMessage(payload)) { if (hasMark(text)) { marked = true; events.push({ k: 'on' }); } return; } // a later instructions message without the text must not undo it
+        if (/^\s*<skill\b/.test(text)) { if (hasMark(text)) events.push({ k: 'skill' }); return; } // $simplysay
+        const kinds = payload.internal_chat_message_metadata_passthrough?.content_item_kinds;
+        if (kinds && !kinds.includes('user.text')) return;
+        if (first) {
+          const own = text.replace(leadingContext, '');
+          if (own.trim() && !notPrompt.test(own)) {
+            first = false;
+            if (fromAgent.test(own)) return { base, marked, agentChat: true };
+            if (head && !marked && base === null) return { deferred: true, base, marked };
+          }
+        }
+        events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: Date.parse(timestamp) });
+      } else if (payload.role === 'assistant') events.push({ k: 'reply', id: payload.id ?? timestamp, words: wordsOf(text) });
+    },
+    result: () => ({ base, marked, events }),
+  };
+}
+export function extractCodex(file, markers, roots) {
+  const reader = codexExtractor(markers, roots);
+  for (const line of isZst(file) ? zstLinesSync(file, codexLine) : lines(file, codexLine)) {
+    const row = codexRow(line);
+    const stop = row && reader.row(row);
+    if (stop) return stop;
   }
-  return { base, marked, events };
+  return reader.result();
+}
+// The start of a compressed chat: zstd can decompress the first bytes of a file on their own, so this reads a
+// growing start (16 KB, then 4 times more) until the first prompt decides, without a stream or the thread pool.
+export function extractCodexZstHead(file, markers, roots) {
+  const fd = openSync(file, 'r');
+  try {
+    const size = statSync(file).size;
+    for (let take = 1 << 14; ; take *= 4) {
+      const length = Math.min(take, size);
+      const bytes = Buffer.allocUnsafe(length);
+      readSync(fd, bytes, 0, length, 0);
+      const data = zlib.zstdDecompressSync(bytes, { finishFlush: zlib.constants.ZSTD_e_flush });
+      const reader = codexExtractor(markers, roots, true);
+      const split = new LineReader(codexLine);
+      const whole = length === size;
+      for (const line of whole ? [...split.feed(data, data.length), ...split.end()] : split.feed(data, data.length)) {
+        const row = codexRow(line);
+        const stop = row && reader.row(row);
+        if (stop) return stop;
+      }
+      if (whole) return reader.result();
+    }
+  } finally { closeSync(fd); }
+}
+// A whole compressed chat. Up to 32 MB it is decompressed at once; a larger one goes through a stream, so memory
+// stays bounded.
+const ZST_AT_ONCE = 32 << 20;
+export async function extractCodexZst(file, markers, roots) {
+  if (statSync(file).size <= ZST_AT_ONCE) return extractCodex(file, markers, roots);
+  const reader = codexExtractor(markers, roots);
+  for await (const line of zstLines(file, codexLine)) {
+    const row = codexRow(line);
+    const stop = row && reader.row(row);
+    if (stop) return stop;
+  }
+  return reader.result();
 }
 
 function replayCodex({ events }, since, turns, inheritedOn, session) {
@@ -331,39 +420,58 @@ function replayCodex({ events }, since, turns, inheritedOn, session) {
   chat.close();
 }
 
-// Extract every file, in parallel worker threads when there are many. Results come back in the given order.
+// Extract files, in parallel worker threads when there are many. Results come back in the given order.
 // A file that cannot be read gives { failed: true } in both ways. If a worker fails, the rest is read here.
+// The pool is kept for the whole run, because collect reads in up to three passes.
 const WORKER_FLAG = 'simplysay-stats-worker';
-const extractOne = (host, file, markers, roots) => { try { return (host === 'claude' ? extractClaude : extractCodex)(file, markers, roots); } catch { return { failed: true }; } };
+const extractOneSync = (host, file, markers, roots) => { try { return (host === 'claude' ? extractClaude : extractCodex)(file, markers, roots); } catch { return { failed: true }; } };
+const extractOne = async ({ host, file, head }, markers, roots) => {
+  if (host !== 'codex' || !isZst(file)) return extractOneSync(host, file, markers, roots);
+  try { return head ? extractCodexZstHead(file, markers, roots) : await extractCodexZst(file, markers, roots); } catch { return { failed: true }; }
+};
 export const lastRun = { workers: 0 };
-async function extractAll(jobs, markers, roots) {
-  let cores = 1;
-  try { cores = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length; } catch { /* one */ }
-  const count = Math.min(cores - 1, 8, Math.floor(jobs.length / 8));
-  const results = new Array(jobs.length);
-  lastRun.workers = 0;
-  if (count >= 2) {
-    let next = 0;
-    const workers = [];
-    try {
-      await Promise.all(Array.from({ length: count }, () => new Promise((resolve, reject) => {
-        const worker = new Worker(new URL(import.meta.url), { workerData: { flag: WORKER_FLAG, markers, roots } });
-        workers.push(worker);
-        let busy = false;
-        const send = () => { if (next < jobs.length) { const index = next++; busy = true; worker.postMessage({ index, ...jobs[index] }); } else { busy = false; resolve(); } };
-        worker.on('message', ({ index, result }) => { results[index] = result; send(); });
-        worker.on('error', reject);
-        worker.on('exit', code => { if (busy) reject(new Error(`worker stopped with code ${code}`)); });
-        send();
-      })));
-      lastRun.workers = count;
-    } catch { /* read what is missing below */ } finally { for (const worker of workers) worker.terminate(); }
-  }
-  for (let i = 0; i < jobs.length; i++) if (!results[i]) results[i] = extractOne(jobs[i].host, jobs[i].file, markers, roots);
-  return results;
+function workerPool(markers, roots) {
+  let workers = null;
+  let broken = false;
+  const close = () => { for (const worker of workers ?? []) worker.terminate(); workers = null; };
+  const run = async jobs => {
+    const results = new Array(jobs.length);
+    if (!workers && !broken) {
+      let cores = 1;
+      try { cores = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length; } catch { /* one */ }
+      const count = Math.min(cores - 1, 8, Math.floor(jobs.length / 8));
+      if (count >= 2) workers = Array.from({ length: count }, () => new Worker(new URL(import.meta.url), { workerData: { flag: WORKER_FLAG, markers, roots } }));
+    }
+    if (workers && jobs.length) {
+      // Largest files first, so no worker is left with a big file at the end.
+      const order = jobs.map((job, index) => index).sort((a, b) => (jobs[b].size ?? 0) - (jobs[a].size ?? 0));
+      let next = 0;
+      try {
+        await Promise.all(workers.map(worker => new Promise((resolve, reject) => {
+          const done = () => { worker.off('message', onMessage); worker.off('error', onError); worker.off('exit', onExit); };
+          const send = () => {
+            if (next >= order.length) { done(); resolve(); return; }
+            const index = order[next++];
+            worker.postMessage({ index, job: { host: jobs[index].host, file: jobs[index].file, head: jobs[index].head } });
+          };
+          const onMessage = ({ index, result }) => { results[index] = result; send(); };
+          const onError = error => { done(); reject(error); };
+          const onExit = code => { done(); reject(new Error(`worker stopped with code ${code}`)); };
+          worker.on('message', onMessage);
+          worker.on('error', onError);
+          worker.on('exit', onExit);
+          send();
+        })));
+        lastRun.workers = workers.length;
+      } catch { broken = true; close(); /* read what is missing below */ }
+    }
+    for (let i = 0; i < jobs.length; i++) if (!results[i]) results[i] = await extractOne(jobs[i], markers, roots);
+    return results;
+  };
+  return { run, close };
 }
 if (!isMainThread && workerData?.flag === WORKER_FLAG) {
-  parentPort.on('message', ({ index, host, file }) => parentPort.postMessage({ index, result: extractOne(host, file, workerData.markers, workerData.roots) }));
+  parentPort.on('message', async ({ index, job }) => parentPort.postMessage({ index, result: await extractOne(job, workerData.markers, workerData.roots) }));
 }
 
 // System temp folders on Windows, macOS and Linux, compared without case and with / as the separator.
@@ -383,7 +491,6 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const since = days ? now - days * 864e5 : -Infinity;
   const list = (markers ?? [...releasedMarkers, packageMarker()]).filter(Boolean);
   const hasMark = text => list.some(marker => text.includes(marker));
-  const turns = [];
   const claudeHome = env.CLAUDE_CONFIG_DIR || join(home, '.claude');
   const codexHome = env.CODEX_HOME || join(home, '.codex');
   // Projects where a CLAUDE.md holds SimplySay now. Claude Code does not log that file.
@@ -401,41 +508,94 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   };
 
   const claudeFiles = walk(join(claudeHome, 'projects'));
-  const codexFiles = [join(codexHome, 'sessions'), join(codexHome, 'archived_sessions')].flatMap(walk);
+  const codexAll = [join(codexHome, 'sessions'), join(codexHome, 'archived_sessions')].flatMap(folder => walk(folder, true));
+  // A compressed copy next to its plain file is read once, from the plain file.
+  const plain = new Set(codexAll.filter(file => !isZst(file)));
+  const compressed = codexAll.filter(file => isZst(file) && !plain.has(file.slice(0, -4)));
+  const codexFiles = [...plain, ...(canReadZstd ? compressed : [])];
+  const zstSkipped = canReadZstd ? 0 : compressed.length;
   const read = [...(claudeFiles.length ? ['Claude Code'] : []), ...(codexFiles.length ? ['Codex'] : [])];
   // Files are skipped by their modified time before they are opened.
   const jobs = [...claudeFiles.map(file => ({ host: 'claude', file })), ...codexFiles.map(file => ({ host: 'codex', file }))]
-    .filter(job => modifiedSince(job.file, since));
-  const results = await extractAll(jobs, list, roots);
-
-  let automated = 0;
-  let failed = 0;
-  const seen = new Set(); // resumed Claude Code sessions copy old rows into a new file
-  const openTurns = new Map(); // prompt id -> its turn, so a resumed copy can add new replies to it
-  // A continued Codex thread carries no AGENTS.md message; it inherits it from its own thread's other files or its base thread.
-  const threadFiles = new Map();
-  for (const file of codexFiles) { const id = threadId(file); if (id) threadFiles.set(id, [...(threadFiles.get(id) ?? []), file]); }
-  const extracted = new Map(jobs.map((job, index) => [job.file, results[index]]));
-  const threadOn = new Map();
-  // A fork of a fork inherits through every base thread. Cycles count as not marked.
-  const markedThread = id => {
-    if (!id) return false;
-    if (!threadOn.has(id)) {
-      threadOn.set(id, false);
-      const results = (threadFiles.get(id) ?? []).map(file => extracted.get(file) ?? extractOne('codex', file, list, roots));
-      threadOn.set(id, results.some(result => result.marked) || results.some(result => result.base && result.base !== id && markedThread(result.base)));
+    .map(job => ({ ...job, ...fileTime(job.file), head: job.host === 'codex' && isZst(job.file) }))
+    .filter(job => job.mtime >= since);
+  lastRun.workers = 0;
+  const pool = workerPool(list, roots);
+  let results;
+  let build;
+  try {
+    // Pass 1: every plain file in full, and only the start of each compressed Codex chat. That start shows a subagent,
+    // a script, a chat another agent started, or SimplySay; such chats are done. A compressed chat without SimplySay
+    // waits as "deferred".
+    results = await pool.run(jobs);
+    build = () => replayAll(jobs, results);
+    const deferred = () => jobs.map((job, index) => index).filter(index => results[index].deferred);
+    const readFull = async indexes => {
+      const full = await pool.run(indexes.map(index => ({ ...jobs[index], head: false })));
+      indexes.forEach((index, i) => { results[index] = full[i]; });
+    };
+    // Pass 2: deferred chats whose last change is inside the baseline window (or later) can hold baseline prompts.
+    // A file's modified time is at or after every row in it, so an older file holds only older prompts.
+    const firstWith = turns => turns.reduce((low, turn) => turn.on ? Math.min(low, turn.at) : low, Infinity);
+    const start = firstWith(build().turns);
+    if (Number.isFinite(start)) await readFull(deferred().filter(index => jobs[index].mtime >= start - WINDOW_DAYS * DAY));
+    // Pass 3: older deferred chats, newest first, only while a Codex group still has fewer than 30 baseline prompts
+    // that are newer than every unread file.
+    if (Number.isFinite(start)) {
+      const older = deferred().sort((a, b) => jobs[b].mtime - jobs[a].mtime);
+      for (let next = 0; next < older.length;) {
+        const boundary = jobs[older[next]].mtime;
+        if (!needsOlder(build().turns, boundary)) break;
+        const batch = older.slice(next, next + 64);
+        next += batch.length;
+        await readFull(batch);
+      }
     }
-    return threadOn.get(id);
-  };
-  jobs.forEach((job, index) => {
-    const result = results[index];
-    if (result.automated) { automated++; return; }
-    if (result.failed) { failed++; return; }
-    if (result.subagent) return;
-    // One session per file: prompts in one chat are not independent, so the range resamples whole sessions.
-    if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, hiddenIn, index);
-    else replayCodex(result, since, turns, () => markedThread(threadId(job.file)) || markedThread(result.base), index);
-  });
+  } finally { pool.close(); }
+
+  function replayAll(jobs, results) {
+    const turns = [];
+    let automated = 0;
+    let failed = 0;
+    const seen = new Set(); // resumed Claude Code sessions copy old rows into a new file
+    const openTurns = new Map(); // prompt id -> its turn, so a resumed copy can add new replies to it
+    // A continued Codex thread carries no AGENTS.md message; it inherits it from its own thread's other files or its base thread.
+    const threadFiles = new Map();
+    for (const file of codexFiles) { const id = threadId(file); if (id) threadFiles.set(id, [...(threadFiles.get(id) ?? []), file]); }
+    const extracted = new Map(jobs.map((job, index) => [job.file, results[index]]));
+    const threadOn = new Map();
+    // A fork of a fork inherits through every base thread. Cycles count as not marked.
+    const markedThread = id => {
+      if (!id) return false;
+      if (!threadOn.has(id)) {
+        threadOn.set(id, false);
+        const found = (threadFiles.get(id) ?? []).map(file => extracted.get(file) ?? extractOneSync('codex', file, list, roots));
+        threadOn.set(id, found.some(result => result.marked) || found.some(result => result.base && result.base !== id && markedThread(result.base)));
+      }
+      return threadOn.get(id);
+    };
+    jobs.forEach((job, index) => {
+      const result = results[index];
+      if (result.automated) { automated++; return; }
+      if (result.failed) { failed++; return; }
+      if (result.subagent || result.agentChat || result.deferred) return;
+      // One session per file: prompts in one chat are not independent, so the range resamples whole sessions.
+      if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, hiddenIn, index);
+      else replayCodex(result, since, turns, () => markedThread(threadId(job.file)) || markedThread(result.base), index);
+    });
+    // Scripts are found by their entry point and folder above, not by repeated prompts: a person may ask the same thing every week.
+    const kept = [];
+    const unique = new Set();
+    for (const { text, sig, dropped, ...turn } of turns) {
+      if (dropped) continue; // replaced by the same turn with the replies from a resumed file
+      const key = `${turn.host}|${turn.at}|${sig}`;
+      if (unique.has(key)) continue;
+      unique.add(key);
+      kept.push(turn);
+    }
+    return { turns: kept, automated, failed };
+  }
+  const { turns: kept, automated, failed } = build();
   // Other agents whose history this cannot read yet, named so the result does not look complete.
   const unsupported = [
     ['OpenCode', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode')],
@@ -447,18 +607,8 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     ['Amp', join(env.XDG_CONFIG_HOME || join(home, '.config'), 'amp')],
   ].filter(([, path]) => existsSync(path)).map(([name]) => name);
 
-  // Scripts are found by their entry point and folder above, not by repeated prompts: a person may ask the same thing every week.
-  const kept = [];
-  const unique = new Set();
-  for (const { text, sig, dropped, ...turn } of turns) {
-    if (dropped) continue; // replaced by the same turn with the replies from a resumed file
-    const key = `${turn.host}|${turn.at}|${sig}`;
-    if (unique.has(key)) continue;
-    unique.add(key);
-    kept.push(turn);
-  }
   const hidden = kept.filter(turn => turn.on === null).length;
-  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated, failed };
+  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated, failed, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -467,6 +617,20 @@ export const workKind = tools => !tools ? 'question' : tools <= 5 ? 'tools 1-5' 
 // The baseline is the newest history without SimplySay: per group, prompts without it from 30 days before the group's
 // first prompt with it, and any later ones. If that gives fewer than 30, older prompts are added, newest first.
 // Older history drifts (other models, other projects), and a full scan carries that drift into the result.
+// True while a Codex group with enough prompts with SimplySay has fewer than 30 baseline prompts that are newer than
+// the boundary (the newest unread file), so older files could still change its baseline.
+function needsOlder(turns, boundary) {
+  const groups = new Map();
+  for (const turn of turns) {
+    if (turn.host !== 'Codex' || turn.on === null) continue;
+    const key = [turn.model, workKind(turn.tools)].join('|');
+    if (!groups.has(key)) groups.set(key, { on: 0, newer: 0 });
+    const group = groups.get(key);
+    if (turn.on) group.on++;
+    else if (turn.at >= boundary) group.newer++;
+  }
+  return [...groups.values()].some(group => group.on >= MIN_GROUP_WITH && group.newer < BASE_TARGET);
+}
 function matchGroups(turns) {
   const groups = new Map();
   for (const turn of turns) {
@@ -598,7 +762,7 @@ const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).
 
 // One plain layout for every host: short sentences and "- " list lines, the same as Markdown and as plain text.
 // The only Markdown is the bold headline in --format md. Lines end in two spaces, so Markdown keeps the breaks.
-export function render({ read, unsupported, hidden = 0, days, automated = 0, failed = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported, hidden = 0, days, automated = 0, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const dash = unicode ? '–' : '-';
@@ -668,6 +832,7 @@ export function render({ read, unsupported, hidden = 0, days, automated = 0, fai
   if (failed) notCounted.push(plural(failed, 'unreadable file'));
   if (read.length && summary.total) notes.push(`Not counted: ${list(notCounted)}.`);
   if (unsupported.length) notes.push(`${list(unsupported)} chats found but not read yet.`);
+  if (zstSkipped) notes.push('Older Codex chats not read: needs Node 22.15 or later.');
 
   const out = [...lines];
   if (notes.length) out.push('', notes.join(' '));

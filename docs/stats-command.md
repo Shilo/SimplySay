@@ -117,7 +117,14 @@ Known blind spots:
 - Words in Chinese, Japanese, Thai and similar scripts are counted with a word splitter (`Intl.Segmenter`), because they have no spaces.
 - Codex: the `# AGENTS.md` or older `<user_instructions>` message, or a `$simplysay` skill message, marks a chat. A continued or forked thread inherits from its own thread or its `history_base` thread. `archived_sessions` is read too.
 - Codex continuation files do not copy the base thread's rows: checked on one real continuation file (with `history_base`), none of its messages were in the base file, and its first message came after the base file's last one. So those turns are not counted twice.
-- Codex compresses older rollouts to `.jsonl.zst`, and this command reads only `.jsonl`. On one real machine, most Codex files were compressed. Reading them needs zstd in Node (`zlib.zstdDecompressSync`, Node 22.15 and newer), and it would cost time. Not done yet; Codex results come from the uncompressed files only.
+- Codex compresses older rollouts to `.jsonl.zst`. On one real machine, most Codex files were compressed (about 7,900 against 660 plain ones). They are read with zstd in Node (`zlib`, Node 22.15 and newer). On older Node they are skipped and the result says "Older Codex chats not read: needs Node 22.15 or later."
+- Compressed chats are read in stages, to keep the run short:
+  1. The start of each one: zstd can decompress the first bytes of a file on their own, so the command reads 16 KB (then 4 times more, as needed) up to the first prompt. That shows a subagent, a script, a chat another agent started, or SimplySay, and those are done. A chat without SimplySay waits.
+  2. A waiting chat is read in full if its file changed inside the baseline window (30 days before the first prompt with SimplySay) or later. A file's modified time is at or after every row in it, so an older file holds only older prompts.
+  3. Older waiting chats are read newest first, only while a Codex group still has fewer than 30 baseline prompts newer than every unread file.
+  - Blind spot: an old compressed chat without SimplySay at its start that turned it on later with `$simplysay` is read only in step 3. Those prompts then count as without SimplySay unless step 3 reads it.
+  - Up to 32 MB a compressed file is decompressed at once; a larger one goes through a stream, so memory stays bounded.
+  - On one real machine (24 cores, 8 workers, about 3 GB plain and 7 GB compressed Codex logs plus Claude Code logs), the median run went from 1.9 s to 4.6 s. The result moved by about 1 point: 2 more prompts with SimplySay, about 650 more baseline prompts, and 370 more automated chats left out.
 
 ### Why not OpenCode yet
 
@@ -160,7 +167,8 @@ General techniques, not tuned to one machine:
 - Files are read in 4 MB pieces with bounded memory, and each line stays as bytes until it is needed.
 - Most bytes are tool output. Each line is classified from its first 4 KB as bytes (tool result, tool call, reply text), so only the few lines that can hold a prompt or a reply are decoded and parsed. A tool call only sets a flag.
 - Automated chats stop at their first row that names an SDK entry point or a temp folder.
-- With 16 or more files and more than two cores, files are read in parallel worker threads (at most 8). Results are replayed in a fixed order, so the result is the same as a single-thread read.
+- With 16 or more files and more than two cores, files are read in parallel worker threads (at most 8), largest first. Results are replayed in a fixed order, so the result is the same as a single-thread read.
+- A Codex chat that another agent started stops at its first prompt.
 - A test reads a synthetic 200 MB history and checks the result and the time.
 
 ### Baseline window
