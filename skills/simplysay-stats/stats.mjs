@@ -823,9 +823,9 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
 
     if (ranged) {
       // The range is an estimate of where the true saving lies, so the result stays labelled as an estimate.
-      if (lo >= 1) details.push(`Likely range: ${lo}${dash}${hi}% fewer words (estimate).`);
-      else if (hi <= -1) details.push(`Likely range: ${-hi}${dash}${-lo}% more words (estimate).`);
-      else details.push(`Likely range: ${lo < 0 ? `${-lo}% more` : 'no change'} to ${hi}% fewer words (estimate).`);
+      if (lo >= 1) details.push(`Likely range: ${lo}${dash}${hi}% fewer words.`);
+      else if (hi <= -1) details.push(`Likely range: ${-hi}${dash}${-lo}% more words.`);
+      else details.push(`Likely range: ${lo < 0 ? `${-lo}% more` : 'no change'} to ${hi}% fewer words.`);
     }
     // One entry per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
     if (summary.hosts.length > 1) {

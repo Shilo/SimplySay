@@ -511,7 +511,7 @@ test('Markdown mode: bold headline and "Details", and the bars in a code block',
     '```',
     '',
     '**Details**',
-    '- Likely range: 55–62% fewer words (estimate).', // the mix of the two agents varies between resampled chats
+    '- Likely range: 55–62% fewer words.', // the mix of the two agents varies between resampled chats
     '- By agent: Claude Code 50% fewer, Codex 75% fewer.',
     '- Compared with 60 answers without SimplySay, from the same agent, model and kind of work.',
     '- Not read yet: Cursor.',
@@ -587,7 +587,7 @@ test('Range: a 95% range from whole chats, the same for the same logs, shown in 
   assert.ok(a.low < a.percent && a.percent < a.high);
   const text = render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...on]), { unicode: true });
   assert.match(text, new RegExp(`^${Math.round(a.percent)}% fewer words per answer with SimplySay {2}\\n`));
-  assert.match(text, new RegExp(`\\n- Likely range: ${Math.round(a.low)}–${Math.round(a.high)}% fewer words \\(estimate\\)\\.\\n`));
+  assert.match(text, new RegExp(`\\n- Likely range: ${Math.round(a.low)}–${Math.round(a.high)}% fewer words\\.\\n`));
   assert.match(text, new RegExp(`\\nSimplySay .* ${Math.round(a.percent)}% less\\n`));
   assert.doesNotMatch(text.split('\n')[0], /estimate/);
   const saved = (a.withoutWords - a.withWords) * a.count;
@@ -596,7 +596,7 @@ test('Range: a 95% range from whole chats, the same for the same logs, shown in 
   // No clear change: the range crosses zero.
   const unclear = render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...many(40, i => turn('Codex', true, [20, 100, 180, 260][i % 4], { session: `u${Math.floor(i / 4)}` }))]), { unicode: true });
   assert.match(unclear, /^No clear change in words per answer with SimplySay\n/);
-  assert.match(unclear, /- Likely range: \d+% more to \d+% fewer words \(estimate\)\./);
+  assert.match(unclear, /- Likely range: \d+% more to \d+% fewer words\./);
   assert.doesNotMatch(unclear, /saved over/);
 });
 

@@ -17,7 +17,7 @@ SimplySay  █████████             120  54% less
 ```
 
 **Details**
-- Likely range: 45–60% fewer words (estimate).
+- Likely range: 45–60% fewer words.
 - By agent: Claude Code 50% fewer, Codex 63% fewer.
 - Compared with 2,600 answers without SimplySay, from the same agent, model and kind of work.
 - Code blocks are not counted. They were 5% of words before and 12% with SimplySay.
@@ -26,7 +26,7 @@ SimplySay  █████████             120  54% less
 Template rules:
 
 - The first line names the measure. "Words per answer" means all the words the agent wrote for one prompt, including its progress messages before the final reply.
-- The headline is the point estimate, which is also the percent on the SimplySay bar. The 95% range is the first detail, marked "(estimate)", so the result always says it is an estimate (a fixed rule). With no range to show (every chat gives the same number), "(estimate)" follows the headline instead. When the range crosses zero, the headline is "No clear change in words per answer with SimplySay".
+- The headline is the point estimate, which is also the percent on the SimplySay bar. The 95% range is the first detail. Label the result as an estimate: the Likely range line does it, or "(estimate)" after the headline when there is no range (every chat gives the same number). When the range crosses zero, the headline is "No clear change in words per answer with SimplySay".
 - The "Before" bar is 20 cells. The "SimplySay" bar is round(20 × with ÷ before) cells, at least 1. Numbers are right-aligned. Without UTF-8, the bars use `#` and the dashes are `-`.
 - The time line shows only when the saving is clear, and not when most words are in Chinese, Japanese, Thai or similar scripts: the reading rates are for English.
 - Each detail line shows only when it applies. "By agent" needs two or more agents: at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. The code line needs code on both sides. "Not read yet" names another agent only when its chat folder exists. Warnings are detail lines: "Replies were already changing before SimplySay, so treat this with care." (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md, which the logs do not show." and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later."
