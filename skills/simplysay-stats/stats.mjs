@@ -513,11 +513,36 @@ export const insideAny = (path, roots) => {
 export function decideOn({ recorded, windows, at, recordedMayMiss = false }) {
   if (recorded === true) return { on: true };
   if (recorded === false && !recordedMayMiss) return { on: false };
-  if (windows?.length) return { on: windows.some(w => at >= w.from && (w.to == null || at < w.to)), estimated: true };
-  return { on: null };
+  const periods = windows?.periods ?? [];
+  if (!periods.length || !Number.isFinite(at)) return { on: null };
+  if (periods.some(w => at >= w.from && (w.to == null || at < w.to))) return { on: true, estimated: true };
+  // Before the first recorded install, SimplySay may have been on from an older setup that kept no times, or from a
+  // copy the person made. Only a first period that setup marked "fresh" (no SimplySay for that agent before it) says off.
+  if (at < periods[0].from && !windows.fresh) return { on: null };
+  return { on: false, estimated: true };
 }
-// Install and removal times per agent, from the setup receipt. Empty until setup records them.
-function installWindows() { return new Map(); }
+// Install and removal times per agent, from the setup receipt (installs: { host: [{ enabled, removed }] }, local ISO
+// times with the zone). An agent whose last period is still open counts only while a file setup wrote for it still
+// holds SimplySay: a person may have taken SimplySay out by hand, and the receipt would not know.
+export function installWindows({ file, hasMark }) {
+  const out = new Map();
+  let receipt;
+  try { receipt = JSON.parse(readFileSync(file, 'utf8')); } catch { return out; }
+  if (!receipt || typeof receipt.installs !== 'object' || Array.isArray(receipt.installs)) return out;
+  const holds = path => { try { const text = readFileSync(path, 'utf8'); return text.includes('simplysay:begin') || hasMark(text) || /simplysay/i.test(basename(path)); } catch { return false; } };
+  for (const [host, list] of Object.entries(receipt.installs)) {
+    if (!Array.isArray(list) || !list.length) continue;
+    const periods = list.map(period => ({ from: Date.parse(period?.enabled), to: period?.removed == null ? null : Date.parse(period.removed) }));
+    if (periods.some(period => !Number.isFinite(period.from) || (period.to !== null && !(period.to >= period.from)))) continue;
+    periods.sort((a, b) => a.from - b.from);
+    if (periods.at(-1).to === null) {
+      const files = (Array.isArray(receipt.files) ? receipt.files : []).filter(item => Array.isArray(item?.hosts) && item.hosts.includes(host)).map(item => item.path);
+      if (!files.some(holds)) continue;
+    }
+    out.set(host, { periods, fresh: list[0]?.fresh === true });
+  }
+  return out;
+}
 function replayEvents(host, events, since, turns, session, decision) {
   const chat = new Chat(host, turns, since, session);
   chat.on = decision.on;
@@ -567,7 +592,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
       try { hashes = [...Object.values(JSON.parse(row.initial_values) ?? {}), ...Object.values(JSON.parse(row.current_values) ?? {})]; } catch {}
       states.set(row.session_id, hashes.some(hash => marked.has(hash)));
     }
-    const pluginMayHide = !!windows?.length || existsSync(pluginFile);
+    const pluginMayHide = !!windows?.periods?.length || existsSync(pluginFile);
     const forkOf = sessionCols.has('fork_session_id');
     const sessions = db.prepare(`select id, parent_id, directory, time_created, time_updated${forkOf ? ', fork_session_id' : ''} from session_v2`).all();
     const rootOf = new Map(sessions.map(row => [row.id, row.fork_session_id ?? null]));
@@ -597,6 +622,108 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
   return out;
 }
 
+// Gemini CLI keeps one file per chat in <GEMINI_CLI_HOME or home>/.gemini/tmp/<project>/chats (.cache/.gemini under the
+// macOS sandbox): session-*.json (before version 0.39) or session-*.jsonl. A .jsonl file has a metadata line, message
+// lines (a message written again with the same id replaces it in place), "$set" updates (an old "$set.messages" holds
+// the whole chat), "$rewindTo" cuts (that message and all after it go), and "$patch" edits (since 0.64). This follows
+// Gemini CLI's own loader. A subagent's chat sits in a folder named after its parent and has kind "subagent".
+// The global GEMINI.md, where setup adds SimplySay, goes into the system prompt, which is not recorded. A recorded
+// <session_context> with the marker shows "on", but recorded text without it never shows "off".
+function parseGemini(file) {
+  try {
+    const text = readFileSync(file, 'utf8');
+    if (file.endsWith('.json')) { const chat = JSON.parse(text); return typeof chat?.sessionId === 'string' && Array.isArray(chat.messages) ? chat : null; }
+    const chat = {};
+    let messages = new Map();
+    const patch = change => { const message = messages.get(change?.id); if (message && change.content !== undefined) message.content = change.content; };
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      let record;
+      try { record = JSON.parse(line); } catch { continue; }
+      if (!record || typeof record !== 'object') continue;
+      if (typeof record.$rewindTo === 'string') {
+        if (!messages.has(record.$rewindTo)) messages.clear();
+        else { let found = false; for (const id of [...messages.keys()]) { if (id === record.$rewindTo) found = true; if (found) messages.delete(id); } }
+      } else if (record.$patch && typeof record.$patch === 'object') {
+        const change = record.$patch;
+        if (typeof change.id === 'string') patch(change);
+        if (Array.isArray(change.updates)) change.updates.forEach(patch);
+        if (Array.isArray(change.removeIds)) change.removeIds.forEach(id => messages.delete(id));
+        if (Array.isArray(change.orderIds)) {
+          const ordered = change.orderIds.filter(id => messages.has(id));
+          const set = new Set(ordered);
+          messages = new Map([...[...messages].filter(([id]) => !set.has(id)), ...ordered.map(id => [id, messages.get(id)])]);
+        }
+      } else if (typeof record.id === 'string') messages.set(record.id, { ...record });
+      else if (record.$set && typeof record.$set === 'object') {
+        const { messages: list, ...rest } = record.$set;
+        Object.assign(chat, rest);
+        if (Array.isArray(list)) messages = new Map(list.filter(message => typeof message?.id === 'string').map(message => [message.id, { ...message }]));
+      } else if (typeof record.sessionId === 'string') { const { messages: list, ...rest } = record; Object.assign(chat, rest); }
+    }
+    chat.messages = [...messages.values()];
+    return typeof chat.sessionId === 'string' ? chat : null;
+  } catch { return null; }
+}
+const partsText = parts => typeof parts === 'string' ? parts : Array.isArray(parts) ? parts.map(part => typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '').join('') : '';
+export function readGemini({ home, since, list, roots, windows }) {
+  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const chats = new Map(); // one copy per chat id: the copy with the most messages
+  for (const base of [join(home, '.gemini'), join(home, '.cache', '.gemini')]) {
+  let projects;
+  try { projects = readdirSync(join(base, 'tmp'), { withFileTypes: true }).filter(entry => entry.isDirectory()); } catch { continue; }
+  // projects.json maps each project folder to its short name in tmp.
+  let named = {};
+  try { named = JSON.parse(readFileSync(join(base, 'projects.json'), 'utf8'))?.projects ?? {}; } catch {}
+  const folderOf = new Map(Object.entries(named).map(([folder, short]) => [short, folder]));
+  for (const project of projects) {
+    const folder = join(base, 'tmp', project.name, 'chats');
+    let files;
+    try { files = readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isFile() && /^session-.*\.jsonl?$/.test(entry.name)).map(entry => join(folder, entry.name)); } catch { continue; }
+    if (files.length) out.found = true;
+    for (const file of files) {
+      if (!(fileTime(file).mtime >= since)) continue;
+      const chat = parseGemini(file);
+      if (!chat) { out.failed = true; continue; }
+      if (chat.kind === 'subagent') continue;
+      const where = [folderOf.get(project.name), ...(Array.isArray(chat.directories) ? chat.directories : [])].filter(Boolean);
+      const known = chats.get(chat.sessionId);
+      if (!known || chat.messages.length > known.chat.messages.length) chats.set(chat.sessionId, { chat, automated: where.some(path => insideAny(path, roots)) });
+    }
+  }
+  }
+  for (const [id, { chat, automated }] of chats) {
+    if (automated) { out.chats.push({ automated: true }); continue; }
+    let recorded;
+    for (const message of chat.messages) {
+      if (message?.type !== 'user') continue;
+      const text = partsText(message.content);
+      if (/^\s*<(session_context|loaded_context)>/.test(text) && list.some(marker => text.includes(marker))) recorded = true;
+    }
+    const start = Date.parse(chat.startTime ?? chat.messages[0]?.timestamp);
+    const decision = decideOn({ recorded, windows, at: start, recordedMayMiss: true });
+    if (decision.on === null) { out.notSplit = true; continue; }
+    const events = [];
+    for (const message of chat.messages) {
+      const at = Date.parse(message?.timestamp);
+      if (message?.type === 'user') {
+        // Tool results come back as user messages with a functionResponse part.
+        if (Array.isArray(message.content) && message.content.some(part => part?.functionResponse)) continue;
+        const text = partsText(message.displayContent ?? message.content);
+        // Gemini CLI itself leaves out commands (/ and ?) when it rebuilds a chat.
+        if (/^\s*[/?]/.test(text)) continue;
+        events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at });
+      } else if (message?.type === 'gemini') {
+        if (typeof message.model === 'string') events.push({ k: 'model', model: message.model });
+        if (Array.isArray(message.toolCalls) && message.toolCalls.length) events.push({ k: 'tool', count: message.toolCalls.length });
+        events.push({ k: 'reply', id: message.id, words: typeof message.content === 'string' ? wordsOf(message.content) : wordsOf(partsText(message.content)) });
+      }
+    }
+    out.chats.push({ session: `gemini:${id}`, events, decision });
+  }
+  return out;
+}
+
 export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp } = {}) {
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -623,9 +750,10 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const dataHome = env.XDG_DATA_HOME || join(home, '.local', 'share');
   const openCodeDb = join(dataHome, 'opencode', 'opencode.db');
   const Database = existsSync(openCodeDb) ? await loadSqlite() : null;
-  const windows = installWindows({ home, env });
+  const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), hasMark });
   const readOthers = () => ({
     OpenCode: readOpenCode({ file: openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), pluginFile: join(configHome, 'opencode', 'plugins', 'simplysay.js') }),
+    'Gemini CLI': readGemini({ home: env.GEMINI_CLI_HOME || home, since, list, roots, windows: windows.get('gemini') }),
   });
 
   const claudeFiles = walk(join(claudeHome, 'projects'));

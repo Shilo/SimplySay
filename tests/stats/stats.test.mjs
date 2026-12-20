@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, decideOn, loadSqlite, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -817,7 +817,7 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.equal(plugin.turns.filter(t => !t.on).length, 0);
     assert.equal(plugin.turns.filter(t => t.on).length, 20);
     // Install times from the receipt split the unknown chats, and those turns are estimated.
-    const timed = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: [{ from: day + 11 * 60e3, to: null }], pluginFile: join(b.home, 'none') });
+    const timed = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 11 * 60e3, to: null }], fresh: true }, pluginFile: join(b.home, 'none') });
     const old = timed.chats.find(chat => chat.session === 'opencode:old');
     assert.deepEqual(old.decision, { on: true, estimated: true });
     assert.equal(timed.notSplit, false);
@@ -833,7 +833,105 @@ test('Who was on: recorded text first, then install times, then unknown', () => 
   assert.deepEqual(decideOn({ recorded: true }), { on: true });
   assert.deepEqual(decideOn({ recorded: false }), { on: false });
   assert.deepEqual(decideOn({ recorded: false, recordedMayMiss: true }), { on: null });
-  assert.deepEqual(decideOn({ recorded: undefined, windows: [{ from: 10, to: 20 }], at: 15 }), { on: true, estimated: true });
-  assert.deepEqual(decideOn({ recorded: undefined, windows: [{ from: 10, to: 20 }], at: 25 }), { on: false, estimated: true });
+  const windows = { periods: [{ from: 10, to: 20 }, { from: 30, to: null }] };
+  assert.deepEqual(decideOn({ recorded: undefined, windows, at: 15 }), { on: true, estimated: true });
+  assert.deepEqual(decideOn({ recorded: undefined, windows, at: 25 }), { on: false, estimated: true });
+  assert.deepEqual(decideOn({ recorded: undefined, windows, at: 35 }), { on: true, estimated: true });
+  assert.deepEqual(decideOn({ recorded: false, recordedMayMiss: true, windows, at: 25 }), { on: false, estimated: true });
+  // Before the first recorded install: unknown, unless setup marked that install fresh.
+  assert.deepEqual(decideOn({ recorded: undefined, windows, at: 5 }), { on: null });
+  assert.deepEqual(decideOn({ recorded: undefined, windows: { ...windows, fresh: true }, at: 5 }), { on: false, estimated: true });
+  assert.deepEqual(decideOn({ recorded: undefined, windows, at: NaN }), { on: null });
   assert.deepEqual(decideOn({ recorded: undefined }), { on: null });
+});
+
+test('Install times: read from the receipt; an open period needs a file that still holds SimplySay', () => {
+  const b = box();
+  try {
+    const rule = b.write(['.gemini', 'GEMINI.md'], ['<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']);
+    const gone = join(b.home, '.grok', 'rules', 'other.md');
+    const file = b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, dirs: [], users: {}, claude: {},
+      files: [{ path: rule, hosts: ['gemini'], done: true }, { path: gone, hosts: ['grok'], done: true }],
+      installs: {
+        gemini: [{ enabled: '2026-12-01T10:00:00.000+02:00', removed: '2026-12-02T10:00:00.000+02:00', fresh: true }, { enabled: '2026-12-05T10:00:00.000+02:00', removed: null }],
+        grok: [{ enabled: '2026-12-01T10:00:00.000+02:00', removed: null }],
+        cursor: [{ enabled: '2026-12-01T10:00:00.000Z', removed: '2026-12-03T10:00:00.000Z' }],
+        bad: [{ enabled: 'yesterday', removed: null }],
+      } }]);
+    const found = installWindows({ file, hasMark: text => text.includes(MARK) });
+    assert.deepEqual(found.get('gemini'), { periods: [{ from: Date.parse('2026-12-01T08:00:00Z'), to: Date.parse('2026-12-02T08:00:00Z') }, { from: Date.parse('2026-12-05T08:00:00Z'), to: null }], fresh: true });
+    assert.equal(found.has('grok'), false); // open, but its file is gone
+    assert.deepEqual(found.get('cursor').periods, [{ from: Date.parse('2026-12-01T10:00:00Z'), to: Date.parse('2026-12-03T10:00:00Z') }]);
+    assert.equal(found.has('bad'), false);
+    assert.equal(installWindows({ file: join(b.home, 'none.json'), hasMark: () => false }).size, 0);
+  } finally { b.done(); }
+});
+
+// Gemini CLI: one file per chat, older .json and newer .jsonl records.
+const gUser = (text, extra = {}) => ({ id: `g${uid++}`, timestamp: at(), type: 'user', content: [{ text }], ...extra });
+const gReply = (text, extra = {}) => ({ id: `g${uid++}`, timestamp: at(), type: 'gemini', content: text, thoughts: [], model: 'gemini-3.5-pro', ...extra });
+test('Gemini CLI: reads .json and .jsonl chats, applies updates and rewinds, leaves out subagents, commands and temp folders', () => {
+  const b = box();
+  try {
+    const meta = (id, extra = {}) => ({ sessionId: id, projectHash: 'h', startTime: at(), lastUpdated: at(), kind: 'main', ...extra });
+    b.write(['.gemini', 'projects.json'], [{ projects: { '/work/app': 'app', '/tmp/run-1': 'run-1' } }]);
+    // Older .json: one prompt, one reply.
+    const old = meta('s-old');
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-2026-12-01T00-00-s-old.json'], [{ ...old, messages: [gUser('Explain the cache.'), gReply(words(100))] }]);
+    // Newer .jsonl: a reply updated in place, a rewound prompt, a command, a tool call.
+    const first = gUser('Fix the build.');
+    const reply = gReply('');
+    const dropped = gUser('Wrong question.');
+    const lines = [meta('s-new'), first, reply, { $set: { lastUpdated: at() } }, { ...reply, content: words(40), toolCalls: [{ id: 't1', name: 'run_shell_command' }] },
+      dropped, gReply(words(999)), { $rewindTo: dropped.id }, gUser('/stats'), gReply(words(7)), gUser('Now test it.'), { ...gReply(words(3)), id: 'late' },
+      { id: 'fr', timestamp: at(), type: 'user', content: [{ functionResponse: { name: 'x', response: {} } }] }, { $patch: { updates: [{ id: 'late', content: words(60) }], removeIds: ['fr'] } }];
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-2026-12-01T00-01-s-new.jsonl'], lines);
+    // A subagent chat in its parent's folder, and a chat from a temp folder.
+    b.write(['.gemini', 'tmp', 'app', 'chats', 's-new', 'sub.json'], [{ ...meta('sub', { kind: 'subagent' }), messages: [gUser('x'), gReply(words(5))] }]);
+    b.write(['.gemini', 'tmp', 'run-1', 'chats', 'session-2026-12-01T00-02-s-tmp.jsonl'], [meta('s-tmp'), gUser('Run.'), gReply(words(5))]);
+    // A recorded session context with the marker shows on.
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-2026-12-01T00-03-s-on.jsonl'], [meta('s-on'), gUser(`<session_context>\nThis is the Gemini CLI.\n${MARK}\n</session_context>`), gUser('Plan it.'), gReply(words(30))]);
+    const roots = ['/tmp'];
+    const none = readGemini({ home: b.home, since: -Infinity, list: [MARK], roots });
+    assert.equal(none.found, true);
+    assert.equal(none.notSplit, true); // no install times: only the marked chat is known
+    assert.deepEqual(none.chats.filter(chat => !chat.automated).map(chat => chat.session), ['gemini:s-on']);
+    assert.equal(none.chats.filter(chat => chat.automated).length, 1);
+    const windows = { periods: [{ from: day, to: null }] };
+    const timed = readGemini({ home: b.home, since: -Infinity, list: [MARK], roots, windows });
+    const sessions = Object.fromEntries(timed.chats.filter(chat => !chat.automated).map(chat => [chat.session, chat]));
+    assert.deepEqual(Object.keys(sessions).sort(), ['gemini:s-new', 'gemini:s-old', 'gemini:s-on']);
+    assert.deepEqual(sessions['gemini:s-new'].decision, { on: true, estimated: true });
+    const prompts = sessions['gemini:s-new'].events.filter(event => event.k === 'prompt').map(event => event.text);
+    assert.deepEqual(prompts, ['Fix the build.', 'Now test it.']);
+    const replies = sessions['gemini:s-new'].events.filter(event => event.k === 'reply').map(event => event.words?.words ?? null);
+    assert.deepEqual(replies, [40, 7, 60]);
+    assert.equal(sessions['gemini:s-new'].events.filter(event => event.k === 'tool').length, 1);
+  } finally { b.done(); }
+});
+
+test('Gemini CLI: collect reads GEMINI_CLI_HOME and splits by install times', async () => {
+  const b = box();
+  try {
+    const custom = join(b.home, 'elsewhere');
+    const write = (path, lines) => b.write(['elsewhere', ...path], lines);
+    const meta = (id, start) => ({ sessionId: id, projectHash: 'h', startTime: new Date(start).toISOString(), lastUpdated: new Date(start).toISOString(), kind: 'main' });
+    const install = day + 10 * 864e5;
+    for (let i = 0; i < 24; i++) {
+      const start = install + (i < 12 ? -1 : 1) * (i + 1) * 36e5;
+      write(['.gemini', 'tmp', 'app', 'chats', `session-${i}.jsonl`], [meta(`s${i}`, start),
+        { id: `u${i}`, timestamp: new Date(start).toISOString(), type: 'user', content: [{ text: `Question ${i}?` }] },
+        { id: `r${i}`, timestamp: new Date(start + 1000).toISOString(), type: 'gemini', content: words(i < 12 ? 200 : 100), model: 'gemini-3.5-pro' }]);
+    }
+    b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, files: [{ path: join(custom, '.gemini', 'GEMINI.md'), hosts: ['gemini'], done: true }], dirs: [], users: {}, claude: {},
+      installs: { gemini: [{ enabled: new Date(install).toISOString(), removed: null, fresh: true }] } }]);
+    write(['.gemini', 'GEMINI.md'], ['<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']);
+    const found = await collect({ home: b.home, env: { GEMINI_CLI_HOME: custom }, now: install + 30 * 864e5, temp: [] });
+    assert.ok(found.read.includes('Gemini CLI'));
+    assert.deepEqual(found.notSplit, []);
+    const gemini = found.turns.filter(turn => turn.host === 'Gemini CLI');
+    assert.equal(gemini.filter(turn => turn.on).length, 12);
+    assert.equal(gemini.filter(turn => !turn.on).length, 12);
+    assert.ok(gemini.every(turn => turn.estimated));
+  } finally { b.done(); }
 });
