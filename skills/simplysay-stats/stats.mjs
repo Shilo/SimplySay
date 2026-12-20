@@ -816,6 +816,92 @@ export function readCopilot({ home, since, list, roots, windows }) {
   return out;
 }
 
+// The Cursor CLI (cursor-agent) keeps each chat in ~/.cursor/chats/<folder hash>/<chat id>/store.db (ACP chats in
+// ~/.cursor/acp-sessions/<id>/store.db), with meta.json beside it (createdAtMs, updatedAtMs, cwd). Undocumented; this
+// follows the files as found. store.db has meta (key "0": hex of JSON with latestRootBlobId, createdAt and, for a
+// subagent, subagentInfo) and blobs (id, data). The root blob is protobuf: its repeated field 1 lists the ids of the
+// chat's message blobs in order. A message blob is JSON { role, content }: system, user, assistant (text, reasoning
+// and tool-call parts) or tool. The first user message holds the rules (<rules>, <user_rules>,
+// <always_applied_workspace_rules>); a prompt is the text inside <user_query>. Messages carry no times or model, so
+// every turn takes the chat's start time and the model is unknown. Rules come from Cursor's settings and rule files;
+// whether rules from a Cursor plugin, which setup installs, are inlined there is not known, so while that plugin
+// exists, or the receipt lists Cursor, recorded rules without the marker do not prove "off".
+function protobufIds(bytes) {
+  const ids = [];
+  let i = 0;
+  const varint = () => { let value = 0, shift = 0, byte; do { if (i >= bytes.length) throw new Error('end'); byte = bytes[i++]; value += (byte & 127) * 2 ** shift; shift += 7; } while (byte & 128); return value; };
+  try {
+    while (i < bytes.length) {
+      const key = varint(), field = Math.floor(key / 8), wire = key % 8;
+      if (wire === 0) varint();
+      else if (wire === 1) i += 8;
+      else if (wire === 5) i += 4;
+      else if (wire === 2) { const length = varint(); if (field === 1 && length === 32) ids.push(Buffer.from(bytes.subarray(i, i + 32)).toString('hex')); i += length; }
+      else return null;
+    }
+  } catch { return null; }
+  return i === bytes.length ? ids : null;
+}
+const cursorText = content => typeof content === 'string' ? content : Array.isArray(content) ? content.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('\n') : '';
+export function readCursorCli({ home, Database, since, list, roots, windows, pluginDir }) {
+  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const stores = [];
+  for (const [base, depth] of [[join(home, '.cursor', 'chats'), 2], [join(home, '.cursor', 'acp-sessions'), 1]]) {
+    let level = [base];
+    for (let d = 0; d < depth; d++) level = level.flatMap(folder => { try { return readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(folder, entry.name)); } catch { return []; } });
+    for (const folder of level) if (existsSync(join(folder, 'store.db'))) stores.push(folder);
+  }
+  if (!stores.length) return out;
+  if (!Database) { out.sqliteMissing = true; return out; }
+  out.found = true;
+  const pluginMayHide = !!windows?.periods?.length || existsSync(pluginDir);
+  for (const folder of stores) {
+    let info = {};
+    try { info = JSON.parse(readFileSync(join(folder, 'meta.json'), 'utf8')) ?? {}; } catch {}
+    const updated = Number.isFinite(info.updatedAtMs) ? info.updatedAtMs : fileTime(join(folder, 'store.db')).mtime;
+    if (!(updated >= since)) continue;
+    const db = openSqlite(Database, join(folder, 'store.db'));
+    if (!db) { out.failed = true; continue; }
+    try {
+      const metaRow = db.prepare("select value from meta where key = '0'").get();
+      const meta = JSON.parse(Buffer.from(String(metaRow?.value ?? ''), 'hex').toString('utf8'));
+      if (meta?.subagentInfo) continue;
+      const blob = db.prepare('select data from blobs where id = ?');
+      const rootBlob = blob.get(String(meta?.latestRootBlobId ?? ''))?.data;
+      const ids = rootBlob ? protobufIds(new Uint8Array(rootBlob)) : null;
+      if (!ids) { out.failed = true; continue; }
+      if (info.cwd && insideAny(info.cwd, roots)) { out.chats.push({ automated: true }); continue; }
+      const start = Number.isFinite(info.createdAtMs) ? info.createdAtMs : Number(meta.createdAt);
+      const messages = ids.map(id => { try { return { id, ...JSON.parse(Buffer.from(blob.get(id)?.data ?? []).toString('utf8')) }; } catch { return null; } }).filter(Boolean);
+      let recorded;
+      for (const message of messages) {
+        if (message.role !== 'user') continue;
+        const text = cursorText(message.content);
+        if (/<(rules|user_rules|always_applied_workspace_rules)>/.test(text)) recorded = recorded === true || list.some(marker => text.includes(marker));
+      }
+      const decision = decideOn({ recorded, windows, at: start, recordedMayMiss: pluginMayHide });
+      if (decision.on === null) { out.notSplit = true; continue; }
+      const events = [];
+      let n = 0;
+      for (const message of messages) {
+        if (message.role === 'user') {
+          const text = cursorText(message.content);
+          const query = text.match(/<user_query>([\s\S]*?)<\/user_query>/);
+          if (!query && /^\s*</.test(text)) continue; // context only: rules, user info, skills
+          const prompt = (query ? query[1] : text).trim();
+          events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at: start + n++ });
+        } else if (message.role === 'assistant') {
+          const tools = Array.isArray(message.content) ? message.content.filter(part => part?.type === 'tool-call').length : 0;
+          if (tools) events.push({ k: 'tool', count: tools });
+          events.push({ k: 'reply', id: message.id, words: wordsOf(cursorText(message.content)) });
+        }
+      }
+      out.chats.push({ session: `cursor:${meta.agentId ?? folder}`, events, decision });
+    } catch { out.failed = true; } finally { db.close(); }
+  }
+  return out;
+}
+
 export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp } = {}) {
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -842,11 +928,13 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const dataHome = env.XDG_DATA_HOME || join(home, '.local', 'share');
   // OPENCODE_DB names another database: a file name in OpenCode's data folder, or a full path.
   const openCodeDb = env.OPENCODE_DB ? (isAbsolute(env.OPENCODE_DB) ? env.OPENCODE_DB : join(dataHome, 'opencode', env.OPENCODE_DB)) : join(dataHome, 'opencode', 'opencode.db');
-  const Database = existsSync(openCodeDb) ? await loadSqlite() : null;
+  const cursorChats = [join(home, '.cursor', 'chats'), join(home, '.cursor', 'acp-sessions')].some(folder => existsSync(folder));
+  const Database = existsSync(openCodeDb) || cursorChats ? await loadSqlite() : null;
   const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), hasMark });
   const readOthers = () => ({
     OpenCode: readOpenCode({ file: openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), pluginFile: join(configHome, 'opencode', 'plugins', 'simplysay.js') }),
     Copilot: readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') }),
+    Cursor: readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }),
     'Gemini CLI': readGemini({ home: env.GEMINI_CLI_HOME || home, since, list, roots, windows: windows.get('gemini') }),
   });
 
@@ -994,7 +1082,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
       replayEvents(name, chat.events, since, otherTurns, chat.session, chat.decision);
     }
   }
-  const sqliteMissing = existsSync(openCodeDb) && !Database ? ['OpenCode'] : [];
+  const sqliteMissing = [...(existsSync(openCodeDb) && !Database ? ['OpenCode'] : []), ...(others.Cursor?.sqliteMissing ? ['Cursor'] : [])];
   const notRead = unsupported.filter(name => !read.includes(name) && !sqliteMissing.includes(name));
   const all = [...kept, ...otherTurns.map(({ text, sig, ...turn }) => turn)];
   const hidden = kept.filter(turn => turn.on === null).length;

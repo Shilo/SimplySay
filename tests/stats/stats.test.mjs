@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import * as zlib from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -1009,5 +1010,60 @@ test('Copilot CLI: the recorded system prompt splits chats; subagent replies, te
     const all = await collect({ home: b.home, env: { COPILOT_HOME: join(b.home, 'cp') }, now: day + 864e5 * 30, temp: [] });
     assert.ok(all.read.includes('Copilot'));
     assert.equal(all.turns.filter(turn => turn.host === 'Copilot').length, 1);
+  } finally { b.done(); }
+});
+
+// Cursor CLI: store.db with content-addressed blobs and a protobuf root that lists the message blobs in order.
+function cursorChat(b, id, { rules, cwd = '/work/app', subagent = false, prompts = ['Fix the bug.'], replyWords = 50, created = day, corrupt = false } = {}) {
+  const folder = join(b.home, '.cursor', 'chats', 'h1', id);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'meta.json'), JSON.stringify({ schemaVersion: 1, createdAtMs: created, updatedAtMs: created + 1000, cwd, hasConversation: true }));
+  const db = new Database(join(folder, 'store.db'));
+  db.exec('create table meta (key text primary key, value text); create table blobs (id text primary key, data blob);');
+  const put = value => { const data = Buffer.from(JSON.stringify(value)); const hash = createHash('sha256').update(data).digest(); db.prepare('insert or ignore into blobs values (?, ?)').run(hash.toString('hex'), data); return hash; };
+  const messages = [{ role: 'system', content: 'You are an agent.' },
+    { role: 'user', content: [{ type: 'text', text: `<user_info>OS</user_info>\n<rules>\n<user_rules>\n<user_rule>${rules ?? 'Be nice.'}</user_rule>\n</user_rules>\n</rules>` }] }];
+  for (const prompt of prompts) messages.push({ role: 'user', content: [{ type: 'text', text: `<timestamp>Monday</timestamp>\n<user_query>\n${prompt}\n</user_query>` }] },
+    { role: 'assistant', id: `a${uid++}`, content: [{ type: 'reasoning', text: words(400) }, { type: 'tool-call', toolName: 'shell', args: {} }] },
+    { role: 'tool', content: [{ type: 'tool-result', result: words(300) }] },
+    { role: 'assistant', id: `a${uid++}`, content: [{ type: 'text', text: words(replyWords) }] });
+  const hashes = messages.map(put);
+  const root = Buffer.concat([...hashes.map(hash => Buffer.concat([Buffer.from([0x0a, 0x20]), hash])), Buffer.from([0x2a, 0x03, 1, 2, 3, 0x50, 0x01])]);
+  const rootId = createHash('sha256').update(root).digest('hex');
+  db.prepare('insert into blobs values (?, ?)').run(rootId, corrupt ? Buffer.from([0x0a, 0x40, 1]) : root);
+  const meta = { agentId: id, latestRootBlobId: rootId, name: 'chat', mode: 'default', createdAt: created, ...(subagent ? { subagentInfo: { parentAgentId: 'p' } } : {}) };
+  db.prepare("insert into meta values ('0', ?)").run(Buffer.from(JSON.stringify(meta)).toString('hex'));
+  db.close();
+}
+test('Cursor CLI: recorded rules split chats; the root blob gives the order; subagents, temp folders and the plugin case are handled', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    cursorChat(b, 'on', { rules: MARK, prompts: ['One.', 'Two.'], replyWords: 30 });
+    cursorChat(b, 'off', { replyWords: 90 });
+    cursorChat(b, 'sub', { subagent: true });
+    cursorChat(b, 'tmp', { cwd: '/tmp/job' });
+    cursorChat(b, 'bad', { corrupt: true });
+    const args = { home: b.home, Database, since: -Infinity, list: [MARK], roots: ['/tmp'], pluginDir: join(b.home, '.cursor', 'plugins', 'local', 'simplysay') };
+    const found = readCursorCli(args);
+    assert.equal(found.found, true);
+    assert.equal(found.failed, true);
+    assert.equal(found.chats.filter(chat => chat.automated).length, 1);
+    const chats = Object.fromEntries(found.chats.filter(chat => !chat.automated).map(chat => [chat.session, chat]));
+    assert.deepEqual(Object.keys(chats).sort(), ['cursor:off', 'cursor:on']);
+    assert.deepEqual(chats['cursor:on'].decision, { on: true });
+    assert.deepEqual(chats['cursor:off'].decision, { on: false });
+    const on = chats['cursor:on'].events;
+    assert.deepEqual(on.filter(e => e.k === 'prompt').map(e => e.text), ['One.', 'Two.']);
+    assert.deepEqual(on.filter(e => e.k === 'reply').map(e => e.words?.words ?? null), [null, 30, null, 30]); // reasoning is not read
+    assert.equal(on.filter(e => e.k === 'tool').length, 2);
+    // With the SimplySay Cursor plugin installed, recorded rules without the marker no longer prove "off".
+    mkdirSync(args.pluginDir, { recursive: true });
+    const plugin = readCursorCli(args);
+    assert.equal(plugin.notSplit, true);
+    assert.deepEqual(plugin.chats.filter(chat => !chat.automated).map(chat => chat.session), ['cursor:on']);
+    rmSync(args.pluginDir, { recursive: true });
+    const all = await collect({ home: b.home, env: {}, now: day + 864e5 * 30, temp: [] });
+    assert.ok(all.read.includes('Cursor'));
+    assert.equal(all.turns.filter(turn => turn.host === 'Cursor').length, 4); // tmp counts too: no temp roots given
   } finally { b.done(); }
 });
