@@ -755,11 +755,8 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
   return platform === 'win32' || !locale || /utf-?8/i.test(locale);
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-const fewer = percent => {
-  if (!Number.isFinite(percent)) return 'more';
-  const p = Math.round(percent);
-  return p >= 1 ? `${p}% fewer` : p <= -1 ? `${-p}% more` : 'about the same';
-};
+// Details use the summary's measure: the reading time that remains, 100 − the percent of words saved.
+const readingTime = percent => Number.isFinite(percent) ? `${100 - Math.round(percent)}% reading time` : 'more reading time';
 
 // The layout: a title, one bar for the reading time that remains, two bold bullets (that reading time and the time saved),
 // then "Details" as a short list where each line shows only when it applies. Blank lines keep each part on its own
@@ -770,7 +767,6 @@ const WIDTH = 72;
 export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
-  const dash = unicode ? '–' : '-';
   const cell = unicode ? '█' : '#';
   const overall = summary.overall;
   const enough = overall && overall.count >= MIN_WITH && overall.sessions >= MIN_SESSIONS;
@@ -815,11 +811,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     parts.push(bullets.map(line => `- ${line}`).join('\n'));
 
     details.push(`${plural(count, 'prompt')}, compared with ${number(withoutCount)} before SimplySay.`);
-    if (ranged) {
-      if (lo >= 1) details.push(`Real saving: likely ${lo}${dash}${hi}% fewer words.`);
-      else if (hi <= -1) details.push(`Real change: likely ${-hi}${dash}${-lo}% more words.`);
-      else details.push(`Real change: likely between ${lo < 0 ? `${-lo}% more` : 'no change'} and ${hi}% fewer words.`);
-    }
+    if (ranged) details.push(`Likely between ${100 - hi}% and ${100 - lo}% reading time.`);
     // One line per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
     if (summary.hosts.length > 1) {
       const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
@@ -831,7 +823,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
         const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      for (const host of rows) details.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : Math.round(host.percent) === 0 ? 'about the same' : `${fewer(host.percent)} words`}.`);
+      for (const host of rows) details.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : readingTime(host.percent)}.`);
     }
     if (overall.withoutCode > 0 && overall.withCode > 0) {
       const share = (codeWords, words) => Math.round(100 * codeWords / (codeWords + words));

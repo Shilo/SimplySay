@@ -19,9 +19,9 @@ The script prints a title, one bar, two bullets and a short "Details" list, each
 
 **Details**
 - 240 prompts, compared with 2,600 before SimplySay.
-- Real saving: likely 45–60% fewer words.
-- Claude Code: 50% fewer words.
-- Codex: 63% fewer words.
+- Likely between 40% and 55% reading time.
+- Claude Code: 50% reading time.
+- Codex: 37% reading time.
 - Code blocks not counted (5% before, 12% after).
 - No data yet from OpenCode.
 
@@ -30,7 +30,7 @@ What the lines mean:
 - The bar is 20 cells in brackets, with no label. Its filled part is the reading time that remains: round(20 × remaining ÷ 100) cells of `█`, where remaining = 100 − the percent of words saved. The rest are spaces, which keep the width of a full cell in every monospace font. With more words than before, the bar is full. With no clear change, it still shows the point estimate. Without UTF-8, the fill is `#`.
 - The first bullet is the same fact in words: "46% reading time". With more words, it keeps the true percent ("112% reading time"), or says "More reading time" when there were no words before. When the range crosses zero, it is "No clear change in reading time". The percent comes from words per answer. "Words per answer" is all the words the agent wrote for one prompt, including its progress messages before the final reply. Code blocks, tool output and subagents are not counted.
 - The second bullet is the words saved read at 238 words per minute, the adult mean for English non-fiction (see "Reading rate"). It is one number in full words: to the nearest minute below an hour ("45 minutes saved"), to the nearest 10 minutes above ("2 hours 20 minutes saved", "1 hour saved"). With clearly more words, it is "20 minutes more reading". It assumes the person reads every word. It shows only when the change is clear, and not when most words are in Chinese, Japanese, Thai or similar scripts.
-- "Real saving: likely 45–60% fewer words" is the 95% range from the session bootstrap. Label the result as an estimate: this line does it, or "(estimate)" after the last bullet when there is no range (every chat gives the same number): "**4 minutes saved** (estimate)".
+- "Likely between 40% and 55% reading time" is the 95% range from the session bootstrap, as reading time: 100 − the upper and lower bounds of the saving, lowest first. Details use the same measure as the bullets, so nothing switches between "fewer words" and "reading time". With more words, the numbers go above 100%: "Likely between 92% and 118% reading time." Each agent line is 100 − that agent's saving: "Codex: 37% reading time." Label the result as an estimate: this line does it, or "(estimate)" after the last bullet when there is no range (every chat gives the same number): "**4 minutes saved** (estimate)".
 - "Compared with N before SimplySay" counts the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".
 - The code line gives the share of code-block words in all answer words, before and with SimplySay. It shows only when there was code on both sides.
 - Each detail line shows only when it applies. Agent lines need two or more agents: one line each, at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "No data yet from …" names another agent only when its chat folder exists. Short warnings are detail lines: "Replies were already changing before SimplySay. Treat with care." (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md." and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later."
@@ -204,7 +204,7 @@ An earlier version of this page compared sample caps with the full-scan result, 
 
 ### Range
 
-The "Real saving" line shows a 95% range from a bootstrap that resamples whole chats (sessions, one per log file), because prompts in one chat are not independent. It uses 400 rounds and a fixed seed, so the same logs give the same range. On synthetic histories the range covers the true effect in 88–98% of histories when the work does not change (table above).
+The "Likely between" line shows a 95% range from a bootstrap that resamples whole chats (sessions, one per log file), because prompts in one chat are not independent. It uses 400 rounds and a fixed seed, so the same logs give the same range. On synthetic histories the range covers the true effect in 88–98% of histories when the work does not change (table above).
 
 ### Placebo check
 
@@ -230,7 +230,7 @@ Rejected or changed:
 - Characters ÷ 5.7 as words: the space-separated count already gives a path or URL one word, as a reader sees it.
 - A winsorized mean in the result: the total time needs the plain mean. Checked once instead: on one real history, capping each group at its 95th percentile lowered the result by a few points, inside the range.
 - Prompts per chat, before and after: checked once with a matched check, not shown. Shorter replies could cause more follow-up prompts, which would eat part of the saving. On one real history (numbers not recorded here, by rule), the raw words per chat fell only a little, because chats with SimplySay were longer on average and used other models. Matched by agent, model and chat length (1, 2, 3–4, 5–8, 9–16, 17–32, 33+ prompts), words per chat fell by about as much as words per prompt (within about 2 points, with or without the 30-day window). The median chat length was the same with and without SimplySay for each agent and model; only a few long working chats with SimplySay raised the mean. So the small raw drop came from different chat lengths and models, not from extra follow-ups, and the result shows no line about it. With few chats with SimplySay, this is a weak check: matching by length cannot show whether SimplySay itself makes chats longer.
-- A range that also includes the uncertainty of the percent in the time: the time is one number at the mean rate; the "Real saving" line already shows the percent range.
+- A range that also includes the uncertainty of the percent in the time: the time is one number at the mean rate; the "Likely between" line already shows the percent range.
 
 ## Second review by GPT Sol 6.2
 
