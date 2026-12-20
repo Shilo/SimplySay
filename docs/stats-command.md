@@ -1,6 +1,6 @@
 # Reading-saved stats command (design, not built)
 
-Status: idea approved for a first version, December 19, 2026. Not started.
+Status: idea, December 19, 2026. Not started. Everything below is a starting point, not a decision. The next agent should challenge it, research it, test it, and build what is best, including a different design or a recommendation not to build it. Only the rules under "Rules" come from the owner and must hold.
 
 ## What it is
 
@@ -54,9 +54,17 @@ It must work with any agent: one small reader per host format, and a plain "not 
 - Cost: one reader per host. Claude Code and Codex are simple JSON lines. OpenCode's SQLite needs `node:sqlite` (Node 22 or newer), but `setup` supports Node 18.17, so OpenCode needs a fallback or a "needs Node 22" message.
 - Known pitfalls: host log formats change without notice; compacted or resumed sessions can double count; the marker must match every released skill text (see [versions](versions.md)).
 
-## First version
+## Suggested first version (open to change)
 
 - Claude Code and Codex only. Other hosts say "not supported yet".
-- Build after the current skill work (the `n`-series and the instruction-size phase in [priorities](priorities.md)) is committed.
+- Another session may be changing the skill texts (the `n`-series and the instruction-size phase in [priorities](priorities.md)). Don't edit `skills/simplysay/SKILL.md` or `AGENTS.md`. Pull before each commit.
+
+## For the next agent
+
+- Read [priorities](priorities.md) first for the project's goal and rules.
+- Challenge this design: is it worth building, is the estimate honest, is there a simpler or better way to show value, how do similar tools show savings?
+- Research host log formats and existing tools before you write code.
+- Test with fake log files. Build what you judge best, or recommend not building it, with reasons.
+- Commit and push each meaningful step and doc update. Keep replies to the owner short and plain.
 - Tests: small fake log files for each host in the test folder, never real chats.
 - Never commit real chat text, paths from real logs, or results from the owner's logs.
