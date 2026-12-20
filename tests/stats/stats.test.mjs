@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BUDGET, settle, probeCodex, extractCodex, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { OPENCODE_PLUGIN_FIRST, BUDGET, settle, probeCodex, extractCodex, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -786,7 +786,9 @@ test('Sol review 3: a compressed chat that turns SimplySay on later is read when
 
 // OpenCode: a small SQLite store in the newer format, written here.
 const Database = await loadSqlite();
-function openCodeStore(file, sessions) {
+// After the first SimplySay OpenCode plugin could exist (OPENCODE_PLUGIN_FIRST), so the plugin rules apply.
+const ocDay = Date.parse('2026-12-17T00:00:00Z');
+function openCodeStore(file, sessions, base = day) {
   mkdirSync(join(file, '..'), { recursive: true });
   const db = new Database(file);
   db.exec(`create table session_v2 (id text primary key, project_id text, parent_id text, fork_session_id text, directory text, time_created integer, time_updated integer);
@@ -806,7 +808,7 @@ function openCodeStore(file, sessions) {
   db.prepare('insert into instruction_blob values (?, ?)').run('h-path-other', JSON.stringify([{ path: '/home/pat/notes/simplysay.md.bak', content: 'x' }]));
   let n = 0;
   for (const s of sessions) {
-    const t = day + (n++) * 60e3;
+    const t = base + (n++) * 60e3;
     if (s.old) {
       db.prepare('insert into session values (?, ?, ?, ?, ?)').run(s.id, null, s.dir ?? '/work', t, t + 1e6);
       for (let i = 0; i < s.prompts; i++) {
@@ -845,7 +847,7 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
       { id: 'temp', dir: join(tmpdir(), 'job'), instructions: 'h-off', prompts: 3, words: 500 },
       { id: 'old', prompts: 3, words: 500 }, // nothing recorded and no install times: unknown
     ];
-    openCodeStore(file, sessions);
+    openCodeStore(file, sessions, ocDay);
     const found = await collect({ home: b.home, env: {}, now: day + 864e5 * 30, temp: [tmpdir().replace(/\\/g, '/').toLowerCase()] });
     assert.ok(found.read.includes('OpenCode'));
     assert.ok(!found.unsupported.includes('OpenCode'));
@@ -866,7 +868,7 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.equal(plugin.turns.filter(t => !t.on).length, 0);
     assert.equal(plugin.turns.filter(t => t.on).length, 20);
     // Install times from the receipt split the unknown chats, and those turns are estimated.
-    const timed = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 11 * 60e3, to: null }], fresh: true }, configHome: b.home });
+    const timed = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: ocDay + 11 * 60e3, to: null }], fresh: true }, configHome: b.home });
     const old = timed.chats.find(chat => chat.session === 'opencode:old');
     assert.deepEqual(old.decision, { on: true, estimated: true });
     const v1 = timed.chats.find(chat => chat.session === 'opencode:v1only');
@@ -876,7 +878,7 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.equal(timed.chats.filter(chat => chat.session === 'opencode:off0').length, 1);
     // Install times without the plugin file (setup now uses opencode.json "instructions"): a recorded chat without the
     // marker is off after the first recorded install, and unknown before it (it may come from the older plugin).
-    const later = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 8 * 60e3, to: null }] }, configHome: b.home });
+    const later = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: ocDay + 8 * 60e3, to: null }] }, configHome: b.home });
     const byId = id => later.chats.find(chat => chat.session === `opencode:${id}`)?.decision;
     assert.deepEqual(byId('off5'), { on: false }); // started after the install: recorded, so not estimated
     // Before that install (not fresh), the older plugin may have added SimplySay without a record: unknown, even after a
@@ -884,12 +886,12 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.equal(byId('off0'), undefined);
     assert.equal(later.notSplit, true);
     // With a fresh first install (no SimplySay before it), the recorded chat is off.
-    const fresh = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 8 * 60e3, to: null }], fresh: true }, configHome: b.home });
+    const fresh = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: ocDay + 8 * 60e3, to: null }], fresh: true }, configHome: b.home });
     assert.deepEqual(fresh.chats.find(chat => chat.session === 'opencode:off0')?.decision, { on: false });
     assert.deepEqual(byId('on0'), { on: true });
     // Setup 0.2.12 records SimplySay as <config>/opencode/simplysay.md: the path alone shows it.
     const paths = join(b.home, 'paths.db');
-    openCodeStore(paths, [{ id: 'win', instructions: 'h-path-win', prompts: 1, words: 5 }, { id: 'posix', instructions: 'h-path-posix', prompts: 1, words: 5 }, { id: 'near', instructions: 'h-path-near', prompts: 1, words: 5 }, { id: 'other', instructions: 'h-path-other', prompts: 1, words: 5 }]);
+    openCodeStore(paths, [{ id: 'win', instructions: 'h-path-win', prompts: 1, words: 5 }, { id: 'posix', instructions: 'h-path-posix', prompts: 1, words: 5 }, { id: 'near', instructions: 'h-path-near', prompts: 1, words: 5 }, { id: 'other', instructions: 'h-path-other', prompts: 1, words: 5 }], ocDay);
     // Only the exact path in this person's config folder counts; a chat before the first recorded one with SimplySay is unknown.
     const byPath = configHome => Object.fromEntries(readOpenCode({ file: paths, Database, since: -Infinity, list: [MARK], roots: [], configHome }).chats.map(chat => [chat.session.slice(9), chat.decision.on]));
     assert.deepEqual(byPath('/home/pat/.config'), { posix: true, near: false, other: false });
@@ -2486,7 +2488,7 @@ test('OpenCode through T3 Code: the global simplysay.md marks a chat in any proj
     blob.run('i-before', JSON.stringify([{ path: '/src/other/AGENTS.md', content: 'Be nice.' }]));
     blob.run('i-before-repo', JSON.stringify([{ path: '/src/SimplySay/AGENTS.md', content: `${MARK}` }]));
     for (const key of ['codemode', 'skill-guidance', 'date', 'environment', 't3']) blob.run(`h-${key}`, `${key} text`);
-    const install = day + 10 * 864e5;
+    const install = ocDay + 3 * 864e5;
     const session = (id, at, dir, instructions, firstPrompt, model = 'deepseek-v4.1-flash') => {
       db.prepare('insert into session_v2 (id, project_id, directory, title, agent, model, time_created, time_updated) values (?, ?, ?, ?, ?, ?, ?, ?)').run(id, 'p', dir, 'title', 'build', JSON.stringify({ id: model, providerID: 'opencode-go' }), at, at + 600e3);
       db.prepare('insert into instruction_state values (?, ?, ?, ?, ?)').run(id, 0, 9, JSON.stringify({ 'core/codemode': 'h-codemode', 'core/skill-guidance': 'h-skill-guidance', 'core/instructions': instructions, 'core/date': 'h-date', 'core/environment': 'h-environment', 'api/t3-code': 'h-t3' }), '{}');
@@ -2508,6 +2510,8 @@ test('OpenCode through T3 Code: the global simplysay.md marks a chat in any proj
     // none. The older plugin may still have added SimplySay to that one, so it is unknown, not "without".
     session('early', install - 2 * 864e5, '/src/SimplySay', 'i-before-repo', 'Early work.');
     session('before', install - 864e5, '/src/other', 'i-before', 'Old work.');
+    // Before any SimplySay OpenCode plugin could exist: its record without SimplySay is "without".
+    session('ancient', OPENCODE_PLUGIN_FIRST - 864e5, '/src/other', 'i-before', 'Older work.');
     db.close();
     const receipt = { periods: [{ from: install, to: null }], fresh: false };
     const out = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: receipt, configHome: config });
@@ -2515,9 +2519,26 @@ test('OpenCode through T3 Code: the global simplysay.md marks a chat in any proj
     for (const chat of out.chats) replayEvents('OpenCode', chat.events, -Infinity, turns, chat.session, chat.decision, chat.client);
     // Both person chats count as "with" (the other project only through the global file); each prompt is one turn
     // with the final text only; the agent-started chat and the chat before the install are left out.
-    assert.deepEqual([...new Set(turns.map(turn => turn.session))].sort(), ['opencode:early', 'opencode:other', 'opencode:repo']);
-    assert.ok(turns.every(turn => turn.on && turn.model === 'deepseek-v4.1-flash' && turn.read === 40 && turn.tools === 1));
-    assert.equal(turns.length, 9);
+    assert.deepEqual([...new Set(turns.map(turn => turn.session))].sort(), ['opencode:ancient', 'opencode:early', 'opencode:other', 'opencode:repo']);
+    assert.ok(turns.every(turn => turn.on === (turn.session !== 'opencode:ancient') && turn.model === 'deepseek-v4.1-flash' && turn.read === 40 && turn.tools === 1));
+    assert.equal(turns.length, 12);
     assert.equal(out.notSplit, true); // the chat before the install
   } finally { b.done(); }
+});
+
+test('Cursor: a deleted chat (a composerData row with no value) is skipped quietly; the unsaved-chats note is plain', { skip: !Database && 'needs Node 22.15 or later' }, () => {
+  const b = box();
+  try {
+    const file = join(b.home, 'state.vscdb');
+    cursorIdeStore(file, [{ id: 'c', rules: MARK, created: day }]);
+    const db = new Database(file);
+    db.prepare('insert into cursorDiskKV values (?, ?)').run('composerData:gone', null);
+    db.prepare('insert into cursorDiskKV values (?, ?)').run('composerData:odd', '{"no":"id"}');
+    db.close();
+    const out = readCursorIde({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: undefined });
+    assert.equal(out.skipped, 1); // only the row of another shape
+    assert.equal(out.chats.length, 1);
+  } finally { b.done(); }
+  const text = render({ read: ['OpenCode'], unsupported: [], walUnread: ['OpenCode'] }, summarize([]), { unicode: true, format: 'md' });
+  assert.match(text, /\n- \*OpenCode: the newest chats are not saved to disk yet, so they are not counted\*$/);
 });

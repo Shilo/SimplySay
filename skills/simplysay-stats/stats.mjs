@@ -33,6 +33,10 @@ export const releasedMarkers = [
   'Give the shortest natural answer that fully serves the reader.', // earlier wording
   'Only for chat directly to people.', // earlier wording
 ];
+// No SimplySay OpenCode plugin can be older than the first code that wrote one: work checkpoint c0af1ef
+// (2026-12-16 10:12 UTC), released in commit 4820bd4 (13:47 UTC). Before this time, an OpenCode chat whose recorded
+// instructions hold no SimplySay is truly without it; the plugin left no record, so later such chats may have had it.
+export const OPENCODE_PLUGIN_FIRST = Date.parse('2026-12-16T10:12:02Z');
 
 // The first sentence of the text in this package, so a new release is found without a code change.
 export function firstSentence(skill) {
@@ -694,7 +698,9 @@ export function settle(out, candidates, windows, latest = Infinity) {
   const decided = [];
   for (const chat of candidates) {
     if (chat.automated) { decided.push({ automated: true }); continue; }
-    const decision = decideOn({ recorded: chat.recorded, windows, at: chat.at, recordedMayMiss: !!chat.mayMiss || !(chat.at >= firstOn) });
+    // recordedSure: the reader knows no unrecorded route could exist then, so a record without SimplySay is "without"
+    // even before the first recorded chat with it.
+    const decision = decideOn({ recorded: chat.recorded, windows, at: chat.at, recordedMayMiss: !chat.recordedSure && (!!chat.mayMiss || !(chat.at >= firstOn)) });
     if (decision.on === null) { out.notSplit = true; continue; }
     decided.push({ chat, decision });
   }
@@ -973,7 +979,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
         seen.add(session.id);
         if (session.parent_id || !(session.time_updated >= since)) continue;
         if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
-        candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss: mayMiss(session.time_created),
+        candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss: mayMiss(session.time_created), recordedSure: session.time_created < OPENCODE_PLUGIN_FIRST,
           events: () => {
             const events = [];
             for (const row of rows.iterate(session.id)) {
@@ -1276,7 +1282,8 @@ export function readCursorIde({ file, Database, since, list, roots, windows, may
     if (!cols.has('key') || !cols.has('value')) { out.problem = 'unknown format'; return out; }
     const text = value => value == null ? '' : typeof value === 'string' ? value : Buffer.from(value).toString('utf8');
     const parse = value => { try { return JSON.parse(text(value)); } catch { return null; } };
-    const rows = db.prepare("select value from cursorDiskKV where key >= 'composerData:' and key < 'composerData;'").all().map(row => parse(row.value));
+    // A row with no value is a deleted chat: skipped quietly, not counted as unreadable.
+    const rows = db.prepare("select value from cursorDiskKV where key >= 'composerData:' and key < 'composerData;' and value is not null").all().map(row => parse(row.value));
     const composers = rows.filter(chat => typeof chat?.composerId === 'string');
     out.skipped += rows.length - composers.length; // a row that is not a chat of the known shape
     if (!composers.length) return out;
@@ -2289,7 +2296,7 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
   if (capped.length) notes.push(`Read the newest ${Math.round(budget / 2 ** 30)} GB of ${list(capped.map(shown))} chats. Run with --all to read everything.`);
   walUnread = walUnread.filter(agent => !leftNames.includes(agent));
-  if (walUnread.length) notes.push(`Newest ${list(walUnread)} changes are read after the agent closes`);
+  if (walUnread.length) notes.push(`${list(walUnread)}: the newest chats are not saved to disk yet, so they are not counted`);
   if (receiptDamaged) notes.push('Setup record damaged, so install times were not used');
   else if (receiptHosts.length) notes.push(`Setup record damaged for ${list(receiptHosts.map(shown))}, so ${receiptHosts.length === 1 ? 'its' : 'their'} install times were not used`);
   const notesBullets = notes.map(note);
