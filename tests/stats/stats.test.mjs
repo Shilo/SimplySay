@@ -1265,3 +1265,37 @@ test('Cline: reads lead chats from messages.json and older tasks, once per id; s
     assert.deepEqual(old.filter(e => e.k === 'reply').map(e => e.words.words), [12, 8]);
   } finally { b.done(); }
 });
+
+test('Paths: each agent is found in its Windows, macOS and Linux folders and through its folder setting', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const cases = [
+    // [name, layout under home, env]
+    ['Cursor', ['Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'state.vscdb'], {}],
+    ['Cursor', ['xdg', 'Cursor', 'User', 'globalStorage', 'state.vscdb'], home => ({ XDG_CONFIG_HOME: join(home, 'xdg') })],
+    ['Cursor', ['AppData', 'Roaming', 'Cursor', 'User', 'globalStorage', 'state.vscdb'], {}],
+    ['Copilot', ['Library', 'Application Support', 'Code - Insiders', 'User', 'workspaceStorage', 'w', 'chatSessions', 'c.json'], {}],
+    ['Copilot', ['.config', 'VSCodium', 'User', 'globalStorage', 'emptyWindowChatSessions', 'c.json'], {}],
+    ['Grok', ['g', 'sessions', 'f', 'id', 'updates.jsonl'], home => ({ GROK_HOME: join(home, 'g') })],
+    ['Cline', ['c', 'data', 'sessions', 'id', 'id.messages.json'], home => ({ CLINE_DIR: join(home, 'c') })],
+    ['Cline', ['cs', 'id', 'id.messages.json'], home => ({ CLINE_SESSION_DATA_DIR: join(home, 'cs') })],
+    ['Cline', ['Library', 'Application Support', 'Windsurf', 'User', 'globalStorage', 'saoudrizwan.claude-dev', 'tasks', 'id', 'ui_messages.json'], {}],
+    ['Gemini CLI', ['.cache', '.gemini', 'tmp', 'p', 'chats', 'session-1.json'], {}],
+    ['Antigravity', ['.gemini', 'antigravity-cli', 'brain', 'id', '.system_generated', 'logs', 'transcript_full.jsonl'], {}],
+    ['OpenCode', ['data', 'opencode', 'opencode.db'], home => ({ XDG_DATA_HOME: join(home, 'data') })],
+  ];
+  for (const [name, layout, env] of cases) {
+    const b = box();
+    try {
+      const file = join(b.home, ...layout);
+      if (file.endsWith('state.vscdb')) cursorIdeStore(file, [{ id: 'c', rules: 'x', created: day }]);
+      else if (file.endsWith('opencode.db')) openCodeStore(file, [{ id: 's', instructions: 'h-off', prompts: 1, words: 5 }]);
+      else if (file.endsWith('ui_messages.json')) b.write(layout, [[{ ts: day, type: 'say', say: 'task', text: 'x' }]]);
+      else if (file.endsWith('messages.json')) b.write(layout, [{ version: 1, agent: 'lead', messages: [] }]);
+      else if (file.endsWith('updates.jsonl')) b.write(layout, [kUser('x', 0)]);
+      else if (file.endsWith('transcript_full.jsonl')) b.write(layout, [{ type: 'USER_INPUT', content: 'x', created_at: at() }]);
+      else if (layout.includes('chatSessions') || layout.includes('emptyWindowChatSessions')) b.write(layout, [{ version: 3, sessionId: 'c', requests: [] }]);
+      else b.write(layout, [{ sessionId: 's', projectHash: 'h', startTime: at(), messages: [] }]);
+      const found = await collect({ home: b.home, env: typeof env === 'function' ? env(b.home) : env, now: day + 864e5 * 30, temp: [] });
+      assert.ok(found.read.includes(name), `${name} at ${layout.join('/')}`);
+    } finally { b.done(); }
+  }
+});
