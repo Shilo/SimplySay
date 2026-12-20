@@ -574,6 +574,8 @@ test('Markdown mode: paired bars, agent bullets, bold values, and a separate foo
   // Plain text: the same, without ** and *, without the code fences, and wrapped at 72 characters.
   const plain = render(found, summarize(turns), { format: 'text', unicode: true });
   assert.equal(plain, text.replace(/\*/g, '').replace(/\\\n/g, '\n').replace(/```\n/g, ''));
+  const withNotes = render({ ...found, hidden: 3, skipped: [['Codex', 2, 'file']] }, summarize(turns), { format: 'md' });
+  assert.match(withNotes, /\*Not counted: 3 prompts with SimplySay in CLAUDE\.md\*\\\n\*Skipped: 2 Codex files that could not be read\*$/);
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.slice(0, 40)), { format: 'md' });
   assert.equal(few, '**Not enough data yet**\n- So far: **10** comparable prompts in **10** chats with SimplySay. It needs **20** prompts in **5** chats');
 });
@@ -719,6 +721,7 @@ test('Sol review 3: raw values decide, the bar from the raw ratio, and the langu
   const summary = (overall, extra = {}) => ({ total: 100, withCount: 50, withoutCount: 50, overall: { count: 2000, sessions: 10, withoutCount: 50, ...overall }, hosts: [{ host: 'Codex', total: 50 }], cjkShare: 0, ...extra });
   // A range that crosses zero is no clear change, even when both ends round to 0.
   assert.match(render(found, summary({ withWords: 99.99, withoutWords: 100, percent: 0.01, low: -0.05, high: 0.05 })), /^No clear change /);
+  assert.match(render(found, summary({ withWords: 101, withoutWords: 100, percent: -1, low: -3, high: 0 })), /^No clear change \(0–3% longer\)/);
   // A small clear saving keeps its time, and one decimal shows it.
   assert.match(render(found, summary({ withWords: 996, withoutWords: 1000, percent: 0.4, low: 0.2, high: 0.6 })), /0\.4% shorter \(0\.2–1%\)\n\n33 minutes saved · enough time to take a power nap/);
   // 1 word against 40: 2.5% remains, which fills 1 of 40 cells.
@@ -2360,6 +2363,8 @@ test('The "not shorter" note shows for clear increases and ties', () => {
   assert.match(both, rare);
   assert.match(both, /- Claude: \*\*12%\*\* longer/);
   assert.match(both, /- Codex: \*\*12%\*\* longer/);
+  two.hosts[0] = { ...two.hosts[0], percent: -Infinity, low: null, high: null };
+  assert.match(render({ read: ['Codex', 'Claude Code'] }, two, { format: 'md' }), /- Codex: more words\n/);
   assert.match(md({ withWords: 100, withoutWords: 100, percent: 0, low: 0, high: 0 }), rare); // exactly 100%
   const any = /not shorter/;
   assert.doesNotMatch(md({ withWords: 99.96, withoutWords: 100, percent: 0.04, low: 0.03, high: 0.05 }), any); // shows 99.9%

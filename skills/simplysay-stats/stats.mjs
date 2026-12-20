@@ -2286,7 +2286,7 @@ export function comparisonCells(percent) {
 }
 
 export function changeLabel(percent, bold = text => text, bare = false) {
-  if (!Number.isFinite(percent)) return 'More words';
+  if (!Number.isFinite(percent)) return bare ? 'more words' : 'More words';
   if (percent === 0 && !bare) return 'Same length';
   return bold(`${percentText(Math.abs(percent))}%`) + (percent < 0 ? ' longer' : bare ? '' : ' shorter');
 }
@@ -2296,7 +2296,7 @@ export function changeRange({ percent, low, high, sessions }, dash = '–') {
   if (low < 0 && high > 0) return `${percentText(-low)}% longer to ${percentText(high)}% shorter`;
   const [from, to] = high <= 0 ? [-high, -low] : [low, high];
   const range = [percentText(from), percentText(to)];
-  return range[0] === range[1] ? '' : `${range.join(dash)}%${high <= 0 && percent >= 0 ? ' longer' : ''}`;
+  return range[0] === range[1] ? '' : `${range.join(dash)}%${high === 0 || (high < 0 && percent >= 0) ? ' longer' : ''}`;
 }
 
 const WIDTH = 72;
@@ -2327,11 +2327,12 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
   if (left.length) notes.push(`Not included: ${left.join(', ')}`);
   if (summary.changing) notes.push('Replies were already changing before SimplySay, so treat this with care');
   const notCounted = [];
-  if (hidden) notCounted.push(`${bold(number(hidden))} ${hidden === 1 ? 'prompt' : 'prompts'} with SimplySay in CLAUDE.md`);
-  if (badTimes) notCounted.push(`${bold(number(badTimes))} ${badTimes === 1 ? 'prompt' : 'prompts'} with a missing or future time`);
+  const noteNumber = value => enough ? number(value) : bold(number(value));
+  if (hidden) notCounted.push(`${noteNumber(hidden)} ${hidden === 1 ? 'prompt' : 'prompts'} with SimplySay in CLAUDE.md`);
+  if (badTimes) notCounted.push(`${noteNumber(badTimes)} ${badTimes === 1 ? 'prompt' : 'prompts'} with a missing or future time`);
   if (notCounted.length) notes.push(`Not counted: ${list(notCounted)}`);
   // Agents already in "Not included" need no other note about what was not read.
-  const skippedParts = skipped ? skipped.filter(([agent]) => !leftNames.includes(agent)).map(([agent, count, unit]) => `${bold(number(count))} ${shown(agent)} ${unit}${count === 1 ? '' : 's'}`) : failed ? [`${bold(number(failed))} ${failed === 1 ? 'file' : 'files'}`] : [];
+  const skippedParts = skipped ? skipped.filter(([agent]) => !leftNames.includes(agent)).map(([agent, count, unit]) => `${noteNumber(count)} ${shown(agent)} ${unit}${count === 1 ? '' : 's'}`) : failed ? [`${noteNumber(failed)} ${failed === 1 ? 'file' : 'files'}`] : [];
   if (skippedParts.length) notes.push(`Skipped: ${list(skippedParts)} that could not be read`);
   const locked = problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent);
   if (locked.length) notes.push(`${list(locked)} ${locked.length === 1 ? 'was' : 'were'} busy; try again later`);
