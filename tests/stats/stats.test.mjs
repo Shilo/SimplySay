@@ -2275,6 +2275,13 @@ test('Chats without SimplySay are read only when they can be a baseline', () => 
   const recent = Array.from({ length: 5 }, (_, i) => chat('recent' + i, on - (5 + i) * 864e5));
   run([...old, ...recent, chat('on', on)]);
   assert.ok(read.has('old29') && !read.has('old30'));
+  // The same when those 5 chats are in a project folder (they may be dropped later, so they do not stop the search,
+  // but they still make the check need older turns), even when 30 later chats without SimplySay fill the baseline.
+  const projects = recent.map(item => ({ ...item, cwd: '/work' }));
+  const after = Array.from({ length: 30 }, (_, i) => chat('after' + i, on + (2 + i) * 864e5));
+  read.clear();
+  settle({ chats: [], notSplit: false, skipped: 0 }, [...old, ...projects, chat('on', on), ...after], { periods: [{ from: on - 1000, to: on + 864e5 }], fresh: true });
+  assert.ok(read.has('old29') && !read.has('old30'));
   // A long chat (an old prompt, a recent last change) is read first, but its old turn does not end the search early.
   run([chat('long', day - 60 * 864e5, undefined, { end: day + 3600e3 }), ...old, chat('new', on - 5 * 864e5), chat('on', on)]);
   assert.ok(read.has('long') && read.has('old28') && !read.has('old29'));

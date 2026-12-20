@@ -741,11 +741,14 @@ export function settle(out, candidates, windows, latest = Infinity) {
     for (const item of decided) if (item.chat) family.set(item.chat.session, (family.get(item.chat.session) ?? 0) + 1);
     const counted = new Set();
     const count = item => {
-      // An estimated chat in a project folder may be dropped later (a project file holds SimplySay), so it does not count.
-      if (item.decision.estimated && item.result.cwd) return;
+      // An estimated chat in a project folder may be dropped later (a project file holds SimplySay), so it does not count
+      // toward stopping. It may also stay, so its turns in a group's baseline window still count there: with 5 or more,
+      // the "already changing" check needs older turns (counting too many there only reads more).
+      const mayDrop = item.decision.estimated && item.result.cwd;
       for (const turn of replay(item)) {
         const group = groups.get(key(turn));
         if (!group || !Number.isFinite(turn.at) || turn.at > latest) continue; // a later time is left out of the result
+        if (mayDrop) { if (turn.at >= group.from && turn.at < group.first) group.window++; continue; }
         // A copied turn (the same time and text in another chat) is counted once later, so here too.
         const copy = `${turn.at}|${turn.sig}`;
         if (turn.sig != null) { if (counted.has(copy)) continue; counted.add(copy); }
