@@ -6,50 +6,29 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints one of two fixed templates. In Claude Code, the skill runs it with `--format md`: a bold headline, the two bars in a small code block so they line up, a Markdown table per agent, and the footer as a short list. In a terminal (`--format text`, the default), it prints plain text at most 72 characters wide, with `#` bars when the output is not UTF-8. An example with made-up numbers:
+The script prints one plain layout for every host: short sentences and "- " list lines, which read the same as Markdown and as plain text. In Claude Code, the skill runs it with `--format md`, and the only difference is a bold headline. Lines end in two spaces, so Markdown keeps the line breaks. Three reviewers (Opus 5.5, GPT Sol 6.2, DeepSeek 4.1 Flash) designed it on their own and agreed: the owner found the earlier code block, bars and "Without / With / Less / Prompts with" table unclear. An example with made-up numbers:
 
 ```text
-SimplySay: about 54% less to read (estimate)
-About 2 h 20 min saved over 240 prompts
+About 45–60% less to read with SimplySay
+Replies went from 260 to 120 words per prompt on average.
+That saves about 2–3 h over 240 prompts, if you read every word.
 
-  Words per prompt                                 Prompts
-  Without  ██████████████████████████████  260       4,000
-  With     ██████████████                  120         240
+- Claude Code: 50% less (300 → 150 words)
+- Codex: 63% less (190 → 70 words)
 
-  By agent       Without   With   Less   Prompts with
-  Claude Code        300    150    50%            150
-  Codex              190     70    63%             90
-
-  Since November 20, 2026. Same agent, model and work type compared.
-  Left out: 120 automated chats.
-  Not counted: code, tool output, subagents.
-  Not read yet: OpenCode.
-  Local only: nothing saved, no chat text sent.
+Compared with your 2,600 prompts without SimplySay, for the same agent, model and kind of work. Not counted: code (5% of reply words without SimplySay, 12% with), tool output, subagents and 120 automated chats. OpenCode chats found but not read yet.
 ```
 
-The same result in Claude Code:
+Template rules:
 
-**About 54% less to read** (estimate)  
-About 2 h 20 min saved over 240 prompts
-
-```text
-Words per prompt                                 Prompts
-Without  ██████████████████████████████  260       4,000
-With     ██████████████                  120         240
-```
-
-| By agent | Without | With | Less | Prompts with |
-| --- | ---: | ---: | ---: | ---: |
-| Claude Code | 300 | 150 | 50% | 150 |
-| Codex | 190 | 70 | 63% | 90 |
-
-- Since November 20, 2026. Same agent, model and work type compared.
-- Left out: 120 automated chats.
-- Not counted: code, tool output, subagents.
-- Not read yet: OpenCode.
-- Local only: nothing saved, no chat text sent.
-
-Template rules: the "Without" bar is always 30 cells and the "With" bar is in proportion, at least 1 cell. With one agent, there is no agent table. With more, one row per agent, most "with" prompts first, at most 5 rows (the rest merge into "Other agents"), names over 13 characters shortened, and "–" in "Less" for an agent with fewer than 20 matched prompts. Below 20 matched prompts there are no bars, no percent and no time: "Not enough data yet: N prompts with SimplySay. Try again later."
+- The headline shows the 95% range. "(estimate)" follows the headline only when there is no range to show, for example when every chat gives the same number. When the range crosses zero, the headline is "No clear change in reading with SimplySay", followed by the range.
+- The time line shows only when the saving is clear, and not when most words are in Chinese, Japanese, Thai or similar scripts: the reading rates are for English.
+- With one agent there is no list. With more, one line per agent, most "with" prompts first, at most 5 lines (the rest merge into "Other agents"). An agent with fewer than 20 matched prompts shows "too few prompts yet".
+- "Replies were already changing before SimplySay, so treat this with care." shows when the placebo check below finds a clear change.
+- Another agent's folder that exists but cannot be read is named: "Gemini CLI chats found but not read yet."
+- Without UTF-8, "→" is "->" and "–" is "-".
+- No "Since <date>": it looked like the install date. No "Local only": the command text and the README say it.
+- Below 20 matched prompts in 5 chats: "Not enough data yet for a SimplySay estimate." and "So far: N comparable prompts in M chats with SimplySay. It needs 20 prompts in 5 chats."
 
 ## Rules
 
@@ -91,15 +70,19 @@ The first draft fell back to the published benchmark ratio (replies at about 44%
 
 Before-and-after averages mix in other changes: a new model, or more tool tasks. The owner's private report showed big differences between models (Sol replies are a third of Opus replies).
 
-- Decision: group prompts by host, model and kind (a question, or a task where the agent used tools). Compare "with" and "without" inside each group, and weight each group by its "with" prompts. Groups with fewer than 10 "without" prompts are left out of the comparison and the result says how many prompts matched.
-- Show a "saved" result only when at least 20 "with" prompts matched. Below that, show "too early" with the counts.
-- Averages, not medians: minutes saved is a total, and only the mean adds up to it. One very long reply can move a small sample; the 20-prompt minimum and the "estimate" label cover that.
+- Decision: group prompts by host, model and kind of work. The kind of work is the number of tool calls in the turn: none (a question), 1–5, 6–20 or more than 20. Compare "with" and "without" inside each group, and weight each group by its "with" prompts, so "without" has the same mix of work as "with". A group needs at least 5 "with" prompts and 10 "without" prompts. The result names the prompts that had nothing similar to compare.
+- Show a result only when at least 20 "with" prompts matched, in at least 5 chats. Below that, say "Not enough data yet" with the counts.
+- Averages, not medians: time saved is a total, and only the mean adds up to it. The range below shows how much one long reply or one chat can move it.
+- The result is "fewer reply words per similar prompt". It does not prove that SimplySay caused all of it: other changes at the same time also count. The baseline window, the range and the placebo check below limit that, and the wording says "compared with", not "caused".
 
 ### Count what the person reads
 
 The first draft counted one reply per prompt. Agents also send progress messages before the final reply, and SimplySay shortens both. The owner's report shows progress messages fall by about 40%.
 
 - Decision: one prompt's reading is every text message the agent showed between that prompt and the next one. Code blocks, tool calls, tool results and subagent messages are not counted.
+- A word is a run of text between spaces or dashes with at least one letter or digit, as a reader sees it. `src/file.ts:42`, `C:\Users\pat\notes.md`, a URL and `1,234` are one word each. Link targets in `[text](url)` are not shown, so they are not counted. List numbers (`1.`, `2)`) and bullets are not words. Table lines and heading marks have no letters.
+- A code block starts only with `````` or `~~~` at the start of a line. One that is never closed runs to the end of the message, as Markdown shows it. `````` inside a sentence is not a code block.
+- Code is counted apart. The result shows the share of code in reply words with and without SimplySay, so a move from prose into code blocks cannot hide words.
 
 ### Tokens
 
@@ -133,6 +116,8 @@ Known blind spots:
 - In Claude Code, a host message in the prompt's place (a task notification, command output) ends the turn, and the replies after it are not counted. In Codex, context messages such as `<environment_context>` can come between the prompt and its reply, so they are skipped instead.
 - Words in Chinese, Japanese, Thai and similar scripts are counted with a word splitter (`Intl.Segmenter`), because they have no spaces.
 - Codex: the `# AGENTS.md` or older `<user_instructions>` message, or a `$simplysay` skill message, marks a chat. A continued or forked thread inherits from its own thread or its `history_base` thread. `archived_sessions` is read too.
+- Codex continuation files do not copy the base thread's rows: checked on one real continuation file (with `history_base`), none of its messages were in the base file, and its first message came after the base file's last one. So those turns are not counted twice.
+- Codex compresses older rollouts to `.jsonl.zst`, and this command reads only `.jsonl`. On one real machine, most Codex files were compressed. Reading them needs zstd in Node (`zlib.zstdDecompressSync`, Node 22.15 and newer), and it would cost time. Not done yet; Codex results come from the uncompressed files only.
 
 ### Why not OpenCode yet
 
@@ -142,15 +127,16 @@ Known blind spots:
 
 ## Reading rate
 
-Time saved = words saved ÷ 238 words per minute. The rate is fixed, so the same logs always give the same result.
+Time saved is shown as a range: words saved ÷ 300 to words saved ÷ 175 words per minute, "if you read every word". The rates are fixed, so the same logs always give the same result.
 
-- Source: Brysbaert, M. (2019). How many words do we read per minute? A review and meta-analysis of reading rate. *Journal of Memory and Language*, 109, 104047. Adults who are native English readers read non-fiction silently at 238 words per minute (fiction 260, aloud 183), from 190 studies with 18,573 participants.
-- Technical text: Brysbaert shows that text difficulty follows word length, and that letters per minute stay about the same (after Miller & Coleman, 1971, and Carver, 1976). He gives the rate for a text as 238 × 4.6 ÷ its mean word length in letters. His own example: easy passages of 4.2 letters per word give 261 wpm, difficult passages of 5.4 letters give 203 wpm (182 measured).
-- Checked once with a throwaway script on one real history (numbers not recorded here, by rule). Agent replies had longer words than average non-fiction, so the letter rule would give somewhat more time. But the words that SimplySay removed were not plainer than the words it kept: about the same letters per word, and fewer paths, code and names. So the saved words do not need a different rate from the rest.
-- Skimming works the other way. Brysbaert finds no separate skimming speed: people skip parts and read the rest at the normal rate. Cut filler that a person would have skipped saved them no time. This can cancel the slower rate for long words.
-- So: no technical slowdown and no range. Both corrections are small, they point in opposite directions, and neither can be measured per person without reading the chats. 238 wpm is the published middle value.
-- Effort: dense text also costs effort, not only time. Minutes cannot show effort. That is why the headline is the percent of words, which is measured, and the time is the second line, which is a model: the time to read the cut words in full.
-- The rate assumes a native English reader. There is no adjustment for second-language readers.
+- Source: Brysbaert, M. (2019). How many words do we read per minute? A review and meta-analysis of reading rate. *Journal of Memory and Language*, 109, 104047. Adults who are native English readers read non-fiction silently at 238 words per minute on average (fiction 260, aloud 183), from 190 studies with 18,573 participants, and most adults read non-fiction at 175 to 300 words per minute.
+- No reviewer found a measured rate for technical or coding-agent text. Brysbaert shows that text difficulty follows word length, and that letters per minute stay about the same (after Miller & Coleman, 1971, and Carver, 1976). He gives the rate for a text as 238 × 4.6 ÷ its mean word length in letters. His own example: easy passages of 4.2 letters per word give 261 wpm, difficult passages of 5.4 letters give 203 wpm (182 measured).
+- Checked once with a throwaway script on one real history (numbers not recorded here, by rule). Agent replies had longer words than average non-fiction, so the letter rule gives a slower rate. But the words that SimplySay removed were not plainer than the words it kept: about the same letters per word, and fewer paths, code and names. So the saved words need no rate of their own.
+- Skimming works the other way. Brysbaert finds no separate skimming speed: people skip parts and read the rest at the normal rate. Cut filler that a person would have skipped saved them no time.
+- Dense words slow reading, skimming speeds it up, and readers differ. No single rate is right, so the time is a range, and both ends come from the same published study. The percent of words is measured, so it leads; the time is a model.
+- Effort: dense text also costs effort, not only time. Minutes cannot show effort.
+- The rates assume a native English reader. There is no adjustment for second-language readers.
+- For chats mostly in Chinese, Japanese, Thai or similar scripts there is no time line: the rates are for English words.
 
 ## Similar tools
 
@@ -177,29 +163,58 @@ General techniques, not tuned to one machine:
 - With 16 or more files and more than two cores, files are read in parallel worker threads (at most 8). Results are replayed in a fixed order, so the result is the same as a single-thread read.
 - A test reads a synthetic 200 MB history and checks the result and the time.
 
-### Why there is no sample cap
+### Baseline window
 
-Idea: compare only a capped sample on each side, to bound the run time. Tested twice; neither held, so the command reads every file. A full read is already a few seconds.
+The "without" side is the newest history without SimplySay, not all of it. Per group, it takes the prompts without SimplySay from the 30 days before the group's first prompt with it, and any later ones (the closest in time). If that gives fewer than 30, older prompts are added, newest first, until there are 30. The same window keeps the run fast enough without a cap: the command still reads every file, in a few seconds.
 
-**First test: newest files first, stop when each side has enough.** On a synthetic history where replies slowly got shorter as the work changed, the full estimate was 57% and caps of 100 to 300 prompts per side gave 45% to 49%. On one real history, 50% full against 42% with a 200-prompt cap. Most people have only a few hundred "with" prompts, so the cap is rarely reached.
+An earlier version of this page compared sample caps with the full-scan result, and so treated the full scan as the truth. Opus 5.5 reran the test against the true effect, and the full scan was the biased one. Script: [baseline-sweep.mjs](../tests/stats/baseline-sweep.mjs). True effect: 50% fewer words against the level just before the start date. 40 random histories per row, sessions of 8 prompts:
 
-**Second test: cap per matched group (agent, model, kind of work).** In each group, take the newest "with" prompts and the "without" prompts nearest to the group's first "with" prompt (the most similar work). Swept on six synthetic history shapes and three sizes (small: 300 without, 60 with; medium: 3,000 and 400; large: 20,000 and 3,000), 20 random histories each. Script: [cap-sweep.mjs](../tests/stats/cap-sweep.mjs). Distance from the full-scan estimate, in percentage points, mean / 90th percentile:
-
-| Shape | Size | Cap 25 | Cap 50 | Cap 100 | Cap 200 | Cap 400 |
+| Shape | Without / with | Full scan | This command | Range covers 50 | Range width | Placebo warns |
 | --- | --- | --- | --- | --- | --- | --- |
-| Stable work | medium | 7.4 / 17.4 | 6.2 / 11.5 | 4.3 / 10.9 | 3.7 / 6.5 | 1.7 / 3.0 |
-| Stable work | large | 9.3 / 25.6 | 7.4 / 15.5 | 5.3 / 11.5 | 2.8 / 7.9 | 1.7 / 3.4 |
-| Slow drift in work | large | 9.6 / 19.2 | 9.3 / 17.7 | 9.6 / 17.5 | 8.9 / 13.3 | 8.7 / 12.3 |
-| One step change in work | large | 8.7 / 15.3 | 7.2 / 21.5 | 9.1 / 19.8 | 7.8 / 11.9 | 8.4 / 11.4 |
-| Some very long replies | large | 16.8 / 33.2 | 13.4 / 26.6 | 8.7 / 17.0 | 5.0 / 13.4 | 4.2 / 11.0 |
-| Three groups | large | 7.5 / 18.0 | 4.3 / 10.4 | 5.1 / 11.1 | 4.4 / 9.8 | 3.9 / 6.1 |
-| Three groups with drift | large | 10.3 / 17.0 | 10.9 / 19.6 | 10.4 / 16.6 | 10.6 / 15.1 | 10.3 / 12.5 |
+| Stable work | 300 / 60 | 50.6 | 50.1 | 95% | 22.7 | 8% |
+| Stable work | 3,000 / 400 | 49.7 | 49.6 | 98% | 9.0 | 0% |
+| Slow drift | 300 / 60 | 58.9 | 53.6 | 83% | 22.9 | 33% |
+| Slow drift | 3,000 / 400 | 60.3 | 54.5 | 50% | 8.3 | 80% |
+| Step change at 45 days | 300 / 60 | 59.2 | 49.4 | 93% | 21.9 | 65% |
+| Step change at 45 days | 3,000 / 400 | 58.7 | 49.4 | 95% | 9.6 | 100% |
+| Some very long replies | 300 / 60 | 48.1 | 47.0 | 98% | 51.5 | 3% |
+| Some very long replies | 3,000 / 400 | 50.4 | 50.3 | 88% | 19.1 | 10% |
+| Step change at 9 days | 300 / 60 | 62.9 | 61.4 | 40% | 19.1 | 10% |
+| Step change at 9 days | 3,000 / 400 | 63.1 | 61.1 | 0% | 7.4 | 28% |
 
-Small histories reach 0 at cap 400 only because the cap then takes everything.
+- The window removes most of the drift that a full scan carries in, and all of a step change older than the window.
+- No window can separate a change a few days before the start from SimplySay. That case stays wrong; the placebo check sometimes warns.
+- On one real history the window changed the result by under 1 point, because Claude Code keeps only 30 days.
 
-- No cap stays within about 2 points. Even with stable work, cap 400 is 1.7 points off on average and 3 points off in one history of ten: that is sampling noise.
-- When the work changes over time, any cap is about 9 to 10 points off, because the prompts just before the install are not like the whole history. That shift is not noise, and a cap cannot remove it.
-- One real history, as an example only: full 50.2%; cap 25: 46.0%, cap 50: 39.7%, cap 100: 50.8%, cap 200: 51.6%, cap 400: 50.0%. It held there from cap 100 up, but the synthetic shapes show it will not hold for everyone.
+### Range
+
+The headline shows a 95% range from a bootstrap that resamples whole chats (sessions, one per log file), because prompts in one chat are not independent. It uses 400 rounds and a fixed seed, so the same logs give the same range. On synthetic histories the range covers the true effect in 88–98% of histories when the work does not change (table above).
+
+### Placebo check
+
+The check moves the start date back to the start of the baseline window, and compares the window with the history before it, both without SimplySay. If that fake start shows a change of 10 points or more, and its own range does not include zero, the result warns: "Replies were already changing before SimplySay, so treat this with care." On stable synthetic histories it warns in 0–10% of them.
+
+### Math review by Opus 5.5, GPT Sol 6.2 and DeepSeek 4.1 Flash
+
+Each point the three agreed on was checked on synthetic data and on one real history (numbers not recorded here, by rule).
+
+Kept:
+
+- Baseline window, placebo check, session bootstrap range, at least 5 chats with SimplySay and at least 5 "with" prompts per group: see above.
+- Time as a range at 175–300 words per minute, "if you read every word"; no time for mostly Chinese, Japanese or Thai chats.
+- Wording: "Compared with your N prompts without SimplySay, for the same agent, model and kind of work", and per-agent lines that show the matched averages.
+- Word counting: paths, URLs, identifiers and `1,234` are one word; list numbers are not words; link targets are not counted; a fence opens only at the start of a line. The code share is shown with and without SimplySay. On one real history the code share was clearly higher with SimplySay, so this line matters.
+- 0 words against 0 words now reads "About the same".
+- Kind of work by tool-call count (none, 1–5, 6–20, more than 20). On one real history this lowered the result by several points, because tasks with many tool calls have long replies and their mix changed. That is the matching working.
+
+Rejected or changed:
+
+- "The too-early message shows a raw unmatched average": it did not; it showed only counts. It now also says how many chats it needs.
+- "An unclosed code fence must not remove the rest of the message": Markdown shows an unclosed fence as code to the end, so it stays code. The real bug was a fence in the middle of a sentence, now fixed.
+- Characters ÷ 5.7 as words: the space-separated count already gives a path or URL one word, as a reader sees it.
+- A winsorized mean in the result: the total time needs the plain mean. Checked once instead: on one real history, capping each group at its 95th percentile lowered the result by a few points, inside the range.
+- Prompts per chat, before and after: checked once, not shown. On one real history, chats with SimplySay had about twice as many prompts, so words per chat changed much less than words per prompt. But the few chats with SimplySay were long working sessions, and chats without it include many short ones, so this does not show cause. Worth a matched check when there are more chats with SimplySay.
+- A range that also includes the uncertainty of the percent in the time: the time range shows the reading rate only, at the matched averages; the headline already shows the percent range.
 
 ## Second review by GPT Sol 6.2
 
@@ -230,4 +245,4 @@ Not changed:
 
 ## Tests
 
-`tests/stats/` holds small fake logs for each host, written by the test itself, and checks the numbers, the split into "with" and "without", the left-out rows and the "too early" and "nothing to compare" messages. It never reads real chats.
+`tests/stats/` holds small fake logs for each host, written by the test itself, and checks the numbers, the split into "with" and "without", the left-out rows, the word rules, the baseline window, the minimums, the range, the placebo warning, the exact layout in both formats and the "not enough data" and "nothing to compare" messages. It never reads real chats. `baseline-sweep.mjs` prints the synthetic baseline table above.

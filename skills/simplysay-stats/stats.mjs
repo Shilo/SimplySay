@@ -7,9 +7,18 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-export const WORDS_PER_MINUTE = 238; // Brysbaert (2019): adult silent reading of English non-fiction. See docs/stats-command.md, "Reading rate".
-const MIN_WITH = 20; // prompts with SimplySay that must match before a saving is shown
+// Brysbaert (2019): adults read English non-fiction silently at 238 words per minute, most of them at 175 to 300.
+// The time saved is shown for that range. See docs/stats-command.md, "Reading rate".
+export const READING_RATE = { low: 175, high: 300 };
+const MIN_WITH = 20; // matched prompts with SimplySay before a saving is shown
+const MIN_SESSIONS = 5; // ...in at least this many chats (sessions)
+const MIN_GROUP_WITH = 5; // prompts with SimplySay a group (agent, model, kind of work) needs to count
 const MIN_WITHOUT = 10; // prompts without SimplySay a group needs to count
+const WINDOW_DAYS = 30; // baseline: the newest prompts without SimplySay, from this many days before the first with it
+const BASE_TARGET = 30; // ...widened to older prompts until a group has this many
+const BOOTSTRAP_ROUNDS = 400;
+const PLACEBO_POINTS = 10; // a placebo drop this large, outside its range of chance, prints a warning
+const DAY = 864e5;
 
 // The first sentence of every released SimplySay text. Add the new one when a text ships (docs/versions.md).
 export const releasedMarkers = [
@@ -44,25 +53,36 @@ const fromAgent = /^\s*(\[T3 Code: the agent|Delegated task|\[Historical|Another
 const notPrompt = /^\s*(<(?!command-name|command-message)([a-z]+[-_][\w-]*|image|skill|system|user_instructions)[\s>]|\[Request interrupted|This session is being continued|<command-(name|message)>\/?(compact|clear|(simplysay:)?simplysay-stats)\b)/;
 // IDE context blocks that come before the person's own words in the same prompt.
 const leadingContext = /^\s*(<(ide_[\w-]+|system-reminder)>[\s\S]*?<\/\2>\s*)+/;
-// Chinese, Japanese, Thai and similar scripts have no spaces between words, so a word splitter counts them.
 const noSpaces = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const splitter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
-export const countWords = text => {
-  const prose = String(text).replace(/```[\s\S]*?(```|$)|~~~[\s\S]*?(~~~|$)/g, ' ');
-  const spaced = prose.match(/[\p{L}\p{N}][\p{L}\p{N}'’./_-]*/gu) ?? [];
-  if (!splitter || !noSpaces.test(prose)) return spaced.length;
-  let count = 0;
-  for (const piece of spaced) {
-    if (!noSpaces.test(piece)) { count++; continue; }
-    for (const part of splitter.segment(piece)) if (part.isWordLike) count++;
+// A word is a run of text between spaces (or dashes) with at least one letter or digit, as a reader sees it:
+// src/file.ts:42, C:\Users\x, 1,234 and a URL are one word each. Link targets in [text](url) are not shown, so not
+// counted; list numbers and bullets are not words. Code blocks are counted apart, as code.
+// Chinese, Japanese, Thai and similar scripts have no spaces between words, so a word splitter counts them.
+const fence = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?)?(?:\n {0,3}\1[`~]*[ \t]*(?=\n|$)|$(?![\s\S]))/gm;
+const chunk = /[^\s\u2013\u2014]+/g;
+const wordy = /[\p{L}\p{N}]/u;
+const listMark = /^[ \t]*(?:\d+[.)]|[-*+])[ \t]+/gm;
+const linkTarget = /\]\([^)\s]*(?:\s+"[^"]*")?\)/g;
+export function measure(text) {
+  let code = 0;
+  const prose = String(text).replace(fence, block => { for (const piece of block.replace(/^[^\n]*\n?/, '').replace(/\n? {0,3}[`~]{3,}[ \t]*$/, '').match(chunk) ?? []) if (wordy.test(piece)) code++; return '\n'; })
+    .replace(linkTarget, ']').replace(listMark, '');
+  let words = 0;
+  let cjk = 0;
+  for (const piece of prose.match(chunk) ?? []) {
+    if (!wordy.test(piece)) continue;
+    if (!splitter || !noSpaces.test(piece)) { words++; continue; }
+    for (const part of splitter.segment(piece)) if (part.isWordLike) { words++; if (noSpaces.test(part.segment)) cjk++; }
   }
-  return count;
-};
+  return { words, code, cjk };
+}
+export const countWords = text => measure(text).words;
 
 // One turn is one prompt from the person and every text message the agent showed before the next prompt.
 // Replies arrive as word counts: extraction counts them, so no reply text is kept in memory.
 class Chat {
-  constructor(host, turns, since) { Object.assign(this, { host, turns, since, on: false, turn: null, model: undefined, agentChat: false, prompts: 0 }); }
+  constructor(host, turns, since, session) { Object.assign(this, { host, turns, since, session, on: false, turn: null, model: undefined, agentChat: false, prompts: 0 }); }
   // In Claude Code, host text in the prompt's place (a task notification, command output) ends the open turn,
   // so the replies after it are not added to the person's prompt. Codex sends context such as
   // <environment_context> between the prompt and its reply, so there it is only skipped.
@@ -74,7 +94,7 @@ class Chat {
     this.prompts++;
     this.close();
     if (this.agentChat) return null;
-    this.turn = { host: this.host, on: this.on, model: this.model, text, sig, at, tools: false, messages: new Map(), result: null };
+    this.turn = { host: this.host, session: this.session, on: this.on, model: this.model, text, sig, at, tools: 0, messages: new Map(), result: null };
     return this.turn;
   }
   // A resumed Claude Code file repeats a prompt that an earlier file already counted. Its new replies belong to that turn.
@@ -83,17 +103,19 @@ class Chat {
     if (turn.result) { turn.result.dropped = true; turn.result = null; }
     this.turn = turn;
   }
-  say(id, words) {
-    if (!this.turn || words == null) return; // null: no text at all. 0: text that was all code, still a message
-    this.turn.messages.set(id, (this.turn.messages.get(id) ?? 0) + words);
+  say(id, counts) {
+    if (!this.turn || counts == null) return; // null: no text at all. 0 words: text that was all code, still a message
+    const sum = this.turn.messages.get(id) ?? { words: 0, code: 0, cjk: 0 };
+    this.turn.messages.set(id, { words: sum.words + counts.words, code: sum.code + counts.code, cjk: sum.cjk + counts.cjk });
   }
   close() {
     const turn = this.turn;
     this.turn = null;
     if (!turn || !turn.messages.size || !(turn.at >= this.since)) return;
-    let read = 0;
-    for (const words of turn.messages.values()) read += words;
-    turn.result = { host: turn.host, on: turn.on, model: turn.model ?? 'unknown', kind: turn.tools ? 'task' : 'question', text: turn.text, sig: turn.sig, at: turn.at, read };
+    let read = 0, code = 0, cjk = 0;
+    for (const counts of turn.messages.values()) { read += counts.words; code += counts.code; cjk += counts.cjk; }
+    turn.result = { host: turn.host, session: turn.session, on: turn.on, model: turn.model ?? 'unknown', kind: turn.tools ? 'task' : 'question', tools: turn.tools,
+      text: turn.text, sig: turn.sig, at: turn.at, read, code, cjk };
     this.turns.push(turn.result);
   }
 }
@@ -181,7 +203,7 @@ const textOf = content => typeof content === 'string' ? content : Array.isArray(
 
 // Prompts are kept only as far as the filters read them, plus a short fingerprint of the whole text to find copies.
 const PROMPT_CHARS = 2000;
-const wordsOf = text => text.trim() ? countWords(text) : null;
+const wordsOf = text => text.trim() ? measure(text) : null;
 const fingerprint = text => { let hash = 2166136261; for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619); return `${text.length}:${hash >>> 0}`; };
 // A chat is automated when it ran from a script or SDK, or in a system temp folder (test runs).
 const automatedEntry = entry => /^sdk/.test(entry ?? '');
@@ -209,18 +231,18 @@ export function extractClaude(file, markers, roots) {
       if (row.origin?.kind && row.origin.kind !== 'human') events.push({ k: 'host', uuid: row.uuid });
       else { const text = textOf(content); events.push({ k: 'prompt', uuid: row.uuid, text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: Date.parse(row.timestamp) }); }
     } else if (row.message?.model !== '<synthetic>' && Array.isArray(content)) {
-      events.push({ k: 'reply', uuid: row.uuid, id: row.message.id ?? row.uuid, model: row.message.model, tools: content.some(part => part?.type === 'tool_use'),
+      events.push({ k: 'reply', uuid: row.uuid, id: row.message.id ?? row.uuid, model: row.message.model, tools: content.filter(part => part?.type === 'tool_use').length,
         words: wordsOf(content.filter(part => part?.type === 'text').map(part => part.text).join('\n')) });
     }
   }
   return { cwd, events };
 }
 
-function replayClaude({ cwd, events }, since, turns, seen, openTurns, hiddenIn) {
-  const chat = new Chat('Claude Code', turns, since);
+function replayClaude({ cwd, events }, since, turns, seen, openTurns, hiddenIn, session) {
+  const chat = new Chat('Claude Code', turns, since, session);
   const first = turns.length;
   for (const event of events) {
-    if (event.k === 'tool') { if (chat.turn) chat.turn.tools = true; continue; }
+    if (event.k === 'tool') { if (chat.turn) chat.turn.tools++; continue; }
     if (event.k === 'on') { chat.on = true; continue; }
     // Before the duplicate check: a resumed file copies this row, and the new turns still had SimplySay.
     if (event.k === 'meta') { chat.on = true; if (chat.turn) chat.turn.on = true; continue; }
@@ -234,7 +256,7 @@ function replayClaude({ cwd, events }, since, turns, seen, openTurns, hiddenIn) 
     else if (event.k === 'prompt') { const turn = chat.prompt(event.text, event.at, event.sig); if (turn && event.uuid) openTurns.set(event.uuid, turn); }
     else if (chat.turn) {
       if (event.model) chat.turn.model = event.model;
-      if (event.tools) chat.turn.tools = true;
+      chat.turn.tools += event.tools;
       chat.say(event.id, event.words);
     }
   }
@@ -294,14 +316,14 @@ export function extractCodex(file, markers, roots) {
   return { base, marked, events };
 }
 
-function replayCodex({ events }, since, turns, inheritedOn) {
-  const chat = new Chat('Codex', turns, since);
+function replayCodex({ events }, since, turns, inheritedOn, session) {
+  const chat = new Chat('Codex', turns, since, session);
   for (const event of events) {
     if (event.k === 'inherit') chat.on = inheritedOn();
     else if (event.k === 'on') chat.on = true;
     // The next turn's context can arrive before its prompt, so never relabel a turn that already has replies.
     else if (event.k === 'model') { chat.model = event.model; if (chat.turn && !chat.turn.messages.size) chat.turn.model = event.model; }
-    else if (event.k === 'tool') { if (chat.turn) chat.turn.tools = true; }
+    else if (event.k === 'tool') { if (chat.turn) chat.turn.tools++; }
     else if (event.k === 'skill') { chat.on = true; if (chat.turn) chat.turn.on = true; }
     else if (event.k === 'prompt') chat.prompt(event.text, event.at, event.sig);
     else if (event.k === 'reply') chat.say(event.id, event.words);
@@ -410,8 +432,9 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     if (result.automated) { automated++; return; }
     if (result.failed) { failed++; return; }
     if (result.subagent) return;
-    if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, hiddenIn);
-    else replayCodex(result, since, turns, () => markedThread(threadId(job.file)) || markedThread(result.base));
+    // One session per file: prompts in one chat are not independent, so the range resamples whole sessions.
+    if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, hiddenIn, index);
+    else replayCodex(result, since, turns, () => markedThread(threadId(job.file)) || markedThread(result.base), index);
   });
   // Other agents whose history this cannot read yet, named so the result does not look complete.
   const unsupported = [
@@ -438,32 +461,114 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated, failed };
 }
 
-const mean = list => list.reduce((sum, turn) => sum + turn.read, 0) / list.length;
-
-// Compare like with like: with and without SimplySay on the same host, model and kind of prompt.
-export function summarize(turns) {
+// Compare like with like: with and without SimplySay on the same host, model and kind of work.
+// Kind of work is the number of tool calls in the turn: none (a question), 1-5, 6-20 or more.
+export const workKind = tools => !tools ? 'question' : tools <= 5 ? 'tools 1-5' : tools <= 20 ? 'tools 6-20' : 'tools 21+';
+// The baseline is the newest history without SimplySay: per group, prompts without it from 30 days before the group's
+// first prompt with it, and any later ones. If that gives fewer than 30, older prompts are added, newest first.
+// Older history drifts (other models, other projects), and a full scan carries that drift into the result.
+function matchGroups(turns) {
   const groups = new Map();
   for (const turn of turns) {
-    const key = [turn.host, turn.model, turn.kind].join('|');
+    const key = [turn.host, turn.model, workKind(turn.tools)].join('|');
     if (!groups.has(key)) groups.set(key, { host: turn.host, on: [], off: [] });
     groups.get(key)[turn.on ? 'on' : 'off'].push(turn);
   }
-  const matched = [...groups.values()].filter(group => group.on.length && group.off.length >= MIN_WITHOUT);
-  const side = list => {
-    const count = list.reduce((sum, group) => sum + group.on.length, 0);
-    const weigh = pick => list.reduce((sum, group) => sum + mean(group[pick]) * group.on.length, 0) / count;
-    return count ? { count, withWords: weigh('on'), withoutWords: weigh('off'), withoutCount: list.reduce((sum, group) => sum + group.off.length, 0) } : null;
+  const matched = [];
+  for (const group of groups.values()) {
+    if (!group.on.length) continue;
+    const first = group.on.reduce((low, turn) => Math.min(low, turn.at), Infinity);
+    const from = first - WINDOW_DAYS * DAY;
+    let base = group.off.filter(turn => turn.at >= from);
+    if (base.length < BASE_TARGET) base = base.concat(group.off.filter(turn => turn.at < from).sort((a, b) => b.at - a.at).slice(0, BASE_TARGET - base.length));
+    if (group.on.length >= MIN_GROUP_WITH && base.length >= MIN_WITHOUT) matched.push({ host: group.host, on: group.on, off: base, first });
+  }
+  return matched;
+}
+const average = (list, pick) => list.reduce((sum, turn) => sum + pick(turn), 0) / list.length;
+// Averages, weighted by the prompts with SimplySay in each group, so "without" has the same mix of work as "with".
+function side(list) {
+  const count = list.reduce((sum, group) => sum + group.on.length, 0);
+  if (!count) return null;
+  const weigh = (pick, value) => list.reduce((sum, group) => sum + average(group[pick], value) * group.on.length, 0) / count;
+  const words = turn => turn.read;
+  const code = turn => turn.code ?? 0;
+  return {
+    count,
+    sessions: new Set(list.flatMap(group => group.on.map(turn => turn.session))).size,
+    withWords: weigh('on', words), withoutWords: weigh('off', words),
+    withCode: weigh('on', code), withoutCode: weigh('off', code),
+    withoutCount: list.reduce((sum, group) => sum + group.off.length, 0),
   };
+}
+const percentLess = result => result.withoutWords > 0 ? (1 - result.withWords / result.withoutWords) * 100 : result.withWords > 0 ? -Infinity : 0;
+// A 95% range: resample whole sessions, because prompts in one chat are not independent. A fixed seed gives the
+// same range for the same logs.
+function range(groups, rounds = BOOTSTRAP_ROUNDS) {
+  const sessions = new Map();
+  groups.forEach((group, index) => {
+    for (const pick of ['on', 'off']) for (const turn of group[pick]) {
+      if (!sessions.has(turn.session)) sessions.set(turn.session, new Map());
+      const sums = sessions.get(turn.session);
+      if (!sums.has(index)) sums.set(index, [0, 0, 0, 0]);
+      const cell = sums.get(index);
+      const at = pick === 'on' ? 0 : 2;
+      cell[at] += turn.read;
+      cell[at + 1]++;
+    }
+  });
+  const list = [...sessions.values()].map(sums => [...sums]);
+  let seed = 20261219;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const results = [];
+  for (let round = 0; round < rounds; round++) {
+    const totals = groups.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < list.length; i++) {
+      for (const [index, cell] of list[Math.floor(random() * list.length)]) { const total = totals[index]; for (let k = 0; k < 4; k++) total[k] += cell[k]; }
+    }
+    let count = 0, withSum = 0, withoutSum = 0;
+    for (const [onWords, onCount, offWords, offCount] of totals) if (onCount && offCount) { count += onCount; withSum += onWords; withoutSum += offWords / offCount * onCount; }
+    if (count && withoutSum > 0) results.push((1 - withSum / withoutSum) * 100);
+  }
+  if (results.length < rounds / 2) return null;
+  results.sort((a, b) => a - b);
+  return { low: results[Math.floor(results.length * 0.025)], high: results[Math.ceil(results.length * 0.975) - 1] };
+}
+
+export function summarize(turns) {
+  const matched = matchGroups(turns);
   const on = turns.filter(turn => turn.on);
-  const hosts = [...new Set(matched.map(group => group.host))].map(host => ({ host, ...side(matched.filter(group => group.host === host)) }));
+  const overall = side(matched);
+  if (overall) { overall.percent = percentLess(overall); Object.assign(overall, range(matched) ?? {}); }
+  // One row per agent that had prompts with SimplySay. An agent with too few matched prompts still gets a row.
+  const hosts = [...new Set(on.map(turn => turn.host))].map(host => {
+    const result = side(matched.filter(group => group.host === host)) ?? { count: 0 };
+    return { host, ...result, percent: result.count ? percentLess(result) : NaN, total: on.filter(turn => turn.host === host).length };
+  });
+  // Placebo check: move the start date back to where the baseline begins, and compare the baseline with what came
+  // before it, both without SimplySay. A clear drop there means the work was already changing.
+  const fake = [];
+  for (const group of matched) {
+    const cut = group.first - WINDOW_DAYS * DAY;
+    const before = turns.filter(turn => !turn.on && turn.at < group.first && turn.host === group.host && turn.model === group.on[0].model && workKind(turn.tools) === workKind(group.on[0].tools));
+    for (const turn of before) fake.push({ ...turn, on: turn.at >= cut });
+  }
+  const placeboGroups = matchGroups(fake);
+  const placeboSide = side(placeboGroups);
+  let placebo = null;
+  if (placeboSide && placeboSide.sessions >= MIN_SESSIONS) placebo = { percent: percentLess(placeboSide), ...(range(placeboGroups) ?? {}) };
+  const cjk = turns.reduce((sum, turn) => sum + (turn.cjk ?? 0), 0);
+  const words = turns.reduce((sum, turn) => sum + turn.read, 0);
   return {
     total: turns.length,
     withCount: on.length,
+    withSessions: new Set(on.map(turn => turn.session)).size,
     withoutCount: turns.length - on.length,
-    withWords: on.length ? mean(on) : NaN,
-    since: turns.reduce((low, turn) => Math.min(low, turn.at), Infinity),
-    overall: side(matched),
+    overall,
     hosts,
+    placebo,
+    changing: !!placebo && Math.abs(placebo.percent) >= PLACEBO_POINTS && placebo.low != null && (placebo.low > 0 || placebo.high < 0),
+    cjkShare: words ? cjk / words : 0,
   };
 }
 
@@ -477,117 +582,96 @@ export function duration(minutes) {
   const rest = rounded % 60;
   return plural(hours, 'hour') + (rest ? ' ' + plural(rest, 'minute') : '');
 }
-const date = ms => new Date(ms).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
-
-// The output is a fixed template, at most 72 characters wide. Bars use '█', or '#' when the output is not UTF-8.
-const WIDTH = 72;
-const BAR = 30;
 export const unicodeOutput = (env = process.env, platform = process.platform) => {
   if (env.SIMPLYSAY_ASCII === '1') return false;
   const locale = env.LC_ALL || env.LC_CTYPE || env.LANG;
   return platform === 'win32' || !locale || /utf-?8/i.test(locale);
 };
-const shortTime = minutes => {
-  if (minutes < 1) return 'less than 1 min';
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  const rounded = Math.round(minutes / 10) * 10;
-  return `${Math.floor(rounded / 60)} h` + (rounded % 60 ? ` ${rounded % 60} min` : '');
-};
-// Wrap a footer sentence to the width, with the same two-space indent on every line.
-const wrap = text => {
-  const lines = [];
-  let line = '';
-  for (const word of text.split(' ')) {
-    if (line && 2 + line.length + 1 + word.length > WIDTH) { lines.push('  ' + line); line = word; } else line = line ? `${line} ${word}` : word;
-  }
-  if (line) lines.push('  ' + line);
-  return lines;
+// "2–4 h", "40–70 min" or "40 min to 1 h".
+const timeRange = (low, high, dash) => {
+  const minutes = value => `${Math.max(1, Math.round(value))} min`;
+  if (high < 60) return Math.round(low) === Math.round(high) ? minutes(low) : `${Math.max(1, Math.round(low))}${dash}${minutes(high)}`;
+  if (low >= 60) { const a = Math.round(low / 60), b = Math.round(high / 60); return a === b ? `${a} h` : `${a}${dash}${b} h`; }
+  return `${minutes(low)} to ${Math.round(high / 60)} h`;
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
-// Two fixed templates. 'text' is for terminals: at most 72 characters wide, bars in '█' or '#' when the output
-// is not UTF-8. 'md' is for Claude Code, which renders Markdown: a bold headline, the two bars in a small code
-// block so they line up, a Markdown table per agent, and the footer as a short list.
+// One plain layout for every host: short sentences and "- " list lines, the same as Markdown and as plain text.
+// The only Markdown is the bold headline in --format md. Lines end in two spaces, so Markdown keeps the breaks.
 export function render({ read, unsupported, hidden = 0, days, automated = 0, failed = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
-  if (md) unicode = true;
-  const overall = summary.overall;
-  const enough = overall && overall.count >= MIN_WITH;
-  const percentLess = (without, withWords) => Math.round((1 - withWords / without) * 100);
-  const dash = unicode ? '–' : '-';
   const bold = text => md ? `**${text}**` : text;
-  const head = [];
-  let bars = [];
-  let table = null;
+  const dash = unicode ? '–' : '-';
+  const arrow = unicode ? '→' : '->';
+  const overall = summary.overall;
+  const enough = overall && overall.count >= MIN_WITH && overall.sessions >= MIN_SESSIONS;
+  const lines = [];
+  const notes = [];
+  const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
 
-  if (!read.length) head.push(`${bold('SimplySay: no chat history found')} for Claude Code or Codex (estimate)`);
-  else if (!summary.total) head.push(`${bold('SimplySay: no chats to count')}${days ? ` in the last ${plural(days, 'day')}` : ''} (estimate)`);
+  if (!read.length) lines.push(`${bold('No chat history found')} for Claude Code or Codex.`);
+  else if (!summary.total) lines.push(`${bold('No chats to count yet')}${inDays}.`);
   else if (!enough) {
-    head.push(md ? '**SimplySay reading estimate**' : 'SimplySay reading estimate');
-    if (summary.withCount >= MIN_WITH && !summary.withoutCount) head.push('Not enough data yet: no chats without SimplySay are left to compare.');
-    else head.push(`Not enough data yet: ${plural(overall?.count ?? 0, 'prompt')} with SimplySay. Try again later.`);
+    lines.push(`${bold('Not enough data yet')} for a SimplySay estimate${inDays}.`);
+    if (summary.withCount && !summary.withoutCount) lines.push('There are no chats without SimplySay left to compare with.');
+    else lines.push(`So far: ${plural(overall?.count ?? 0, 'comparable prompt')} in ${plural(overall?.sessions ?? 0, 'chat')} with SimplySay. It needs ${MIN_WITH} prompts in ${MIN_SESSIONS} chats.`);
   } else {
-    const { count, withWords, withoutWords, withoutCount } = overall;
-    const less = withoutWords > 0 ? percentLess(withoutWords, withWords) : -Infinity;
-    const claim = !Number.isFinite(less) ? 'more to read' : less >= 1 ? `about ${less}% less to read` : less <= -1 ? `about ${-less}% more to read` : 'about the same amount to read';
-    head.push(md ? `**${claim[0].toUpperCase()}${claim.slice(1)}** (estimate)` : `SimplySay: ${claim} (estimate)`);
-    if (less >= 1) head.push(`About ${shortTime((withoutWords - withWords) * count / WORDS_PER_MINUTE)} saved over ${plural(count, 'prompt')}`);
-    // Bars: "Without" is always 30 cells; "With" is in proportion, at least 1 cell, and at most 90.
-    const cell = unicode ? '█' : '#';
-    const withCells = withoutWords > 0 ? Math.min(BAR * 3, Math.max(1, Math.round(BAR * withWords / withoutWords))) : BAR * 3;
-    const barWidth = Math.max(BAR, withCells);
-    const wordCol = Math.max(number(withoutWords).length, number(withWords).length);
-    const promptCol = Math.max(10, number(withoutCount).length, number(count).length);
-    const indent = md ? '' : '  ';
-    bars.push(`${indent}Words per prompt`.padEnd(indent.length + 9 + barWidth + 2 + wordCol + 2) + 'Prompts'.padStart(promptCol));
-    for (const [label, cells, words, prompts] of [['Without', BAR, withoutWords, withoutCount], ['With', withCells, withWords, count]]) {
-      bars.push(`${indent}${label.padEnd(9)}${cell.repeat(cells).padEnd(barWidth)}  ${number(words).padStart(wordCol)}  ${number(prompts).padStart(promptCol)}`);
+    const { count, withWords, withoutWords, withoutCount, low, high } = overall;
+    const ranged = low != null && high != null && Math.round(low) !== Math.round(high);
+    const point = Math.round(overall.percent);
+    let headline;
+    if (ranged && Math.round(low) >= 1) headline = `About ${Math.round(low)}${dash}${Math.round(high)}% less to read with SimplySay`;
+    else if (ranged && Math.round(high) <= -1) headline = `About ${Math.round(-high)}${dash}${Math.round(-low)}% more to read with SimplySay`;
+    else if (ranged) headline = 'No clear change in reading with SimplySay';
+    else headline = !Number.isFinite(overall.percent) ? 'More to read with SimplySay' : point >= 1 ? `About ${point}% less to read with SimplySay` : point <= -1 ? `About ${-point}% more to read with SimplySay` : 'About the same to read with SimplySay';
+    lines.push(bold(headline) + (ranged ? '' : ' (estimate)'));
+    lines.push(`Replies went from ${number(withoutWords)} to ${number(withWords)} words per prompt on average.`);
+    if (ranged && Math.round(low) < 1 && Math.round(high) >= 1) lines.push(`The range is from ${Math.round(Math.max(0, -low)) ? `${Math.round(-low)}% more` : 'no change'} to ${Math.round(high)}% less.`);
+    // Time only when the saving is clear, and not for chats mostly in Chinese, Japanese or Thai: the reading rates are for English.
+    const saved = (withoutWords - withWords) * count;
+    if ((ranged ? Math.round(low) >= 1 : point >= 1) && summary.cjkShare < 0.5) {
+      lines.push(`That saves about ${timeRange(saved / READING_RATE.high, saved / READING_RATE.low, dash)} over ${plural(count, 'prompt')}, if you read every word.`);
     }
-    // One row per agent, most prompts with SimplySay first. After 5 rows, the rest are merged.
+    if (summary.changing) lines.push('Replies were already changing before SimplySay, so treat this with care.');
+    // One line per agent, most prompts with SimplySay first. After 5 lines, the rest are merged.
     if (summary.hosts.length > 1) {
-      const hosts = [...summary.hosts].sort((a, b) => b.count - a.count);
+      const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
       const rows = hosts.slice(0, 5);
       if (hosts.length > 5) {
-        const rest = hosts.slice(4);
+        const rest = hosts.slice(4).filter(host => host.count);
         const total = rest.reduce((sum, host) => sum + host.count, 0);
         const weigh = pick => rest.reduce((sum, host) => sum + host[pick] * host.count, 0) / total;
-        rows.splice(4, 1, { host: 'Other agents', count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') });
+        const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
+        rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      const name = text => text.length > 13 ? text.slice(0, 12).trimEnd() + (unicode ? '…' : '.') : text;
-      table = rows.map(host => [name(host.host), number(host.withoutWords), number(host.withWords),
-        host.count >= MIN_WITH && host.withoutWords > 0 ? `${percentLess(host.withoutWords, host.withWords)}%` : dash, number(host.count)]);
+      lines.push('');
+      for (const host of rows) {
+        if (host.count < MIN_WITH) { lines.push(`- ${host.host}: too few prompts yet`); continue; }
+        const p = Math.round(host.percent);
+        const change = !Number.isFinite(host.percent) ? 'more' : p >= 1 ? `${p}% less` : p <= -1 ? `${-p}% more` : 'about the same';
+        lines.push(`- ${host.host}: ${change} (${number(host.withoutWords)} ${arrow} ${number(host.withWords)} words)`);
+      }
     }
+    notes.push(`Compared with your ${plural(withoutCount, 'prompt')} without SimplySay, for the same agent, model and kind of work.`);
   }
 
-  const footer = [];
-  if (enough) footer.push(`Since ${date(summary.since)}${days ? ` (last ${plural(days, 'day')})` : ''}. Same agent, model and work type compared.`);
-  const leftOut = [];
-  if (automated) leftOut.push(plural(automated, 'automated chat'));
-  if (hidden) leftOut.push(`${plural(hidden, 'prompt')} with SimplySay in CLAUDE.md (not logged)`);
-  if (enough && overall.count < summary.withCount) leftOut.push(`${plural(summary.withCount - overall.count, 'prompt')} with no similar chats to compare`);
-  if (failed) leftOut.push(plural(failed, 'unreadable file'));
-  if (leftOut.length) footer.push(`Left out: ${list(leftOut)}.`);
-  footer.push('Not counted: code, tool output, subagents.');
-  if (unsupported.length) footer.push(`Not read yet: ${unsupported.join(', ')}.`);
-  footer.push('Local only: nothing saved, no chat text sent.');
+  const notCounted = [];
+  if (enough) {
+    const share = (codeWords, words) => Math.round(100 * codeWords / (codeWords + words || 1));
+    const before = share(overall.withoutCode, overall.withoutWords), after = share(overall.withCode, overall.withWords);
+    notCounted.push(before || after ? `code (${before}% of reply words without SimplySay, ${after}% with)` : 'code');
+  } else notCounted.push('code');
+  notCounted.push('tool output', 'subagents');
+  if (automated) notCounted.push(plural(automated, 'automated chat'));
+  if (hidden) notCounted.push(`${plural(hidden, 'prompt')} with SimplySay in CLAUDE.md, which the logs do not show`);
+  if (enough && overall.count < summary.withCount) notCounted.push(`${plural(summary.withCount - overall.count, 'prompt')} with no similar chats to compare`);
+  if (failed) notCounted.push(plural(failed, 'unreadable file'));
+  if (read.length && summary.total) notes.push(`Not counted: ${list(notCounted)}.`);
+  if (unsupported.length) notes.push(`${list(unsupported)} chats found but not read yet.`);
 
-  const header = ['By agent', 'Without', 'With', 'Less', 'Prompts with'];
-  if (md) {
-    const out = [head.join('  \n')];
-    if (bars.length) out.push(['```text', ...bars, '```'].join('\n'));
-    if (table) out.push([`| ${header.join(' | ')} |`, '| --- | ---: | ---: | ---: | ---: |', ...table.map(row => `| ${row.join(' | ')} |`)].join('\n'));
-    out.push(footer.map(line => `- ${line}`).join('\n'));
-    return out.join('\n\n');
-  }
-  const out = [...head];
-  if (bars.length) out.push('', ...bars);
-  if (table) {
-    const widths = [15, 7, 7, 7, 15];
-    const line = cells => '  ' + cells.map((cell, i) => i ? cell.padStart(widths[i]) : cell.padEnd(widths[i])).join('');
-    out.push('', line(header), ...table.map(line));
-  }
-  out.push('', ...footer.flatMap(wrap));
-  return out.join('\n');
+  const out = [...lines];
+  if (notes.length) out.push('', notes.join(' '));
+  return out.map((line, i) => line && out[i + 1] ? line + '  ' : line).join('\n');
 }
 
 export async function main(args = process.argv.slice(2)) {
