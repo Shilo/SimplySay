@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { settle, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { BUDGET, DEFAULT_DAYS, settle, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -2279,6 +2279,25 @@ test('Chats without SimplySay are read only when they can be a baseline', () => 
   // A forked family, or a chat without a last-change time, is always read.
   run([...old, chat('fork', day - 90 * 864e5, undefined, { session: 'old39', source: 'f' }), chat('noEnd', day - 80 * 864e5, undefined, { end: undefined }), chat('on', on)]);
   assert.ok(read.has('old39') && read.has('fork') && read.has('noEnd'));
+});
+
+test('A byte budget reads the newest files only and names the agent', async () => {
+  const b = box();
+  try {
+    claudeChats(b, false, 6, 2, 100);
+    const files = readdirSync(join(b.home, '.claude', 'projects'), { recursive: true }).filter(name => name.endsWith('.jsonl')).map(name => join(b.home, '.claude', 'projects', name));
+    files.forEach((file, i) => utimesSync(file, new Date(day + i * 864e5), new Date(day + i * 864e5)));
+    const size = statSync(files[0]).size;
+    const options = { home: b.home, env: {}, now: day + 30 * 864e5, temp: [] };
+    const all = await collect(options);
+    const some = await collect({ ...options, budget: size * 2.5 }); // two files fit
+    assert.deepEqual(all.capped, []);
+    assert.deepEqual(some.capped, ['Claude Code']);
+    assert.equal(some.turns.length, 4);
+    assert.ok(some.turns.every(turn => turn.at >= Math.min(...all.turns.map(turn => turn.at))));
+    assert.match(render({ ...some, budget: BUDGET }, summarize(some.turns), { format: 'md' }), /- \*Read only the newest 10 GB of Claude chats; run with --all for every chat\*$/);
+    assert.equal(DEFAULT_DAYS, 60);
+  } finally { b.done(); }
 });
 
 test('A home with only the folders setup writes lists no agents', async () => {

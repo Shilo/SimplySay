@@ -1671,7 +1671,8 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   };
 }
 
-export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE, faults } = {}) {
+// budget: the most bytes of Claude Code files, and of Codex files, that are read, newest files first (Infinity: all).
+export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE, faults, budget = Infinity } = {}) {
   // faults: test-only fault injection ({ worker: 'crash', others: 'crash' or 'crash-one', noSqlite, noZstd, slow: { name, ms }, crashOn, pause }).
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -1759,9 +1760,22 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const zstSkipped = zstd ? 0 : compressed.length;
   const read = [...(claudeFiles.length ? ['Claude Code'] : []), ...(codexFiles.length ? ['Codex'] : [])];
   // Files are skipped by their modified time before they are opened.
-  const jobs = [...claudeJobs, ...codexFiles.map(file => ({ host: 'codex', file }))]
+  const dated = [...claudeJobs, ...codexFiles.map(file => ({ host: 'codex', file }))]
     .map(job => ({ ...job, ...fileTime(job.file), head: job.host === 'codex' && isZst(job.file) }))
     .filter(job => job.mtime >= since);
+  // A very large history is read only up to the byte budget per agent, newest files first by their modified time, so a
+  // run stays bounded on any machine. Older files are never opened; the result names the agent.
+  const capped = [];
+  const keep = new Set();
+  for (const host of ['claude', 'codex']) {
+    let total = 0;
+    for (const job of dated.filter(job => job.host === host).sort((a, b) => b.mtime - a.mtime)) {
+      total += job.size;
+      if (total > budget) { if (!capped.includes(host)) capped.push(host); continue; }
+      keep.add(job);
+    }
+  }
+  const jobs = dated.filter(job => keep.has(job));
   lastRun.workers = 0;
   const pool = workerPool(list, roots, faults?.worker);
   let results;
@@ -1976,7 +1990,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const counted = all.filter(turn => turn.on !== null);
   return { turns: counted.filter(timed), read, unsupported: notRead, notSplit, sqliteMissing, problems, late, hidden, days,
     automated: automated + otherAutomated, failed: failed + otherFailed, skipped: skipped.filter(([, count]) => count), badTimes: counted.filter(turn => !timed(turn)).length,
-    receiptDamaged: !!windows.damaged, receiptHosts: (windows.badHosts ?? []).map(host => RECEIPT_NAMES[host] ?? host), partProblems, walUnread, zstSkipped };
+    capped: capped.map(host => host === 'claude' ? 'Claude Code' : 'Codex'), receiptDamaged: !!windows.damaged, receiptHosts: (windows.badHosts ?? []).map(host => RECEIPT_NAMES[host] ?? host), partProblems, walUnread, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -2191,7 +2205,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // the bar and adds the bold and italics; plain text is the same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], partProblems = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ capped = [], budget = Infinity, read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], partProblems = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const note = text => md ? `*${text}*` : text;
@@ -2229,6 +2243,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
   if (late.length) notes.push(`${list(late)} ${late.length === 1 ? 'has' : 'have'} too many chats to read in time`);
   if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.15 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
+  if (capped.length) notes.push(`Read only the newest ${Math.round(budget / 2 ** 30)} GB of ${list(capped.map(shown))} chats; run with --all for every chat`);
   walUnread = walUnread.filter(agent => !leftNames.includes(agent));
   if (walUnread.length) notes.push(`Newest ${list(walUnread)} changes are read after the agent closes`);
   if (receiptDamaged) notes.push('Setup record damaged, so install times were not used');
@@ -2323,24 +2338,37 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
 
 export async function main(args = process.argv.slice(2)) {
   let days;
+  let all = false;
   let format = 'text';
-  const usage = 'Usage: stats [--days <number>] [--format text|md] [--debug]';
+  const usage = 'Usage: stats [--days <number> | --all] [--format text|md] [--debug]';
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--debug') process.env.SIMPLYSAY_STATS_DEBUG = '1'; // worker threads share it
+    else if (args[i] === '--all') all = true;
     else if (args[i] === '--days' && Number(args[i + 1]) > 0) days = Number(args[++i]);
     else if (args[i] === '--format' && ['text', 'md'].includes(args[i + 1])) format = args[++i];
     else throw Object.assign(new Error(usage), { usage: true });
   }
   // Also when run as "simplysay stats": a failure gives one short line, never a raw error.
+  if (all && days) throw Object.assign(new Error(usage), { usage: true });
   try {
-    const found = await collect({ days });
-    return render(found, summarize(found.turns), { format });
+    // By default only files changed in the last DEFAULT_DAYS days are read, up to BUDGET bytes per agent. If that
+    // window gives no result (SimplySay in use longer than the window leaves no baseline in it), everything is read.
+    const budget = all ? Infinity : BUDGET;
+    let found = await collect({ days: all ? undefined : days ?? DEFAULT_DAYS, budget });
+    let summary = summarize(found.turns);
+    if (!all && !days && !enoughData(summary)) { found = await collect({ budget }); summary = summarize(found.turns); }
+    return render({ ...found, days, budget }, summary, { format });
   } catch (error) {
     if (process.env.SIMPLYSAY_STATS_DEBUG === '1') process.stderr.write(`simplysay-stats: ${error?.stack ?? error}\n`);
     process.exitCode = 1;
     return FAILED;
   }
 }
+// The default window and byte budget. On one real history, 45 days gave the same result as reading everything, so 60
+// leaves a margin; --all reads everything.
+export const DEFAULT_DAYS = 60;
+export const BUDGET = 10 * 2 ** 30;
+const enoughData = summary => !!summary.overall && summary.overall.count >= MIN_WITH && summary.overall.sessions >= MIN_SESSIONS;
 const FAILED = 'The chat history could not be read. Run the command again with --debug for details.';
 
 // The person sees one short line for a failure; the cause and stack go to stderr only with --debug.
