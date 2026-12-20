@@ -486,11 +486,18 @@ test('ownership needs evidence: same-text files stay, and setup records each cha
   box.run('remove', 'cursor');
   assert.equal(box.read('.cursor/plugins/local/simplysay/.cursor-plugin/plugin.json'), json);
   rmSync(box.path('.cursor'), { recursive: true });
+  // A staging file left by a run that stopped is cleaned up inside the lock.
+  box.write('busy', '.codex/AGENTS.md.simplysay.tmp');
+  assert.equal(box.run('setup', 'codex').status, 0);
+  assert.equal(existsSync(box.path('.codex/AGENTS.md.simplysay.tmp')), false);
+  box.run('remove');
+  rmSync(box.path('.codex'), { recursive: true });
   // If the receipt cannot be written, setup changes nothing.
-  box.write('busy', '.config/simplysay/setup.json.simplysay.tmp');
+  mkdirSync(box.path('.config/simplysay/setup.json.simplysay.tmp'), { recursive: true });
   mkdirSync(box.path('.codex'));
   assert.equal(box.run('setup', 'codex').status, 1);
-  assert.deepEqual(box.files(), ['.config/simplysay/setup.json.simplysay.tmp']);
+  assert.deepEqual(box.files(), []);
+  assert.deepEqual(readdirSync(box.path('.codex')), []);
   rmSync(box.path('.config'), { recursive: true });
   // An empty receipt is not valid.
   box.write('', receiptFile);
@@ -504,6 +511,33 @@ test('ownership needs evidence: same-text files stay, and setup records each cha
   assert.equal(status.status, 1);
   assert.match(status.stdout, /stopped without finishing and left .*setup\.lock/);
   assert.match(status.stdout, /Not on setup's list, maybe from an older version: .*\.agents.skills.shorter.SKILL\.md.*\.codex.AGENTS\.md/);
+});
+
+test('receipts from versions 0.2.5 and 0.2.6 still work', t => {
+  const box = isolatedHome(t);
+  // 0.2.6 wrote no "done" mark. Those files were all written by setup.
+  assert.equal(box.run('setup', 'codex', 'cline').status, 0);
+  const current = JSON.parse(box.read(receiptFile));
+  box.write(JSON.stringify({ ...current, files: current.files.map(({ path, hosts }) => ({ path, hosts })) }), receiptFile);
+  assert.equal(box.run('status', 'codex', 'cline').status, 0);
+  const removed = box.run('remove');
+  assert.equal(removed.status, 0, removed.stdout);
+  assert.deepEqual(readdirSync(box.home), []);
+  // 0.2.5 listed plain paths. Its Cline LICENSE goes with its skill, and its folders stay and are named.
+  assert.equal(box.run('setup', 'cline').status, 0);
+  const next = JSON.parse(box.read(receiptFile));
+  box.write(JSON.stringify({ files: next.files.map(item => item.path), dirs: next.dirs.map(item => item.path), users: next.users, claude: false }), receiptFile);
+  assert.match(box.run('status', 'cline').stdout, /Setup cannot prove it made these folders/);
+  const old = box.run('remove');
+  assert.equal(old.status, 0, old.stdout);
+  assert.doesNotMatch(old.stdout, /edited/);
+  assert.match(old.stdout, /Kept .*\.cline, because setup cannot prove it made this folder/);
+  assert.deepEqual(box.files(), []);
+  // A Claude Code profile that CLAUDE_CONFIG_DIR no longer points to is named, not forgotten.
+  box.write(JSON.stringify({ version: 2, files: [], dirs: [], users: {}, claude: { [box.path('old profile')]: { marketplace: true, plugin: true } } }), receiptFile);
+  assert.match(box.run('status', 'codex').stdout, /Setup added the SimplySay plugin in the Claude Code profile .*old profile/);
+  assert.match(box.run('remove', 'codex').stdout, /set CLAUDE_CONFIG_DIR to that folder and run "remove claude"/);
+  assert.ok(existsSync(box.path(receiptFile)));
 });
 
 test('remove uses the paths setup recorded, also after a folder setting changes', t => {
@@ -533,7 +567,7 @@ test('remove uses the paths setup recorded, also after a folder setting changes'
   box.env.CODEX_HOME = box.path('codex two');
   const old = box.run('remove');
   assert.equal(old.status, 0, old.stdout);
-  assert.match(old.stdout, /Kept these folders from version 0\.2\.5/);
+  assert.match(old.stdout, /Kept .*\.agents, because setup cannot prove it made this folder/);
   assert.deepEqual(box.files(), []);
   delete box.env.CODEX_HOME;
 });
@@ -769,10 +803,11 @@ test('Codex removal names a saved backup even if the second file fails', t => {
   const box = isolatedHome(t);
   const edited = configure('', 'enable').replace('# SimplySay', '# Mine');
   for (const name of ['AGENTS.override.md', 'AGENTS.md']) box.write(edited, `.codex/${name}`);
-  box.write('busy', '.codex/AGENTS.md.simplysay.tmp');
+  // A folder in the way of the staging file stops the second file.
+  mkdirSync(box.path('.codex/AGENTS.md.simplysay.tmp'));
   const result = box.run('remove', 'codex');
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /EEXIST.*AGENTS\.override\.md\.simplysay-backup/);
+  assert.match(result.stdout, /simplysay\.tmp exists.*AGENTS\.override\.md\.simplysay-backup/);
   assert.equal(box.read('.codex/AGENTS.override.md.simplysay-backup'), edited);
   assert.equal(box.read('.codex/AGENTS.md'), edited);
 });

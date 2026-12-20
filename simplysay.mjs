@@ -100,11 +100,13 @@ function editFile(path, transform) {
   // The staging file also excludes concurrent setup commands for this target.
   const temp = path + '.simplysay.tmp';
   let fd;
+  // Host setup holds setup.lock, so a staging file here was left by a run that stopped.
+  if (hostMode && lstatSync(temp, { throwIfNoEntry: false })?.isFile()) retry(() => unlinkSync(temp));
   try {
     fd = openSync(temp, 'wx', 0o600);
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
-    throw new Error(`Setup file exists (EEXIST). Wait for other setup commands to finish, then inspect ${temp} before removing it.`);
+    throw new Error(`${temp} exists. If no SimplySay command is running, inspect ${temp}, delete it and retry.`);
   }
   let renamed = false;
   try {
@@ -255,28 +257,33 @@ const lockPath = join(dirname(receiptPath), 'setup.lock');
 const emptyReceipt = () => ({ version: 2, files: [], dirs: [], users: {}, claude: {} });
 let receipt = emptyReceipt();
 let currentHost = null;
-let oldDirs = [];
 let hostMode = false;
+const strings = list => Array.isArray(list) && list.every(item => typeof item === 'string');
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+// Older receipts become the current shape. Version 0.2.4 and earlier kept none. Version 0.2.5 listed the files
+// it wrote as plain paths, with no folder identity and no Claude Code profile. Version 0.2.6 had no "done"
+// mark, but listed only files it had written. Folders without identity, and a plugin without a profile, stay.
+function migrate(data) {
+  if (object(data) && data.version === undefined && strings(data.files) && strings(data.dirs)) {
+    return { version: 2, files: data.files.map(path => ({ path, hosts: [], done: true })),
+      dirs: data.dirs.map(path => ({ path, id: null })), users: data.users ?? {}, claude: {} };
+  }
+  if (object(data) && data.version === 2 && Array.isArray(data.files)) {
+    data.files = data.files.map(item => object(item) && item.done === undefined ? { ...item, done: true } : item);
+  }
+  return data;
+}
 function loadReceipt() {
   const text = snapshot(receiptPath).text;
   receipt = emptyReceipt();
-  oldDirs = [];
   if (text === null) return;
   const bad = () => new Error(`${receiptPath} is not a valid SimplySay receipt. Fix or delete it, then retry.`);
   let data;
   try {
-    data = JSON.parse(text);
+    data = migrate(JSON.parse(text));
   } catch {
     throw bad();
   }
-  const strings = list => Array.isArray(list) && list.every(item => typeof item === 'string');
-  // Version 0.2.5 listed the files it wrote, but no folder identity and no Claude Code profile. Remove takes its
-  // files, but keeps its folders and plugin and lists them, because it cannot prove they are new.
-  if (data?.version === undefined && strings(data?.files) && strings(data?.dirs)) {
-    oldDirs = data.dirs;
-    data = { version: 2, files: data.files.map(path => ({ path, hosts: [], done: true })), dirs: [], users: data.users ?? {}, claude: {} };
-  }
-  const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!object(data) || data.version !== 2 || !Array.isArray(data.files) || !Array.isArray(data.dirs) ||
       !object(data.users) || !object(data.claude) ||
       !data.files.every(item => object(item) && typeof item.path === 'string' && strings(item.hosts) && typeof item.done === 'boolean') ||
@@ -338,6 +345,10 @@ function makeDir(path, made = receipt.dirs) {
 function removeDir(item) {
   try {
     checkLinks(item.path);
+    if (item.id === null && exists(item.path)) {
+      notes.push(`Kept ${item.path}, because setup cannot prove it made this folder. Delete it if it is empty and you do not need it.`);
+      return true;
+    }
     if (folderId(item.path) !== item.id) return true;
     if (readdirSync(item.path).length) return false;
     retry(() => rmdirSync(item.path));
@@ -393,6 +404,7 @@ function saveReceipt(made) {
     if (own.includes(item.path)) continue;
     if (removeDir(item)) receipt.dirs = receipt.dirs.filter(other => other !== item);
   }
+  notes.splice(0).forEach(note => console.log(note));
   const empty = !receipt.files.length && !Object.keys(receipt.claude).length && !Object.keys(receipt.users).length &&
     receipt.dirs.every(item => own.includes(item.path));
   if (empty) {
@@ -466,7 +478,7 @@ function removeLeftover(item) {
   });
   if (findBlock(text).state !== 'missing') return sharedFile(item.path, 'remove');
   forget(item.path);
-  throw new Error(`${item.path} was edited. Left it as it is.`);
+  return { note: unsure(item.path) };
 }
 const ownContent = (path, content, action) => current => {
   if (current !== null && current.replace(/\r\n/g, '\n') !== content && !signed(current)) {
@@ -935,10 +947,7 @@ function skillStatus(root, name) {
 }
 
 function runSkills(action, names, found) {
-  // A folder setup wrote before a setting such as CLINE_DIR changed is still in the receipt. Remove covers it.
-  const moved = action !== 'remove' ? [] : Object.keys(receipt.users).filter(folder => !skillRoots.some(root => root.folder === folder))
-    .map(folder => ({ folder, hosts: receipt.users[folder] }));
-  for (const { folder, hosts: readers } of [...skillRoots, ...moved]) {
+  for (const { folder, hosts: readers } of skillRoots) {
     const named = readers.filter(name => names.includes(name));
     if (names.length && !named.length) continue;
     const users = new Set(receipt.users[folder] ?? []);
@@ -1020,9 +1029,9 @@ function runHosts(action, names) {
   } finally {
     if (made) unlock(made);
   }
-  const kept = oldDirs.filter(exists);
-  if (action === 'remove' && kept.length) console.log(`Kept these folders from version 0.2.5, because it did not record which ones were new. Delete the empty ones if you do not need them: ${kept.join(', ')}`);
   if (action === 'status') {
+    const unproven = receipt.dirs.filter(item => item.id === null && exists(item.path)).map(item => item.path);
+    if (unproven.length) console.log(`Setup cannot prove it made these folders, so remove will keep them: ${unproven.join(', ')}`);
     if (exists(lockPath)) {
       process.exitCode = 1;
       console.log(lockMessage());
@@ -1075,28 +1084,60 @@ function runAll(action, names) {
     notes.splice(0).forEach(note => console.log(note));
   }
   currentHost = null;
-  if (action === 'remove') {
-    const removed = (names.length ? names : Object.keys(hosts)).filter(name => !failed.has(name));
-    const old = item => !names.length && !item.hosts.length && !item.path.startsWith(join(home, '.agents') + sep);
-    for (const item of receipt.files.filter(item => !visited.has(item.path) && (old(item) || item.hosts.some(name => removed.includes(name))))) {
-      const owners = item.hosts.filter(name => removed.includes(name)).join(', ') || 'setup';
-      const others = item.hosts.filter(name => !removed.includes(name));
-      if (others.length) {
-        item.hosts = others;
-        console.log(`${owners}: kept ${item.path}, because these hosts still use it: ${others.join(', ')}.`);
-        continue;
-      }
-      try {
-        removeLeftover(item);
-        console.log(`${owners}: also removed ${item.path}, from an earlier folder setting`);
-      } catch (error) {
-        process.exitCode = 1;
-        console.log(`${owners}: needs an action. ${error.message}`);
-      }
-    }
-  }
   const found = Object.fromEntries(Object.entries(hosts).map(([name, host]) => [name, Boolean(host.found())]));
   runSkills(action, names, found);
+  if (action === 'remove') removeListed(names, failed);
+  if (action !== 'setup') reportOldProfiles();
+}
+// Remove also takes what the receipt lists in places setup no longer uses, for example after CODEX_HOME,
+// GEMINI_CLI_HOME or CLINE_DIR changed. Files and skills folders that another host still uses stay.
+function removeListed(names, failed) {
+  const removed = (names.length ? names : Object.keys(hosts)).filter(name => !failed.has(name));
+  const ours = list => list.some(name => removed.includes(name)) || (!names.length && !list.length);
+  for (const item of receipt.files.filter(item => !visited.has(item.path) && ours(item.hosts))) {
+    const owners = item.hosts.filter(name => removed.includes(name)).join(', ') || 'setup';
+    const others = item.hosts.filter(name => !removed.includes(name));
+    if (others.length) {
+      item.hosts = others;
+      console.log(`${owners}: kept ${item.path}, because these hosts still use it: ${others.join(', ')}.`);
+      continue;
+    }
+    if (!exists(item.path)) {
+      forget(item.path);
+      continue;
+    }
+    try {
+      const result = removeLeftover(item);
+      console.log(result?.note ? `${owners}: ${result.note}` : `${owners}: also removed ${item.path}, from an earlier folder setting`);
+    } catch (error) {
+      process.exitCode = 1;
+      console.log(`${owners}: needs an action. ${error.message}`);
+    }
+  }
+  const current = skillRoots.map(root => root.folder);
+  for (const folder of Object.keys(receipt.users).filter(folder => !current.includes(folder))) {
+    const others = receipt.users[folder].filter(name => !removed.includes(name));
+    if (others.length) {
+      receipt.users[folder] = others;
+      continue;
+    }
+    delete receipt.users[folder];
+    for (const name of extraSkills) {
+      try {
+        if (changeSkill(folder, name, 'remove')) console.log(`Skill /${name} in ${folder}, from an earlier folder setting: removed`);
+      } catch (error) {
+        process.exitCode = 1;
+        console.log(`Skill /${name} in ${folder}: skipped. ${error.message}`);
+      }
+      notes.splice(0).forEach(note => console.log(note));
+    }
+  }
+}
+// A Claude Code profile in the receipt that CLAUDE_CONFIG_DIR no longer points to.
+function reportOldProfiles() {
+  for (const profile of Object.keys(receipt.claude).filter(profile => profile !== claudeHome)) {
+    console.log(`Setup added the SimplySay plugin in the Claude Code profile ${profile}. To remove it, set CLAUDE_CONFIG_DIR to that folder and run "remove claude".`);
+  }
 }
 
 const usage = `Usage: simplysay setup|status|remove [host...]
