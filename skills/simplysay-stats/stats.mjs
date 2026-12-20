@@ -729,7 +729,7 @@ export function settle(out, candidates, windows, latest = Infinity, { onlyCompar
   for (const item of decided) {
     if (item.automated || !item.decision.on || !load(item)) continue;
     for (const turn of replay(item)) {
-      const group = groups.get(key(turn)) ?? { first: Infinity, on: 0, newer: 0, window: 0, older: [] };
+      const group = groups.get(key(turn)) ?? { model: turn.model, first: Infinity, on: 0, newer: 0, window: 0, older: [] };
       if (Number.isFinite(turn.at) && turn.at <= latest) { group.first = Math.min(group.first, turn.at); group.on++; }
       groups.set(key(turn), group);
     }
@@ -739,6 +739,11 @@ export function settle(out, candidates, windows, latest = Infinity, { onlyCompar
   // (onlyCompared): with no such group, no chat without SimplySay is read at all. The result is the same; only the
   // counts of chats without SimplySay that no group uses are left out.
   if (onlyCompared) for (const [name, group] of groups) if (group.on < MIN_GROUP_WITH) groups.delete(name);
+  // A reader may also give a chat's models (chat.models) when it knows them without reading the chat. A chat whose
+  // models match no compared group adds nothing to any baseline, so it is not read. A turn without a model is
+  // "unknown", so a compared "unknown" group turns this off.
+  const models = new Set([...groups.values()].map(group => group.model ?? 'unknown'));
+  const useless = item => onlyCompared && Array.isArray(item.chat.models) && !models.has('unknown') && !item.chat.models.some(model => models.has(model));
   // Chats without SimplySay: every chat that may hold a turn inside a group's 30-day baseline window, or the 30 days
   // before it that the "already changing" check compares with, is read. Older ones are read newest last change first,
   // only while a group still lacks, among turns newer than every unread chat: 30 baseline turns (the baseline tops up
@@ -768,7 +773,7 @@ export function settle(out, candidates, windows, latest = Infinity, { onlyCompar
     };
     const older = [];
     for (const item of decided) {
-      if (item.automated || item.decision.on) continue;
+      if (item.automated || item.decision.on || useless(item)) continue;
       const { chat } = item;
       if (!Number.isFinite(chat.end) || !(chat.end < from) || family.get(chat.session) > 1) { if (load(item)) count(item); }
       else older.push(item);
@@ -966,7 +971,11 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
     const seen = new Set();
     if (v2) {
       const forkOf = sessionCols.has('fork_session_id');
-      const sessions = db.prepare(`select id, parent_id, directory, time_created, time_updated${forkOf ? ', fork_session_id' : ''} from session_v2`).all();
+      const modelCol = sessionCols.has('model');
+      const sessions = db.prepare(`select id, parent_id, directory, time_created, time_updated${forkOf ? ', fork_session_id' : ''}${modelCol ? ", json_extract(case when json_valid(model) then model end, '$.id') model" : ''} from session_v2`).all();
+      // The session's model is the model of every reply unless the chat recorded a model switch (checked on one real
+      // store: no session without a switch had a reply from another model). Then the model is unknown here.
+      const switched = new Set(modelCol ? db.prepare("select distinct session_id from session_message where type = 'model-switched'").all().map(row => row.session_id) : []);
       const rootOf = new Map(sessions.map(row => [row.id, row.fork_session_id ?? null]));
       const root = id => { const visited = new Set(); while (rootOf.get(id) && !visited.has(id)) { visited.add(id); id = rootOf.get(id); } return id; };
       const parts = ['message_id', 'ordinal', 'type', 'data'].every(col => tableColumns(db, 'session_part').has(col));
@@ -984,7 +993,8 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
         seen.add(session.id);
         if (session.parent_id || !(session.time_updated >= since)) continue;
         if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
-        candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss: mayMiss(session.time_created), recordedSure: session.time_created < OPENCODE_PLUGIN_FIRST,
+        candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss: mayMiss(session.time_created),
+          ...(typeof session.model === 'string' && session.model && !switched.has(session.id) ? { models: [session.model] } : {}), recordedSure: session.time_created < OPENCODE_PLUGIN_FIRST,
           events: () => {
             const events = [];
             for (const row of rows.iterate(session.id)) {

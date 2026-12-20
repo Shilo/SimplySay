@@ -2561,3 +2561,57 @@ test('OpenCode: chats without SimplySay are read only for a group with 5 or more
     assert.deepEqual([turns.filter(turn => turn.on).length, turns.filter(turn => !turn.on).length], [5, 40]);
   } finally { b.done(); }
 });
+
+// A store in the T3 Code OpenCode shape, with the session's model. Each chat: [id, minutes after ocDay, recorded
+// SimplySay, prompts, session model (null: none), reply model, a recorded model switch].
+function t3OpenCodeStore(file, chats, { sessionModel = true } = {}) {
+  mkdirSync(join(file, '..'), { recursive: true });
+  const db = new Database(file);
+  db.exec(`create table session_v2 (id text primary key, parent_id text, fork_session_id text, directory text, ${sessionModel ? 'model text, ' : ''}time_created integer, time_updated integer);
+    create table session_message (id text primary key, session_id text, type text, seq integer, time_created integer, time_updated integer, data text);
+    create table instruction_state (session_id text primary key, initial_values text, current_values text);
+    create table instruction_blob (hash text primary key, value text);`);
+  db.prepare('insert into instruction_blob values (?, ?)').run('h-on', `# Rules\n\n${MARK}`);
+  db.prepare('insert into instruction_blob values (?, ?)').run('h-off', '# Rules\n\nBe nice.');
+  const message = db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)');
+  for (const [id, minutes, on, prompts, model, replyModel, switched] of chats) {
+    const at = ocDay + minutes * 60e3;
+    if (sessionModel) db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)').run(id, null, null, '/work', model === null ? null : JSON.stringify({ id: model, providerID: 'p' }), at, at + 600e3);
+    else db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run(id, null, null, '/work', at, at + 600e3);
+    db.prepare('insert into instruction_state values (?, ?, ?)').run(id, JSON.stringify({ 'core/instructions': on ? 'h-on' : 'h-off' }), '{}');
+    let seq = 0;
+    if (switched) message.run(`${id}-sw`, id, 'model-switched', seq++, at, at, '{}');
+    for (let i = 0; i < prompts; i++) {
+      const time = at + (i + 1) * 1000;
+      message.run(`${id}-u${i}`, id, 'user', seq++, time, time, JSON.stringify({ text: `task ${i}` }));
+      message.run(`${id}-a${i}`, id, 'assistant', seq++, time + 1, time + 1, JSON.stringify({ model: { id: replyModel }, content: [{ type: 'text', text: words(on ? 40 : 100) }] }));
+    }
+  }
+  db.close();
+}
+
+test('OpenCode: the session model narrows the baseline read, and the result equals the full read', { skip: !Database && 'needs Node 22.15 or later' }, () => {
+  const b = box();
+  try {
+    const chats = [
+      ...many(6, i => [`on${i}`, 1000 + i, true, 1, 'm-a', 'm-a', false]), // 6 prompts with SimplySay on model A
+      ...many(10, i => [`a${i}`, 1100 + i, false, 1, 'm-a', 'm-a', false]), // its baseline
+      ...many(10, i => [`b${i}`, 1200 + i, false, 1, 'm-b', 'm-b', false]), // another model: not read
+      ['none', 1300, false, 1, null, 'm-a', false], // no session model: read
+      ['switch', 1301, false, 1, 'm-b', 'm-a', true], // a recorded switch: read
+    ];
+    const read = sessionModel => {
+      const file = join(b.home, `${sessionModel}.db`);
+      t3OpenCodeStore(file, chats, { sessionModel });
+      const out = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: b.home });
+      const turns = [];
+      for (const chat of out.chats) replayEvents('OpenCode', chat.events, -Infinity, turns, chat.session, chat.decision, chat.client);
+      return { sessions: out.chats.map(chat => chat.session.slice(9)).sort(), summary: summarize(turns.map(turn => ({ ...turn, host: 'OpenCode' }))) };
+    };
+    const narrow = read(true), full = read(false);
+    assert.ok(!narrow.sessions.some(id => id.startsWith('b')) && narrow.sessions.includes('none') && narrow.sessions.includes('switch'));
+    assert.ok(full.sessions.includes('b0'));
+    assert.deepEqual(narrow.summary.overall, full.summary.overall);
+    assert.equal(narrow.summary.overall.withoutCount, 12);
+  } finally { b.done(); }
+});
