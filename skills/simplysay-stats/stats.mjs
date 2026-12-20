@@ -861,17 +861,28 @@ export async function loadSqlite() {
   try { sqliteModule = (await import('node:sqlite')).DatabaseSync ?? null; } catch { sqliteModule = null; } finally { process.emitWarning = emit; }
   return sqliteModule;
 }
-// Reads only and never creates a file: always "immutable", so SQLite creates no -wal or -shm file and takes no lock.
-// A read-only connection would create them whenever they are missing, and an agent can delete them between a check
-// and the open (https://www.sqlite.org/wal.html#readonly). The price: changes still in a -wal file (an agent that is
-// running, or did not close cleanly) are not seen, and the Data list says so.
+// Reads only and never creates a file. While the agent runs, its newest chats are in the -wal file, and it keeps the
+// -wal and -shm files: then a read-only connection reads them too, with SQLite's shared read lock, which never blocks
+// the agent (https://www.sqlite.org/wal.html#readonly). An agent that runs for days (T3 Code keeps OpenCode running)
+// can keep most new chats there. Otherwise the open is "immutable": SQLite creates no -wal or -shm file and takes no
+// lock (a read-only connection would create them when they are missing). The price: changes left in a -wal file
+// without its -shm (an agent that did not close cleanly) are not seen, and the Data list says so.
+const walPending = file => fileTime(`${file}-wal`).size > 0;
 function openSqlite(Database, file) {
   regularFile(file); // a pipe would block the open
+  if (walPending(file) && fileTime(`${file}-shm`).size > 0) {
+    let db;
+    try {
+      db = new Database(file, { readOnly: true });
+      db.prepare('select count(*) from sqlite_master').get();
+      db.liveWal = true;
+      return db;
+    } catch (error) { debug(file, error); try { db?.close(); } catch { /* closed */ } }
+  }
   const url = pathToFileURL(file);
   url.search = '?immutable=1';
   return new Database(url, { readOnly: true });
 }
-const walPending = file => fileTime(`${file}-wal`).size > 0;
 // Opens a store for a reader, or records why it cannot be read.
 function openStore(out, Database, file) {
   let db;
@@ -879,7 +890,7 @@ function openStore(out, Database, file) {
     regularFile(file);
     db = openSqlite(Database, file);
     db.prepare('select count(*) from sqlite_master').get(); // a file that is not a database, or is damaged, fails here
-    if (walPending(file)) out.walUnread = true;
+    if (!db.liveWal && walPending(file)) out.walUnread = true;
     return db;
   } catch (error) { debug(file, error); try { db?.close(); } catch { /* closed */ } out.problem = dbProblem(error); return null; }
 }
@@ -889,7 +900,8 @@ const tableColumns = (db, table) => { try { return new Set(db.prepare(`select na
 // loaded: instruction_state maps keys such as core/instructions to hashes of values in instruction_blob. The
 // core/instructions value is a JSON array of { path, content }; setup 0.2.12 and later adds SimplySay as
 // <OpenCode config folder>/simplysay.md, so that exact path, or SimplySay in any recorded text, means on. The older
-// SimplySay plugin adds its text without a record, so while its file exists a recorded chat without SimplySay is unknown.
+// SimplySay plugin adds its text without a record, so while its file exists, or before setup's first install that is not
+// "fresh" (the plugin may have come before it), a recorded chat without SimplySay is unknown.
 // Child sessions (subagents) are left out; a fork is the same chat as its source, and its copied turns are counted once.
 // Since version 2.4 an assistant step's content parts can live in session_part. Chats only in the older tables
 // (session, message, part) record no instructions; synthetic and ignored text parts are not read.
@@ -909,7 +921,13 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
     if (!v2 && !v1) { out.problem = 'unknown format'; return out; }
     out.found = true;
     const target = join(configHome, 'opencode', 'simplysay.md');
-    const mayMiss = existsSync(join(configHome, 'opencode', 'plugins', 'simplysay.js'));
+    const plugin = existsSync(join(configHome, 'opencode', 'plugins', 'simplysay.js'));
+    // Setup's first recorded install that is not "fresh" may follow an older setup's plugin, which left no record and
+    // no times. So before that install a recorded chat without SimplySay is unknown, not "without", even after another
+    // chat recorded SimplySay (from a project file, say): the plugin may have added it to every chat.
+    const first = windows?.periods?.[0];
+    const pluginBefore = first && !windows.fresh ? first.from : -Infinity;
+    const mayMiss = at => plugin || !(at >= pluginBefore);
     const states = new Map(); // session id -> SimplySay recorded (true or false)
     if (v2 && ['session_id', 'initial_values', 'current_values'].every(col => stateCols.has(col)) && ['hash', 'value'].every(col => blobCols.has(col))) {
       const blob = db.prepare('select value from instruction_blob where hash = ?');
@@ -955,7 +973,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
         seen.add(session.id);
         if (session.parent_id || !(session.time_updated >= since)) continue;
         if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
-        candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss,
+        candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss: mayMiss(session.time_created),
           events: () => {
             const events = [];
             for (const row of rows.iterate(session.id)) {
@@ -1222,7 +1240,7 @@ export function readCursorCli({ home, Database, since, list, roots, windows , la
     if (!(updated >= since)) continue;
     let db;
     try { db = openSqlite(Database, join(folder, 'store.db')); } catch (error) { debug(folder, error); out.skipped++; continue; } // one chat's store
-    if (walPending(join(folder, 'store.db'))) out.walUnread = true;
+    if (!db.liveWal && walPending(join(folder, 'store.db'))) out.walUnread = true;
     try {
       const meta = JSON.parse(Buffer.from(String(db.prepare("select value from meta where key = '0'").get()?.value ?? ''), 'hex').toString('utf8'));
       if (meta?.subagentInfo) continue;

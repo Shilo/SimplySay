@@ -1,7 +1,7 @@
 // Checks the stats command on small fake logs written here. It never reads real chats.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as zlib from 'node:zlib';
 import { tmpdir } from 'node:os';
@@ -879,7 +879,13 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     const later = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 8 * 60e3, to: null }] }, configHome: b.home });
     const byId = id => later.chats.find(chat => chat.session === `opencode:${id}`)?.decision;
     assert.deepEqual(byId('off5'), { on: false }); // started after the install: recorded, so not estimated
-    assert.deepEqual(byId('off0'), { on: false }); // after the first recorded chat with SimplySay: recorded, so off
+    // Before that install (not fresh), the older plugin may have added SimplySay without a record: unknown, even after a
+    // recorded chat with SimplySay (the owner's case: a plugin install, then setup moved SimplySay to "instructions").
+    assert.equal(byId('off0'), undefined);
+    assert.equal(later.notSplit, true);
+    // With a fresh first install (no SimplySay before it), the recorded chat is off.
+    const fresh = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 8 * 60e3, to: null }], fresh: true }, configHome: b.home });
+    assert.deepEqual(fresh.chats.find(chat => chat.session === 'opencode:off0')?.decision, { on: false });
     assert.deepEqual(byId('on0'), { on: true });
     // Setup 0.2.12 records SimplySay as <config>/opencode/simplysay.md: the path alone shows it.
     const paths = join(b.home, 'paths.db');
@@ -1457,14 +1463,14 @@ test('Review 4, item 10 and 11: SQLite stores are read without creating files; a
     const windows = { periods: [{ from: 0, to: null }] };
     assert.equal(readKiro({ file, Database, since: -Infinity, roots: [], windows }).chats.length, 1);
     assert.deepEqual(listing(folder), before);
-    // While the agent runs: its -wal and -shm files exist. The store is still opened immutable (a read-only open could
-    // recreate them if the agent deletes them first), so rows only in the -wal file are not seen, and that is named.
+    // While the agent runs: its -wal and -shm files exist, so a read-only open reads the rows still in the -wal file too
+    // (an agent that runs for days keeps new chats there), and creates no file.
     const live = kiroStore(file, [{ cwd: '/work/b', turns: [['Two.', 10]] }], { wal: true, keep: true });
     try {
       const running = listing(folder);
       assert.deepEqual(running, ['data.sqlite3', 'data.sqlite3-shm', 'data.sqlite3-wal']);
       const live2 = readKiro({ file, Database, since: -Infinity, roots: [], windows });
-      assert.deepEqual([live2.chats.length, live2.walUnread], [1, true]);
+      assert.deepEqual([live2.chats.length, live2.walUnread], [2, undefined]);
       assert.deepEqual(listing(folder), running);
       // Round 5: the -shm file is gone (the agent was closing) while the -wal file is left: still nothing is created.
       try { rmSync(join(folder, 'data.sqlite3-shm'), { force: true }); } catch { /* Windows keeps it while the writer is open */ }
@@ -2432,4 +2438,86 @@ test('Review 9: a kept shared file keeps an install period; forks inherit only S
   read.clear();
   settle({ chats: [], notSplit: false, skipped: 0 }, [...future, ...old, chat('on', on)], { periods: [{ from: on - 1000, to: on + 864e5 }], fresh: true });
   assert.ok(!read.has('old0'));
+});
+
+test('OpenCode: while the agent runs, chats still in its -wal file are read, and no file is created', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
+  const b = box();
+  try {
+    const file = join(b.home, '.local', 'share', 'opencode', 'opencode.db');
+    openCodeStore(file, [{ id: 'on0', instructions: 'h-on', prompts: 1, words: 40 }]);
+    const read = () => readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: b.home });
+    // Closed agent, no -wal file: read as before.
+    assert.equal(read().chats.length, 1);
+    assert.ok(!existsSync(file + '-wal') && !existsSync(file + '-shm'));
+    // The agent runs: WAL mode, a new chat not yet checkpointed into the main file.
+    const agent = new Database(file);
+    try {
+      agent.exec('pragma journal_mode = wal; pragma wal_autocheckpoint = 0;');
+      agent.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)').run('live', 'p', null, null, '/work', day + 864e5, day + 864e5 + 1e6);
+      agent.prepare('insert into instruction_state values (?, ?, ?)').run('live', JSON.stringify({ 'core/instructions': 'h-on' }), '{}');
+      agent.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)').run('liveu', 'live', 'user', 0, day + 864e5, day + 864e5, JSON.stringify({ text: 'task' }));
+      agent.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)').run('livea', 'live', 'assistant', 1, day + 864e5 + 1, day + 864e5, JSON.stringify({ model: { id: 'deepseek-v4.1-flash' }, content: [{ type: 'text', text: words(30) }] }));
+      assert.ok(statSync(file + '-wal').size > 0 && existsSync(file + '-shm'));
+      const live = read();
+      assert.deepEqual(live.chats.map(chat => chat.session).sort(), ['opencode:live', 'opencode:on0']);
+      assert.equal(live.walUnread, undefined);
+      assert.deepEqual(live.chats.find(chat => chat.session === 'opencode:live').decision, { on: true });
+    } finally { agent.close(); }
+  } finally { b.done(); }
+});
+
+test('OpenCode through T3 Code: the global simplysay.md marks a chat in any project; agent-started chats and chats before a non-fresh install are left out', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
+  const b = box();
+  try {
+    // The shape of a T3 Code OpenCode store (column and key names as found; no real text).
+    const config = join(b.home, '.config');
+    const file = join(b.home, '.local', 'share', 'opencode', 'opencode.db');
+    mkdirSync(join(file, '..'), { recursive: true });
+    const db = new Database(file);
+    db.exec(`create table session_v2 (id text primary key, project_id text, workspace_id text, parent_id text, fork_session_id text, fork_boundary text, slug text, directory text, path text, title text, version text, agent text, model text, time_created integer, time_updated integer, time_archived integer);
+      create table session_message (id text primary key, session_id text, type text, seq integer, time_created integer, time_updated integer, data text);
+      create table session_part (message_id text, session_id text, ordinal integer, type text, call_id text, time_created integer, time_updated integer, data text);
+      create table instruction_state (session_id text primary key, epoch_start integer, through_seq integer, initial_values text, current_values text);
+      create table instruction_blob (hash text primary key, value text);`);
+    const global = join(config, 'opencode', 'simplysay.md');
+    const blob = db.prepare('insert into instruction_blob values (?, ?)');
+    blob.run('i-simplysay-repo', JSON.stringify([{ path: global, content: `# SimplySay\n\n${MARK}` }, { path: '/src/SimplySay/AGENTS.md', content: `${MARK}` }]));
+    blob.run('i-other-project', JSON.stringify([{ path: global, content: `# SimplySay\n\n${MARK}` }, { path: '/src/other/AGENTS.md', content: 'Be nice.' }]));
+    blob.run('i-before', JSON.stringify([{ path: '/src/other/AGENTS.md', content: 'Be nice.' }]));
+    blob.run('i-before-repo', JSON.stringify([{ path: '/src/SimplySay/AGENTS.md', content: `${MARK}` }]));
+    for (const key of ['codemode', 'skill-guidance', 'date', 'environment', 't3']) blob.run(`h-${key}`, `${key} text`);
+    const install = day + 10 * 864e5;
+    const session = (id, at, dir, instructions, firstPrompt, model = 'deepseek-v4.1-flash') => {
+      db.prepare('insert into session_v2 (id, project_id, directory, title, agent, model, time_created, time_updated) values (?, ?, ?, ?, ?, ?, ?, ?)').run(id, 'p', dir, 'title', 'build', JSON.stringify({ id: model, providerID: 'opencode-go' }), at, at + 600e3);
+      db.prepare('insert into instruction_state values (?, ?, ?, ?, ?)').run(id, 0, 9, JSON.stringify({ 'core/codemode': 'h-codemode', 'core/skill-guidance': 'h-skill-guidance', 'core/instructions': instructions, 'core/date': 'h-date', 'core/environment': 'h-environment', 'api/t3-code': 'h-t3' }), '{}');
+      const message = db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)');
+      let seq = 0;
+      message.run(`${id}-s`, id, 'system', seq++, at, at, JSON.stringify({ text: 'system text', time: { created: at } }));
+      for (let i = 0; i < 3; i++) {
+        const t = at + (i + 1) * 60e3;
+        message.run(`${id}-u${i}`, id, 'user', seq++, t, t, JSON.stringify({ text: i ? `next ${i}` : firstPrompt, time: { created: t } }));
+        message.run(`${id}-a${i}`, id, 'assistant', seq++, t + 1, t + 1, JSON.stringify({ agent: 'build', model: { id: model, providerID: 'opencode-go' }, content: [{ type: 'reasoning', text: words(300), native: {}, time: {} }, { type: 'tool', id: 't', name: 'bash', state: {}, executed: true, time: {} }], finish: 'tool-calls', cost: 0, tokens: {}, time: {}, snapshot: {}, rawFinish: 'x' }));
+        message.run(`${id}-b${i}`, id, 'assistant', seq++, t + 2, t + 2, JSON.stringify({ agent: 'build', model: { id: model, providerID: 'opencode-go' }, content: [{ type: 'text', text: words(40) }], finish: 'stop', cost: 0, tokens: {}, time: {}, snapshot: {}, rawFinish: 'x' }));
+        message.run(`${id}-i${i}`, id, 'idle', seq++, t + 3, t + 3, JSON.stringify({ time: { created: t + 3 } }));
+      }
+    };
+    session('repo', install + 3600e3, '/src/SimplySay', 'i-simplysay-repo', 'Fix the bug.');
+    session('other', install + 7200e3, '/src/other', 'i-other-project', 'Add a test.');
+    session('agent', install + 9000e3, '/src/other', 'i-other-project', '[T3 Code: the agent in T3 thread "x" sent this message]');
+    // Before the install: a chat in the SimplySay repo records SimplySay from its AGENTS.md, then a chat elsewhere records
+    // none. The older plugin may still have added SimplySay to that one, so it is unknown, not "without".
+    session('early', install - 2 * 864e5, '/src/SimplySay', 'i-before-repo', 'Early work.');
+    session('before', install - 864e5, '/src/other', 'i-before', 'Old work.');
+    db.close();
+    const receipt = { periods: [{ from: install, to: null }], fresh: false };
+    const out = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: receipt, configHome: config });
+    const turns = [];
+    for (const chat of out.chats) replayEvents('OpenCode', chat.events, -Infinity, turns, chat.session, chat.decision, chat.client);
+    // Both person chats count as "with" (the other project only through the global file); each prompt is one turn
+    // with the final text only; the agent-started chat and the chat before the install are left out.
+    assert.deepEqual([...new Set(turns.map(turn => turn.session))].sort(), ['opencode:early', 'opencode:other', 'opencode:repo']);
+    assert.ok(turns.every(turn => turn.on && turn.model === 'deepseek-v4.1-flash' && turn.read === 40 && turn.tools === 1));
+    assert.equal(turns.length, 9);
+    assert.equal(out.notSplit, true); // the chat before the install
+  } finally { b.done(); }
 });
