@@ -578,6 +578,7 @@ function runHosts(action, names) {
 }
 
 const usage = `Usage: simplysay setup|status|remove [host...]
+       simplysay stats [--days <number>]
        node simplysay.mjs print
        node simplysay.mjs enable|disable <instruction-file>
        node simplysay.mjs install <skills-directory> [--replace <SHA-256>]
@@ -591,6 +592,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     if (action === '--help' && path === undefined) console.log(usage);
     else if (['setup', 'status', 'remove'].includes(action)) runHosts(action, process.argv.slice(3));
     else if (action === 'print' && path === undefined) console.log(instructions);
+    else if (action === 'stats') console.log((await import('./skills/simplysay-stats/stats.mjs')).main(process.argv.slice(3)));
     else if (['enable', 'disable'].includes(action) && path && !extra.length) {
       console.log(`${update(resolve(path), action)} in ${path}`);
     } else if (['install', 'uninstall'].includes(action) && path && !path.startsWith('-')) {

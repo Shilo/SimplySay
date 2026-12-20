@@ -1,0 +1,11 @@
+---
+name: simplysay-stats
+description: Shows an estimate of how much less you read with SimplySay, from your local chat history. Use only when the person types /simplysay-stats.
+disable-model-invocation: true
+---
+
+A local script read the chat history on this computer and printed this result. Nothing was saved or sent.
+
+!`node "${CLAUDE_SKILL_DIR}/stats.mjs"`
+
+Show the result above to the person exactly as it is, in a text block. Add nothing before or after it.
