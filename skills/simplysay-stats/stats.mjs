@@ -1909,15 +1909,23 @@ export async function main(args = process.argv.slice(2)) {
     else if (args[i] === '--format' && ['text', 'md'].includes(args[i + 1])) format = args[++i];
     else throw Object.assign(new Error(usage), { usage: true });
   }
-  const found = await collect({ days });
-  return render(found, summarize(found.turns), { format });
+  // Also when run as "simplysay stats": a failure gives one short line, never a raw error.
+  try {
+    const found = await collect({ days });
+    return render(found, summarize(found.turns), { format });
+  } catch (error) {
+    if (process.env.SIMPLYSAY_STATS_DEBUG === '1') process.stderr.write(`simplysay-stats: ${error?.stack ?? error}\n`);
+    process.exitCode = 1;
+    return FAILED;
+  }
 }
+const FAILED = 'The chat history could not be read. Run the command again with --debug for details.';
 
 // The person sees one short line for a failure; the cause and stack go to stderr only with --debug.
 const fail = error => {
   if (process.env.SIMPLYSAY_STATS_DEBUG === '1') process.stderr.write(`simplysay-stats: ${error?.stack ?? error}\n`);
   if (error?.usage) console.error(error.message);
-  else console.log('The chat history could not be read. Run the command again with --debug for details.');
+  else console.log(FAILED);
   process.exitCode = error?.usage ? 2 : 1;
 };
 if (isMainThread && process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

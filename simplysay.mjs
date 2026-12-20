@@ -1403,7 +1403,7 @@ function reportOldProfiles() {
 }
 
 const usage = `Usage: simplysay setup|status|remove [host...]
-       simplysay stats [--days <number>] [--format text|md]
+       simplysay stats [--days <number>] [--format text|md] [--debug]
        node simplysay.mjs print
        node simplysay.mjs enable|disable <instruction-file>
        node simplysay.mjs install <skills-directory> [--replace <SHA-256>]
