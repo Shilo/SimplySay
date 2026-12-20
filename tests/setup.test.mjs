@@ -513,6 +513,20 @@ test('ownership needs evidence: same-text files stay, and setup records each cha
   assert.match(status.stdout, /Not on setup's list, maybe from an older version: .*\.agents.skills.shorter.SKILL\.md.*\.codex.AGENTS\.md/);
 });
 
+test('a run that stopped leaves staging files and second links, which the next run cleans up', t => {
+  const box = isolatedHome(t);
+  mkdirSync(box.path('.codex'));
+  assert.equal(box.run('setup', 'codex').status, 0);
+  // A staging file in a skills folder, and a second link to the receipt and to AGENTS.md.
+  box.write('partial', '.agents/skills/shorter/SKILL.md.simplysay.tmp');
+  for (const file of [receiptFile, '.codex/AGENTS.md']) linkSync(box.path(file), box.path(file + '.simplysay.tmp'));
+  assert.match(box.run('status', 'codex').stderr, /without hard links: .*setup\.json/);
+  assert.equal(box.run('setup', 'codex').status, 0);
+  assert.equal(box.run('status', 'codex').status, 0);
+  assert.equal(box.run('remove').status, 0);
+  assert.deepEqual(readdirSync(box.home), ['.codex']);
+});
+
 test('receipts from versions 0.2.5 and 0.2.6 still work', t => {
   const box = isolatedHome(t);
   // 0.2.6 wrote no "done" mark. Those files were all written by setup.
@@ -531,7 +545,7 @@ test('receipts from versions 0.2.5 and 0.2.6 still work', t => {
   const old = box.run('remove');
   assert.equal(old.status, 0, old.stdout);
   assert.doesNotMatch(old.stdout, /edited/);
-  assert.match(old.stdout, /Kept .*\.cline, because setup cannot prove it made this folder/);
+  assert.match(old.stdout, /Kept \d+ folders, because setup cannot prove it made them\. .*: .*\.cline$/m);
   assert.deepEqual(box.files(), []);
   // A Claude Code profile that CLAUDE_CONFIG_DIR no longer points to is named, not forgotten.
   box.write(JSON.stringify({ version: 2, files: [], dirs: [], users: {}, claude: { [box.path('old profile')]: { marketplace: true, plugin: true } } }), receiptFile);
@@ -567,7 +581,7 @@ test('remove uses the paths setup recorded, also after a folder setting changes'
   box.env.CODEX_HOME = box.path('codex two');
   const old = box.run('remove');
   assert.equal(old.status, 0, old.stdout);
-  assert.match(old.stdout, /Kept .*\.agents, because setup cannot prove it made this folder/);
+  assert.match(old.stdout, /Kept \d+ folders, because setup cannot prove it made them\. .*\.agents/);
   assert.deepEqual(box.files(), []);
   delete box.env.CODEX_HOME;
 });

@@ -73,7 +73,7 @@ export function configure(original, action) {
 function snapshot(path) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (stat?.isSymbolicLink()) throw new Error('Symbolic link. Use the original instruction file instead.');
-  if (stat && (!stat.isFile() || stat.nlink > 1)) throw new Error('Expected a regular file without hard links.');
+  if (stat && (!stat.isFile() || stat.nlink > 1)) throw new Error(`Expected a regular file without hard links: ${path}.`);
   const bytes = stat ? readFileSync(path) : null;
   const text = bytes?.toString('utf8') ?? null;
   if (bytes && (!Buffer.from(text).equals(bytes) || text.includes('\0'))) {
@@ -342,11 +342,12 @@ function makeDir(path, made = receipt.dirs) {
   }
 }
 // Delete a folder setup made only if it is empty, is not reached through a link, and is still the same folder.
+const unproven = [];
 function removeDir(item) {
   try {
     checkLinks(item.path);
     if (item.id === null && exists(item.path)) {
-      notes.push(`Kept ${item.path}, because setup cannot prove it made this folder. Delete it if it is empty and you do not need it.`);
+      unproven.push(item.path);
       return true;
     }
     if (folderId(item.path) !== item.id) return true;
@@ -373,6 +374,14 @@ function lockMessage() {
   return running
     ? `Another setup or remove is running (process ${pid}). Wait for it to finish, then retry.`
     : `A setup or remove stopped without finishing and left ${lockPath}. If no setup is running, delete that file and retry.`;
+}
+// A run that stopped can leave a staging file next to a file, which may also be a second link to it.
+// Inside the lock, no other run uses it, so it goes.
+function cleanStaging(path) {
+  const temp = path + '.simplysay.tmp';
+  if (!lstatSync(temp, { throwIfNoEntry: false })?.isFile()) return;
+  checkLinks(temp);
+  retry(() => unlinkSync(temp));
 }
 // One setup or remove at a time. A second one stops before it reads the receipt.
 function lock() {
@@ -404,7 +413,10 @@ function saveReceipt(made) {
     if (own.includes(item.path)) continue;
     if (removeDir(item)) receipt.dirs = receipt.dirs.filter(other => other !== item);
   }
-  notes.splice(0).forEach(note => console.log(note));
+  // One line for all kept folders, naming only the outermost ones.
+  const tops = unproven.filter(path => !unproven.some(other => other !== path && inside(path, other)));
+  if (unproven.length) console.log(`Kept ${unproven.length} folders, because setup cannot prove it made them. Delete them if they are empty and you do not need them: ${tops.join(', ')}`);
+  unproven.length = 0;
   const empty = !receipt.files.length && !Object.keys(receipt.claude).length && !Object.keys(receipt.users).length &&
     receipt.dirs.every(item => own.includes(item.path));
   if (empty) {
@@ -1022,7 +1034,19 @@ function runHosts(action, names) {
   hostMode = true;
   const made = action === 'status' ? null : lock();
   try {
+    if (made) cleanStaging(receiptPath);
     loadReceipt();
+    if (made) {
+      receipt.files.forEach(item => cleanStaging(item.path));
+      for (const folder of [...skillRoots.map(root => root.folder), ...oldSkillRoots, ...Object.keys(receipt.users)]) {
+        for (const name of extraSkills) {
+          const skillFolder = join(folder, name);
+          if (!folderId(skillFolder)) continue;
+          checkLinks(skillFolder);
+          listFiles(skillFolder).filter(file => file.endsWith('.simplysay.tmp')).forEach(file => cleanStaging(join(skillFolder, file.slice(0, -'.simplysay.tmp'.length))));
+        }
+      }
+    }
     if (made) receipt.dirs.push(...made.filter(item => !receipt.dirs.some(other => other.path === item.path)));
     runAll(action, names);
     if (made) saveReceipt(made);
