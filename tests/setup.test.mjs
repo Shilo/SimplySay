@@ -588,6 +588,19 @@ test('Gemini CLI and Antigravity share one file, which stays until both are remo
   assert.match(installs().gemini[0].removed, /^\d{4}-/);
   assert.match(installs().antigravity[0].removed, /^\d{4}-/);
   box.run('remove');
+  // Gemini CLI moves to a new home and is set up there. Removing Antigravity then keeps Gemini's period open.
+  assert.equal(box.run('setup', 'gemini', 'antigravity', 'copilot').status, 0);
+  box.run('remove', 'gemini');
+  box.env.GEMINI_CLI_HOME = box.path('gemini two');
+  box.run('setup', 'gemini');
+  delete box.env.GEMINI_CLI_HOME;
+  box.run('remove', 'antigravity');
+  assert.equal(installs().gemini.at(-1).removed, null);
+  assert.ok(box.read('gemini two/.gemini/GEMINI.md').includes(instructions));
+  box.env.GEMINI_CLI_HOME = box.path('gemini two');
+  box.run('remove');
+  delete box.env.GEMINI_CLI_HOME;
+  assert.deepEqual(readdirSync(box.home), []);
   assert.deepEqual(readdirSync(box.home), []);
 });
 

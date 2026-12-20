@@ -510,6 +510,14 @@ export default {
   return text + '// simplysay:' + hashOf(text) + '\n';
 }
 
+// True if another file setup wrote for this host still holds SimplySay, for example after Gemini CLI was set up
+// again under a new GEMINI_CLI_HOME. Then its install period stays open.
+function stillServed(host, except) {
+  return receipt.files.some(item => item.path !== except && item.done && item.hosts.includes(host) && (() => {
+    const text = snapshot(item.path).text;
+    return text !== null && (signed(text) || findBlock(text).state !== 'missing');
+  })());
+}
 // Gemini CLI and Antigravity can share one file. Remove keeps it while another host that setup covered uses it.
 const visited = new Set();
 function changeHostFile(path, action, transform) {
@@ -525,7 +533,7 @@ function changeHostFile(path, action, transform) {
   }
   if (action === 'remove') {
     const changed = exists(path) && editFile(path, transform);
-    for (const name of fileEntry(path)?.kept ?? []) markInstall(name, 'remove');
+    for (const name of fileEntry(path)?.kept ?? []) if (!stillServed(name, path)) markInstall(name, 'remove');
     forget(path);
     return changed;
   }
