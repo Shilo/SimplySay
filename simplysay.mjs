@@ -1308,8 +1308,23 @@ function untrackedFiles() {
     return text !== null && (signed(text) || findBlock(text).state !== 'missing' || cursorFiles.some(([own]) => own === path));
   });
 }
+// Fresh only if nothing of SimplySay was there for the host at the START of this run. Checked for all hosts
+// first, because hosts can share a file: Gemini CLI may write ~/.gemini/GEMINI.md before Antigravity's turn.
+function freshAtStart(action, names) {
+  const fresh = {};
+  if (action !== 'setup') return fresh;
+  for (const [name, host] of Object.entries(hosts)) {
+    if (names.length && !names.includes(name)) continue;
+    if (receipt.installs[name] || receipt.files.some(item => item.hosts.includes(name))) continue;
+    try {
+      fresh[name] = name === 'claude' || host.status() === missing;
+    } catch {}
+  }
+  return fresh;
+}
 function runAll(action, names) {
   const failed = new Set();
+  const startFresh = freshAtStart(action, names);
   for (const [name, host] of Object.entries(hosts)) {
     if (names.length && !names.includes(name)) continue;
     currentHost = name;
@@ -1323,15 +1338,9 @@ function runAll(action, names) {
         if (result === missing && absent) result = null;
       } else if (action === 'setup' && absent) result = null;
       else {
-        // Fresh only if nothing of SimplySay was there for this host before this run.
         claudeFresh = false;
         keptShared = false;
-        let fresh = false;
-        if (action === 'setup' && !receipt.installs[name] && !receipt.files.some(item => item.hosts.includes(name))) {
-          try {
-            fresh = name === 'claude' || host.status() === missing;
-          } catch {}
-        }
+        let fresh = Boolean(startFresh[name]);
         result = host.change(action);
         if (name === 'claude') fresh &&= claudeFresh;
         setupFresh = fresh;

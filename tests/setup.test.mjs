@@ -548,6 +548,12 @@ test('a first install period is fresh only if setup found no SimplySay for that 
   box.run('setup', 'codex', 'copilot');
   assert.equal(installs().codex[0].fresh, undefined);
   assert.equal(installs().copilot[0].fresh, true);
+  box.run('remove');
+  // Gemini CLI writes the shared GEMINI.md first. Antigravity had no SimplySay at the start of the run, so it is fresh too.
+  box.write('', '.gemini/GEMINI.md');
+  box.run('setup', 'gemini', 'antigravity');
+  assert.equal(installs().gemini[0].fresh, true);
+  assert.equal(installs().antigravity[0].fresh, true);
 });
 
 test('the shared skills folder stays until the last host that uses it is removed', t => {
