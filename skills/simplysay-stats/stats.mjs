@@ -757,11 +757,11 @@ const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).
 // Details use the summary's measure: the reading time that remains, 100 − the percent of words saved.
 const readingTime = percent => Number.isFinite(percent) ? `${100 - Math.round(percent)}%` : 'more';
 
-// The layout: a title, one bar for the reading time that remains, two bold bullets (that reading time and the time saved),
-// then two short lists, "Reading time" (the range and each agent) and "Details" (what was read, warnings). Each line
+// The layout: a bold title with the main result (the time saved), one bar with the reading time that remains, then
+// two short lists, "Reading time" (the range and each agent) and "Details" (what was counted, warnings). Each line
 // shows only when it applies, as "Label: value" with no final period. Blank lines keep each part on its own line in
-// every Markdown renderer. --format md makes the title, bullets and list titles bold and fences the bar; plain
-// text is the same without them, wrapped at 72 characters.
+// every Markdown renderer. --format md makes the title and list titles bold and fences the bar; plain text is the
+// same without them, wrapped at 72 characters.
 const BAR = 20;
 const WIDTH = 72;
 export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
@@ -771,17 +771,17 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
   const cell = unicode ? '█' : '#';
   const overall = summary.overall;
   const enough = overall && overall.count >= MIN_WITH && overall.sessions >= MIN_SESSIONS;
-  const parts = [bold('SimplySay')];
+  const parts = [];
   const reading = []; // "Reading time": the range and one line per agent
-  const details = []; // "Details": what was read, what was not, and warnings
+  const details = []; // "Details": what was counted, what was not, and warnings
   const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
 
-  if (!read.length) parts.push('No chat history found for Claude Code or Codex.');
-  else if (!summary.total) parts.push(`No chats to count yet${inDays}.`);
+  if (!read.length) parts.push(bold('No chat history found for Claude Code or Codex'));
+  else if (!summary.total) parts.push(bold(`No chats to count yet${inDays}`));
   else if (!enough) {
-    parts.push(`${bold('Not enough data yet')} for an estimate${inDays}.`);
+    parts.push(bold('Not enough data yet'));
     if (summary.withCount && !summary.withoutCount) parts.push('There are no chats without SimplySay left to compare with.');
-    else parts.push(`So far: ${plural(overall?.count ?? 0, 'comparable prompt')} in ${plural(overall?.sessions ?? 0, 'chat')} with SimplySay. It needs ${MIN_WITH} prompts in ${MIN_SESSIONS} chats.`);
+    else parts.push(`So far${inDays}: ${plural(overall?.count ?? 0, 'comparable prompt')} in ${plural(overall?.sessions ?? 0, 'chat')} with SimplySay. It needs ${MIN_WITH} prompts in ${MIN_SESSIONS} chats.`);
   } else {
     const { count, withWords, withoutWords, withoutCount, low, high } = overall;
     const ranged = low != null && high != null && Math.round(low) !== Math.round(high);
@@ -789,28 +789,25 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     const lo = Math.round(low), hi = Math.round(high);
     const clear = ranged ? lo >= 1 || hi <= -1 : true;
     const saving = clear && Number.isFinite(overall.percent) && point >= 1;
-    // The bar shows the reading time that remains: round(20 × remaining ÷ 100) cells, the rest spaces, which keep the
-    // width of a full cell in every monospace font. With more words it is full, and the bullet keeps the true percent.
     const remaining = withoutWords > 0 ? 100 - point : withWords > 0 ? Infinity : 100;
-    const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
-    const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}]`;
-    parts.push(md ? ['```', bar, '```'].join('\n') : bar);
-    // The first bullet is the point estimate. The time assumes every word is read (see the docs).
-    let first;
-    if (!clear) first = 'No clear change in reading time';
-    else if (!Number.isFinite(remaining)) first = 'More reading time';
-    else first = `${remaining}% reading time`;
-    const bullets = [bold(first)];
-    // Time only when the saving is clear, and not for chats mostly in Chinese, Japanese or Thai: the reading rates are for English.
+    const label = Number.isFinite(remaining) ? `${remaining}% reading time` : 'More reading time';
+    // The title is the time saved, read at 238 words a minute (see the docs). No time when the change is unclear, or
+    // for chats mostly in Chinese, Japanese or Thai, because the reading rate is for English: then the title is the percent.
     const saved = (withoutWords - withWords) * count;
     const time = duration(Math.abs(saved) / READING_RATE).replace(/^./, c => c.toUpperCase());
-    if (clear && summary.cjkShare < 0.5) {
-      if (saving) bullets.push(bold(`${time} saved`));
-      else if (saved < 0 && remaining > 100) bullets.push(bold(`${time} more reading`));
-    }
-    // "likely" in the range line labels the result as an estimate; with no range, the last bullet says it.
-    if (!ranged) bullets[bullets.length - 1] += ' (estimate)';
-    parts.push(bullets.map(line => `- ${line}`).join('\n'));
+    const english = summary.cjkShare < 0.5;
+    let title;
+    if (!clear) title = 'No clear change in reading time';
+    else if (saving && english) title = `${time} saved`;
+    else if (saved < 0 && remaining > 100 && english) title = `${time} more reading`;
+    else title = label;
+    // The "Estimated" range labels the result as an estimate; with no range, the title says it.
+    parts.push(bold(title) + (ranged ? '' : ' (estimate)'));
+    // The bar shows the reading time that remains: round(20 × remaining ÷ 100) cells, the rest spaces, which keep the
+    // width of a full cell in every monospace font. With more words it is full, and the label keeps the true percent.
+    const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
+    const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}] ${label.replace(/^M/, 'm')}`;
+    parts.push(md ? ['```', bar, '```'].join('\n') : bar);
 
     if (ranged) reading.push(`Estimated: ${100 - hi}${dash}${100 - lo}%`);
     // One line per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
@@ -826,7 +823,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
       }
       for (const host of rows) reading.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : readingTime(host.percent)}`);
     }
-    details.push(`Prompts read: ${number(count)} with SimplySay + ${number(withoutCount)} before`);
+    details.push(`Prompts calculated: ${number(count)} with SimplySay + ${number(withoutCount)} before`);
     if (summary.changing) details.push('Warning: replies were already changing before SimplySay, so treat the result with care');
   }
 
@@ -847,7 +844,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     }
     return [...out, piece].join('\n');
   };
-  const out = parts.map(part => part.includes('\n') || part.startsWith('[') || part.startsWith('- ') ? part : wrap(part));
+  const out = parts.map(part => part.includes('\n') || part.startsWith('[') ? part : wrap(part));
   for (const [title, lines] of [['Reading time', reading], ['Details', details]]) if (lines.length) out.push([bold(title), ...lines.map(line => wrap(`- ${line}`, '  '))].join('\n'));
   return out.join('\n\n');
 }
