@@ -7,7 +7,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-export const WORDS_PER_MINUTE = 240;
+export const WORDS_PER_MINUTE = 238; // Brysbaert (2019): adult silent reading of English non-fiction. See docs/stats-command.md, "Reading rate".
 const MIN_WITH = 20; // prompts with SimplySay that must match before a saving is shown
 const MIN_WITHOUT = 10; // prompts without SimplySay a group needs to count
 

@@ -140,6 +140,18 @@ Known blind spots:
 - The plugin text is not in the log, so "with" can only be guessed from the plugin file's date. Setup rewrites that file on each update, which moves the date and would count older "with" chats as "without".
 - Decision: say "OpenCode: not supported yet" until OpenCode logs which instructions were used, or a reliable install date exists.
 
+## Reading rate
+
+Time saved = words saved ÷ 238 words per minute. The rate is fixed, so the same logs always give the same result.
+
+- Source: Brysbaert, M. (2019). How many words do we read per minute? A review and meta-analysis of reading rate. *Journal of Memory and Language*, 109, 104047. Adults who are native English readers read non-fiction silently at 238 words per minute (fiction 260, aloud 183), from 190 studies with 18,573 participants.
+- Technical text: Brysbaert shows that text difficulty follows word length, and that letters per minute stay about the same (after Miller & Coleman, 1971, and Carver, 1976). He gives the rate for a text as 238 × 4.6 ÷ its mean word length in letters. His own example: easy passages of 4.2 letters per word give 261 wpm, difficult passages of 5.4 letters give 203 wpm (182 measured).
+- Checked once with a throwaway script on one real history (numbers not recorded here, by rule). Agent replies had longer words than average non-fiction, so the letter rule would give somewhat more time. But the words that SimplySay removed were not plainer than the words it kept: about the same letters per word, and fewer paths, code and names. So the saved words do not need a different rate from the rest.
+- Skimming works the other way. Brysbaert finds no separate skimming speed: people skip parts and read the rest at the normal rate. Cut filler that a person would have skipped saved them no time. This can cancel the slower rate for long words.
+- So: no technical slowdown and no range. Both corrections are small, they point in opposite directions, and neither can be measured per person without reading the chats. 238 wpm is the published middle value.
+- Effort: dense text also costs effort, not only time. Minutes cannot show effort. That is why the headline is the percent of words, which is measured, and the time is the second line, which is a model: the time to read the cut words in full.
+- The rate assumes a native English reader. There is no adjustment for second-language readers.
+
 ## Similar tools
 
 - `ccusage` and similar tools read the same Claude Code and Codex JSON-lines logs for token and cost totals. They prove the formats are stable enough to read, and they read only, like this command.
