@@ -631,24 +631,85 @@ export function decideOn({ recorded, windows, at, recordedMayMiss = false }) {
 // skipped: chats or files of this agent that could not be read; problem: why the whole store could not be read.
 const newResult = () => ({ chats: [], notSplit: false, skipped: 0, found: false, problem: null });
 const dbProblem = error => /locked|busy/i.test(String(error?.message ?? error)) ? 'database locked' : 'database unreadable';
-function settle(out, candidates, windows) {
+export function settle(out, candidates, windows) {
   const firstOn = candidates.reduce((low, chat) => chat.recorded === true ? Math.min(low, chat.at) : low, Infinity);
+  const decided = [];
   for (const chat of candidates) {
-    if (chat.automated) { out.chats.push({ automated: true }); continue; }
+    if (chat.automated) { decided.push({ automated: true }); continue; }
     const decision = decideOn({ recorded: chat.recorded, windows, at: chat.at, recordedMayMiss: !!chat.mayMiss || !(chat.at >= firstOn) });
     if (decision.on === null) { out.notSplit = true; continue; }
+    decided.push({ chat, decision });
+  }
+  // A chat's events are read only when they can change the result, because reading them is the slow part (an OpenCode
+  // store can hold gigabytes of replies). Chats without SimplySay are only the baseline of groups (client, model, kind of
+  // work) that have prompts with it, so first the chats with it are read and replayed here, as collect() does.
+  const load = item => {
+    const { chat, decision } = item;
     let events = null;
     try { events = typeof chat.events === 'function' ? chat.events() : chat.events; } catch (error) { debug(chat.session, error); }
-    if (!Array.isArray(events)) { out.skipped++; continue; }
+    if (!Array.isArray(events)) { out.skipped++; return null; }
     // Install times decide from the chat's start. A chat with an install or removal after its start and up to its last
     // event or last change (replies included) had SimplySay for only part of it, so it is unknown. This also catches a
     // chat that spans a whole install and removal with no prompt inside.
     if (decision.estimated) {
       const last = maxOf(events.map(event => event.at), maxOf([chat.end, chat.at]));
       const edges = (windows?.periods ?? []).flatMap(period => [period.from, period.to]).filter(Number.isFinite);
-      if (edges.some(edge => edge > chat.at && edge <= last)) { out.notSplit = true; continue; }
+      if (edges.some(edge => edge > chat.at && edge <= last)) { out.notSplit = true; return null; }
     }
-    out.chats.push({ session: chat.session, source: chat.source ?? chat.session, client: chat.client, cwd: typeof chat.cwd === 'string' && chat.cwd ? chat.cwd : null, events, decision });
+    item.result = { session: chat.session, source: chat.source ?? chat.session, client: chat.client, cwd: typeof chat.cwd === 'string' && chat.cwd ? chat.cwd : null, events, decision };
+    return item.result;
+  };
+  const replay = item => { const turns = []; try { replayEvents('', item.result.events, -Infinity, turns, item.result.session, item.result.decision, item.result.client); } catch { return []; } return turns; };
+  const key = turn => [turn.client, turn.model, workKind(turn.tools)].join('|');
+  const groups = new Map(); // group -> { from, newer, older: times of baseline turns before from }
+  for (const item of decided) {
+    if (item.automated || !item.decision.on || !load(item)) continue;
+    for (const turn of replay(item)) {
+      const group = groups.get(key(turn)) ?? { first: Infinity, newer: 0, older: [] };
+      group.first = Math.min(group.first, Number.isFinite(turn.at) ? turn.at : Infinity);
+      groups.set(key(turn), group);
+    }
+  }
+  // Chats without SimplySay: every chat that may hold a turn inside a group's 30-day window is read. Older ones are read
+  // newest last change first, only while a group still lacks 30 baseline turns that are newer than every unread chat.
+  // A chat of a forked family, or without a last-change time, is always read (a copied turn could otherwise change sides).
+  if (groups.size) {
+    for (const group of groups.values()) group.from = Number.isFinite(group.first) ? group.first - WINDOW_DAYS * DAY : -Infinity;
+    const from = Math.min(...[...groups.values()].map(group => group.from));
+    const family = new Map();
+    for (const item of decided) if (item.chat) family.set(item.chat.session, (family.get(item.chat.session) ?? 0) + 1);
+    const count = item => {
+      // An estimated chat in a project folder may be dropped later (a project file holds SimplySay), so it does not count.
+      if (item.decision.estimated && item.result.cwd) return;
+      for (const turn of replay(item)) {
+        const group = groups.get(key(turn));
+        if (!group || !Number.isFinite(turn.at)) continue;
+        if (turn.at >= group.from) group.newer++; else group.older.push(turn.at);
+      }
+    };
+    const older = [];
+    for (const item of decided) {
+      if (item.automated || item.decision.on) continue;
+      const { chat } = item;
+      if (!Number.isFinite(chat.end) || !(chat.end < from) || family.get(chat.session) > 1) { if (load(item)) count(item); }
+      else older.push(item);
+    }
+    older.sort((x, y) => y.chat.end - x.chat.end);
+    const enough = edge => [...groups.values()].every(group => {
+      const need = BASE_TARGET - group.newer;
+      if (need <= 0) return true;
+      if (group.older.length < need) return false;
+      return group.older.sort((x, y) => y - x)[need - 1] > edge;
+    });
+    for (const item of older) {
+      if (enough(item.chat.end)) break;
+      if (load(item)) count(item);
+    }
+  }
+  // The order stays the reader's: copies are counted once, in that order.
+  for (const item of decided) {
+    if (item.automated) out.chats.push({ automated: true });
+    else if (item.result) out.chats.push(item.result);
   }
   return out;
 }
@@ -2077,8 +2138,10 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
   // are listed, because no agent has added anything yet.
   const contributing = new Set((summary.hosts ?? []).filter(host => host.count > 0).map(host => host.host));
   const rank = name => { const i = ['Claude Code', 'Codex', ...OTHER_NAMES].indexOf(name); return i < 0 ? 99 : i; };
-  const leftNames = [...new Set([...(enough ? read : []), ...notSplit, ...unsupported, ...sqliteMissing, ...problems.map(([agent]) => agent), ...late])]
-    .filter(agent => !enough || !contributing.has(agent)).sort((x, y) => rank(x) - rank(y));
+  // An agent with a note of its own (busy, too many chats, needs a newer Node) is named there only: one line is enough.
+  const ownNote = new Set([...late, ...sqliteMissing, ...problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent)]);
+  const leftNames = [...new Set([...(enough ? read : []), ...notSplit, ...unsupported, ...problems.map(([agent]) => agent)])]
+    .filter(agent => (!enough || !contributing.has(agent)) && !ownNote.has(agent)).sort((x, y) => rank(x) - rank(y));
   const left = leftNames.map(shown);
   if (left.length) notes.push(`Not included: ${left.join(', ')}`);
   if (summary.changing) notes.push('Replies were already changing before SimplySay, so treat this with care');
@@ -2092,7 +2155,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
   const locked = problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent);
   if (locked.length) notes.push(`${list(locked)} ${locked.length === 1 ? 'was' : 'were'} busy; try again later`);
   if (partProblems.length) notes.push(`${list(partProblems)} chats could not be read`);
-  if (late.length) notes.push(`${list(late)} took too long; try again later`);
+  if (late.length) notes.push(`${list(late)} ${late.length === 1 ? 'has' : 'have'} too many chats to read in time`);
   if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.15 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
   walUnread = walUnread.filter(agent => !leftNames.includes(agent));

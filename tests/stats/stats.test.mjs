@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { settle, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -1416,7 +1416,7 @@ test('Review 4, item 8: copies and context are not prompts (Copilot copies, chat
     // A chat copied into another session (a fork) repeats its turns with the same time and text: counted once.
     const t = new Date(day + 5000).toISOString();
     kiroStore(join(b.home, '.local', 'share', 'kiro-cli', 'data.sqlite3'), [{ cwd: '/work/a', turns: [['Same start.', 10, { at: t }], ['Then this.', 10]] }, { cwd: '/work/b', turns: [['Same start.', 10, { at: t }], ['Other.', 10]] }]);
-    b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, files: [], installs: { kiro: [{ enabled: '2026-01-01T00:00:00Z', removed: '2026-01-02T00:00:00Z', fresh: true }] } }]);
+    b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, files: [], installs: { kiro: [{ enabled: '2026-01-01T00:00:00Z', removed: '2027-06-01T00:00:00Z', fresh: true }] } }]);
     const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
     assert.deepEqual(found.turns.filter(turn => turn.host === 'Kiro').map(turn => turn.read).length, 3);
     // Cline: a user message with a tool result and text is not a prompt; another file version is not read.
@@ -1461,7 +1461,7 @@ test('Review 4, item 10 and 11: SQLite stores are read without creating files; a
     const broken = readKiro({ file, Database, since: -Infinity, roots: [], windows });
     assert.equal(broken.problem, 'database unreadable');
     const text = render({ read: [], unsupported: [], problems: [['Kiro', 'database locked']], late: ['Cursor'] }, summarize([]), { unicode: true });
-    assert.match(text, /- Not included: Cursor, Kiro\n- Kiro was busy; try again later\n- Cursor took too long; try again later/);
+    assert.match(text, /\n- Kiro was busy; try again later\n- Cursor has too many chats to read in time$/);
   } finally { b.done(); }
 });
 
@@ -1508,7 +1508,7 @@ test('Review 4, item 15: other agents not read by the deadline are named, and th
     assert.deepEqual(late.late, ['Gemini CLI']);
     assert.ok(!late.unsupported.includes('Gemini CLI'));
     assert.equal(late.turns.length, 3);
-    assert.match(render(late, summarize(late.turns)), /- Not included: Gemini CLI\n- Gemini CLI took too long; try again later/);
+    assert.match(render(late, summarize(late.turns)), /\n- Gemini CLI has too many chats to read in time$/);
     const normal = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
     assert.deepEqual(normal.late, []);
     assert.ok(normal.read.includes('Gemini CLI'));
@@ -1579,7 +1579,7 @@ test('Faults: locked or busy SQLite is still read without waiting long, and a st
     class Busy { constructor() { throw new Error('database is locked'); } }
     assert.equal(readKiro({ file, Database: Busy, since: -Infinity, roots: [], windows }).problem, 'database locked');
     const text = render({ read: [], unsupported: [], problems: [['Kiro', 'database locked'], ['Cursor', 'database locked'], ['OpenCode', 'unknown format']] }, summarize([]));
-    assert.match(text, /- Not included: OpenCode, Cursor, Kiro\n- Kiro and Cursor were busy; try again later/);
+    assert.match(text, /- Not included: OpenCode\n- Kiro and Cursor were busy; try again later/);
   } finally { b.done(); }
 });
 
@@ -1712,7 +1712,7 @@ test('Faults: without node:sqlite or zstd, those stores are named and the rest c
     const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [], faults: { noSqlite: true, noZstd: true } });
     assert.equal(found.turns.length, 4);
     const text = render(found, summarize(found.turns));
-    assert.match(text, /- Not included: OpenCode\n/);
+    assert.doesNotMatch(text, /Not included/); // its own note names it
     assert.match(text, /- OpenCode needs Node 22\.15 or later\n- Older Codex chats need Node 22\.15 or later/);
   } finally { b.done(); }
 });
@@ -1969,10 +1969,11 @@ test('Review 6: install edges inside a chat, a thread that dies on one agent, "N
     const install = day + 864e5;
     const file = join(b.home, 'k', 'data.sqlite3');
     kiroStore(file, [{ cwd: '/work/a', turns: [['Before.', 10, { at: new Date(install - 60e3).toISOString() }], ['After removal.', 10, { at: new Date(install + 90e3).toISOString() }]] },
-      { cwd: '/work/b', turns: [['Long before.', 10, { at: new Date(install - 120e3).toISOString() }]] }]);
+      { cwd: '/work/b', turns: [['Long before.', 10, { at: new Date(install - 120e3).toISOString() }]] },
+      { cwd: '/work/c', turns: [['Inside.', 10, { at: new Date(install + 10e3).toISOString() }]] }]);
     const windows = { periods: [{ from: install, to: install + 30e3 }], fresh: true };
     const kiro = readKiro({ file, Database, since: -Infinity, roots: [], windows });
-    assert.deepEqual(kiro.chats.map(chat => [chat.cwd, chat.decision.on]), [['/work/b', false]]);
+    assert.deepEqual(kiro.chats.map(chat => [chat.cwd, chat.decision.on]), [['/work/b', false], ['/work/c', true]]);
     assert.equal(kiro.notSplit, true);
 
     // S5. Threads finish in any order; the result is the same either way.
@@ -2226,6 +2227,31 @@ test('More reading: the true percent over 100 with its range, a full bar, and a 
   // Bounds just over 100 follow the 100.1 rule; with no range, the time line says (estimate).
   assert.match(render(found, summary({ withWords: 101, withoutWords: 100, percent: -0.5, low: -1, high: -0.04 }), { unicode: true }), /\n\n101% reading time \(100\.1–101%\)\n/);
   assert.match(render(found, summary({ withWords: 2221.6667, withoutWords: 1983.6667, percent: -12, low: null, high: null }), { unicode: true }), /\nTime lost\n- 20 minutes \(estimate\)\n- 4,760 more words\n/);
+});
+
+test('Chats without SimplySay are read only when they can be a baseline', () => {
+  const read = new Set();
+  // One prompt and one reply a chat, at its start; the chat's last change is a minute later.
+  const chat = (id, at, recorded, extra = {}) => ({ session: id, client: 'c', at, end: at + 60e3, recorded, ...extra,
+    events: () => { read.add(id); return [{ k: 'prompt', text: 'Do it.', sig: 'x' + id, at }, { k: 'reply', id: 'r' + id, words: { words: 10, code: 0, cjk: 0 } }]; } });
+  // Install times decide: SimplySay is on from `on`, and the period is fresh (off before it).
+  const on = day + 100 * 864e5;
+  const run = candidates => { read.clear(); return settle({ chats: [], notSplit: false, skipped: 0 }, candidates, { periods: [{ from: on - 1000, to: null }], fresh: true }); };
+  // No chat with SimplySay: no chat is read, and none is returned.
+  assert.deepEqual(run([chat('a', day), chat('b', day + 1e6)]).chats, []);
+  assert.equal(read.size, 0);
+  // One chat with SimplySay. The baseline needs 30 turns: 1 inside the 30-day window, then the 29 newest older ones.
+  const old = Array.from({ length: 40 }, (_, i) => chat('old' + i, day - i * 864e5));
+  const result = run([...old, chat('new', on - 5 * 864e5), chat('on', on)]);
+  assert.equal(read.size, 1 + 1 + 29);
+  assert.ok(read.has('old28') && !read.has('old29'), 'the newest older chats first');
+  assert.deepEqual(result.chats.map(item => item.session), [...old.slice(0, 29).map(item => item.session), 'new', 'on']); // the reader's order
+  // A long chat (an old prompt, a recent last change) is read first, but its old turn does not end the search early.
+  run([chat('long', day - 60 * 864e5, undefined, { end: day + 3600e3 }), ...old, chat('new', on - 5 * 864e5), chat('on', on)]);
+  assert.ok(read.has('long') && read.has('old28') && !read.has('old29'));
+  // A forked family, or a chat without a last-change time, is always read.
+  run([...old, chat('fork', day - 90 * 864e5, undefined, { session: 'old39', source: 'f' }), chat('noEnd', day - 80 * 864e5, undefined, { end: undefined }), chat('on', on)]);
+  assert.ok(read.has('old39') && read.has('fork') && read.has('noEnd'));
 });
 
 test('A home with only the folders setup writes lists no agents', async () => {
