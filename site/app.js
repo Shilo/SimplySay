@@ -74,13 +74,15 @@ const language = browser(whisper, {
 await language.init({ fallback: "en" });
 const picker = $("#language");
 const options = $("#languages");
-for (const [id, name] of Object.entries(languageNames)) {
+for (const [id, name] of [["", ""], ...Object.entries(languageNames)]) {
   const b = document.createElement("button");
-  b.lang = id;
-  b.innerHTML = name + icon(Check);
+  if (id) b.lang = id;
+  b.append(document.createTextNode(name));
+  b.insertAdjacentHTML("beforeend", icon(Check));
   b.onclick = async () => {
     options.hidePopover();
-    await language.setLocale(id);
+    if (id) await language.setLocale(id);
+    else await language.resetLocale();
     localize();
     picker.focus();
   };
@@ -116,7 +118,7 @@ function localize() {
   $(".caption").textContent = t("examples");
   $("#menu").ariaLabel = t("menu");
   $("#shade").ariaLabel = $("dialog button").ariaLabel = t("close");
-  $("#install").textContent = t("install");
+  $("#installButton").textContent = t("install");
   picker.ariaLabel = t("language");
   picker.title = t("language");
   picker.innerHTML =
@@ -124,8 +126,11 @@ function localize() {
     "<span>" +
     whisper.getLocale().split("-")[0].toUpperCase() +
     "</span>";
-  for (const b of options.children)
-    b.setAttribute("aria-pressed", b.lang === whisper.getLocale());
+  const choice = language.getChoice() ?? "";
+  for (const b of options.children) {
+    if (!b.lang) b.firstChild.data = t("automatic");
+    b.setAttribute("aria-pressed", b.lang === choice);
+  }
   const labels = {
     intro: [Sparkles, t("intro")],
     cache: [Globe, t("cache")],
@@ -157,7 +162,7 @@ function localize() {
   $("footer").innerHTML =
     '<button id="about">' + icon(Info) + "" + t("about") + "</button>";
   $("#menu").innerHTML = icon(PanelLeft);
-  $("#install").insertAdjacentHTML("afterbegin", icon(ArrowDownToLine));
+  $("#installButton").insertAdjacentHTML("afterbegin", icon(ArrowDownToLine));
   $("dialog button").innerHTML = icon(X);
   function pictures() {
     for (const el of main.querySelectorAll('source[srcset*="dark"]'))
@@ -230,7 +235,7 @@ function localize() {
   dialog.onclick = (e) => {
     if (e.target === dialog) dialog.close();
   };
-  $("#install").onclick = () => {
+  $("#installButton").onclick = () => {
     pop(
       t("setup"),
       "<p>" +
@@ -290,14 +295,15 @@ function localize() {
   }
   function demo() {
     const n = examples.indexOf(current);
-    main.innerHTML = `<div id="chat">
+    main.innerHTML = `<div id="chat"><div class="transcript"><div class="conversation">
       <div class="intro"><h1>${t("headline").replace(/([.。])$/, "<span>$1</span>")}</h1>
       <div class="pager"><a href="#${examples.at(n - 1).id}" aria-label="${t("previous")}">${icon(ChevronLeft)}</a><span>${n + 1} / ${examples.length}</span><a href="#${examples[(n + 1) % examples.length].id}" aria-label="${t("next")}">${icon(ChevronRight)}</a></div></div>
-      <div id="prompt" class="request" lang="en"></div>
+      <p class="description">${t("description")}</p>
       <section id="compare" aria-live="polite"></section>
+      <div id="prompt" class="request" lang="en"></div>
       <div class="speaker"><img class="light" src="symbol.svg" alt=""><img class="dark" src="symbol-dark.svg" alt="">${t("subtitle")}</div>
       <article id="answer" lang="en" aria-live="polite"></article>
-      <section id="report" aria-live="polite" hidden></section>
+      <section id="report" aria-live="polite" hidden></section></div></div>
       <div class="commands"><button id="short"></button><button id="statsBtn" aria-expanded="false" aria-controls="report"></button></div></div>`;
     $("#statsBtn").innerHTML = icon(ChartNoAxesColumn) + "/simplysay-stats";
     $("#prompt").textContent = current.prompt;
@@ -496,11 +502,6 @@ function localize() {
       );
     }
     main.replaceChildren(fragment);
-    if (file !== "README.md")
-      main.insertAdjacentHTML(
-        "afterbegin",
-        link("library", ChevronLeft, t("back")),
-      );
     pictures();
     if (anchor) {
       const target = Array.from(main.querySelectorAll("[id]")).find(
@@ -539,8 +540,13 @@ function localize() {
       );
     main.replaceChildren();
     window.scrollTo(0, 0);
-    $("#crumb").hidden = hash === "library";
-    $("#crumb").textContent = isDemo ? t("demo") : t("library");
+    const crumb = $("#crumb");
+    crumb.hidden = hash === "library";
+    crumb.href = isDemo ? "#demo" : "#library";
+    crumb.innerHTML = isDemo ? "" : icon(ChevronLeft);
+    crumb.append(isDemo ? t("demo") : t("library"));
+    crumb.ariaLabel = isDemo ? t("demo") : t("back");
+    crumb.title = crumb.ariaLabel;
     if (file)
       try {
         await doc(file, anchor);

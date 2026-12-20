@@ -5,6 +5,8 @@
   font-display: swap;
 }
 :root {
+  --top: 68px;
+  --gutter: 34px;
   --paper: white;
   --ink: #122e2b;
   --text: #253c39;
@@ -219,7 +221,7 @@ header,
 }
 header {
   padding: 0 28px;
-  height: 68px;
+  height: var(--top);
   position: sticky;
   top: 0;
   background: var(--paper);
@@ -260,8 +262,19 @@ header {
   background: var(--wash);
 }
 #crumb {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   color: var(--muted);
   white-space: nowrap;
+}
+#crumb svg {
+  display: none;
+}
+#crumb:hover {
+  color: var(--hot);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 #crumb:after {
   content: "/";
@@ -278,14 +291,14 @@ header {
   margin-left: auto;
   gap: 4px;
 }
-#install,
+#installButton,
 #copy {
   background: var(--ink);
   color: var(--paper);
   padding: 9px 17px;
   margin-left: 8px;
 }
-#install:hover,
+#installButton:hover,
 #copy:hover {
   opacity: 0.85;
 }
@@ -296,12 +309,12 @@ main {
 }
 .intro {
   justify-content: space-between;
-  margin-bottom: 24px;
+  margin-bottom: 6px;
 }
 #actions {
   flex: none;
 }
-#install {
+#installButton {
   white-space: nowrap;
 }
 .pager {
@@ -346,8 +359,8 @@ h1 span {
   align-items: center;
   gap: 28px;
   padding: 14px 20px;
-  scroll-margin-top: 84px;
-  margin: 22px 0 28px;
+  scroll-margin-top: 12px;
+  margin: 18px 0 22px;
   border-radius: 16px;
   font-variant-numeric: tabular-nums;
 }
@@ -472,20 +485,65 @@ article li::marker {
   color: var(--hot);
 }
 article code {
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
   background: var(--wash);
 }
+main:has(#chat) {
+  max-width: none;
+  padding: 0;
+}
+#chat {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--top));
+}
+.transcript {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable both-edges;
+}
+.conversation,
 .commands {
+  width: min(782px, calc(100% - 2 * var(--gutter)));
+  margin-inline: auto;
+}
+.conversation {
+  padding: clamp(16px, 3vh, 32px) 0 10px;
+}
+.description {
+  color: var(--muted);
+  margin: 0;
+  font-size: 15px;
+  text-wrap: pretty;
+}
+.commands {
+  flex: none;
   flex-wrap: wrap;
-  margin: 18px 0 0;
-  position: sticky;
-  bottom: 0;
-  padding: 14px 0 18px;
-  background: var(--panel);
+  padding: 14px 0 calc(16px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
-  z-index: 1;
+}
+@media (max-width: 900px) {
+  .transcript {
+    scrollbar-gutter: auto;
+  }
+  .conversation,
+  .commands {
+    width: calc(100% - 2 * var(--gutter));
+  }
+}
+@media (max-width: 690px) {
+  .description {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .commands {
+    padding-top: 10px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
 }
 #report {
-  scroll-margin-top: 88px;
+  scroll-margin-top: 12px;
 }
 #library a small {
   display: block;
@@ -543,8 +601,7 @@ mark {
   max-width: 100%;
   overflow: auto;
 }
-#report a,
-main > a {
+#report a {
   color: var(--hot);
   font-size: 14px;
   display: inline-flex;
@@ -582,17 +639,50 @@ dialog a {
 img {
   max-width: 100%;
 }
-pre,
+code,
+pre {
+  font:
+    0.9em/1.6 ui-monospace,
+    Consolas,
+    monospace;
+}
 code {
-  background: var(--panel);
-  font-size: 0.9em;
-  border-radius: 6px;
-  padding: 2px 4px;
+  padding: 2px 5px;
+  border-radius: 5px;
 }
 pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  padding: 16px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+article pre {
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+pre > code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  white-space: inherit;
+}
+.doc h2 {
+  margin: 1.6em 0 0.6em;
+  padding-bottom: 0.4em;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.55em;
+  line-height: 1.25;
+}
+.doc h3 {
+  margin: 1.45em 0 0.5em;
+}
+.doc summary {
+  padding-block: 6px;
+}
+.doc picture img {
+  vertical-align: middle;
 }
 blockquote {
   border-left: 3px solid var(--bar);
@@ -676,11 +766,35 @@ dialog a {
   display: none !important;
 }
 @media (max-width: 1060px) {
-  #crumb {
+  #crumb[href="#demo"] {
+    display: none;
+  }
+}
+@media (max-width: 690px) {
+  :root {
+    --gutter: 16px;
+  }
+  #crumb[href="#library"] {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+    color: var(--ink);
+  }
+  #crumb[href="#library"] svg {
+    display: inline;
+    vertical-align: middle;
+    margin-right: 2px;
+  }
+  #crumb[href="#library"]:after,
+  #crumb[href="#library"]:not([hidden]) + #title {
     display: none;
   }
 }
 @media (max-width: 940px) {
+  :root {
+    --top: 60px;
+  }
   aside {
     display: none;
   }
@@ -702,7 +816,7 @@ dialog a {
   }
   header {
     padding: 0 14px;
-    height: 60px;
+    height: var(--top);
   }
 }
 @media (max-width: 690px) {
@@ -716,18 +830,18 @@ dialog a {
   #actions {
     gap: 0;
   }
-  #install {
+  #installButton {
     margin-left: 3px;
     padding: 9px;
   }
   #language span,
-  #install svg {
+  #installButton svg {
     display: none;
   }
 
   .intro {
     gap: 6px;
-    margin-bottom: 18px;
+    margin-bottom: 6px;
   }
   .pager {
     gap: 1px;
@@ -746,13 +860,10 @@ dialog a {
   h1 {
     font-size: 24px;
   }
-  #switch {
-    width: 100%;
-  }
 
   #compare {
     padding: 16px;
-    margin: 14px 0 22px;
+    margin: 14px 0 16px;
     display: block;
   }
   .figure {
@@ -792,6 +903,9 @@ dialog a {
   }
 }
 @media (max-width: 390px) {
+  .intro h1 {
+    font-size: clamp(20px, 6vw, 24px);
+  }
   .row {
     padding: 7px;
     grid-template-columns: 14px 1fr auto auto;

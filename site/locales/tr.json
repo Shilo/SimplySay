@@ -28,13 +28,13 @@
   "copied": "Kopyalandı",
   "manual": "Yukarıdaki metni seçip kopyalayın",
   "guide": "Kurulum kılavuzu",
-  "about": "Nasıl ölçtük?",
-  "method": "Claude Opus 5.5 ile orta düzey akıl yürütme ayarında yedi İngilizce istemi denedik. SimplySay ile ve SimplySay olmadan ayrı oturumlar kullandık. SimplySay yanıtına /shorter uyguladık. İlk istem, README dosyasındaki proje bağlamını içeriyordu.",
+  "about": "Nasıl ölçüldü?",
+  "method": "Claude Opus 5.5, orta düzey akıl yürütmeyle yedi İngilizce istemi SimplySay açıkken ve kapalıyken ayrı oturumlarda yanıtladı. Ardından /shorter her SimplySay yanıtını yeniden yazdı. İlk istem README’den alınan proje bilgilerini içeriyordu.",
   "measure": "Stats becerisi kod blokları dışındaki kelimeleri sayar. Okuma süresi dakikada {rate} kelimeye göre hesaplanır. Kısa yanıtlarda ayrıntılar eksik kalabilir.",
   "research": "Araştırmayı oku",
   "stats": "Shilo’nun kaydettiği sohbet geçmişi · {date}",
   "how": "Nasıl çalışır?",
-  "headline": "Aynı istem. Daha az okuma.",
+  "headline": "Daha az okuyun, ihtiyacınız olan her şeyi öğrenin.",
   "subtitle": "Claude Opus 5.5 · Orta düzey akıl yürütme",
   "original": "Orijinal",
   "previous": "Önceki",
@@ -46,5 +46,7 @@
   "seconds": "{count} sn",
   "exclude": "Kod blokları kelime sayısına ve okuma süresine dahil edilmez.",
   "undo": "{command} işlemini geri al",
-  "title": "SimplySay · Daha kısa yapay zekâ yanıtları"
+  "title": "SimplySay · Daha kısa yapay zekâ yanıtları",
+  "automatic": "Otomatik",
+  "description": "Yapay zekâ ajanları önce yanıtı verir, kısa ve sade bir dil kullanır."
 }

@@ -28,13 +28,13 @@
   "copied": "Kopiert",
   "manual": "Markiere und kopiere den Text oben",
   "guide": "Installationsanleitung",
-  "about": "So haben wir gemessen",
-  "method": "Wir testeten sieben englischsprachige Prompts mit Claude Opus 5.5 bei mittlerem Denkaufwand in getrennten Sitzungen mit und ohne SimplySay. Wir wandten /shorter auf die SimplySay-Antwort an. Der erste Prompt enthielt Projektkontext aus der README.",
+  "about": "Messmethode",
+  "method": "Claude Opus 5.5 beantwortete sieben englische Prompts mit mittlerem Denkaufwand in getrennten Sitzungen mit und ohne SimplySay. Danach kürzte /shorter jede SimplySay-Antwort. Der erste Prompt enthielt Kontext aus der README.",
   "measure": "Der Stats-Skill zählt Wörter außerhalb von Codeblöcken. Die Lesezeit basiert auf {rate} Wörtern pro Minute. In kurzen Antworten können Details fehlen.",
   "research": "Studie lesen",
   "stats": "Shilos aufgezeichneter Chatverlauf · {date}",
   "how": "So funktioniert’s",
-  "headline": "Gleicher Prompt. Weniger lesen.",
+  "headline": "Weniger lesen, alles Wichtige erfahren.",
   "subtitle": "Claude Opus 5.5 · Mittlerer Denkaufwand",
   "original": "Original",
   "previous": "Zurück",
@@ -46,5 +46,7 @@
   "seconds": "{count} s",
   "exclude": "Codeblöcke zählen bei Wortzahl und Lesezeit nicht mit.",
   "undo": "{command} rückgängig machen",
-  "title": "SimplySay · Kürzere KI-Antworten"
+  "title": "SimplySay · Kürzere KI-Antworten",
+  "automatic": "Automatisch",
+  "description": "KI-Agenten antworten kurz und verständlich. Die Antwort steht am Anfang."
 }

@@ -28,13 +28,13 @@
   "copied": "Copiado",
   "manual": "Selecciona y copia el texto de arriba",
   "guide": "Guía de instalación",
-  "about": "Cómo medimos",
-  "method": "Probamos siete prompts en inglés con Claude Opus 5.5 con esfuerzo medio en sesiones separadas con y sin SimplySay. Aplicamos /shorter a la respuesta de SimplySay. El primer prompt incluía contexto del proyecto tomado del README.",
+  "about": "Cómo se midió",
+  "method": "Claude Opus 5.5 respondió a siete consultas en inglés con esfuerzo medio en sesiones separadas con y sin SimplySay. Después, /shorter reformuló cada respuesta de SimplySay. La primera consulta incluía contexto del README.",
   "measure": "El skill stats cuenta las palabras fuera de los bloques de código. Los tiempos de lectura suponen {rate} palabras por minuto. Las respuestas cortas pueden omitir detalles.",
   "research": "Leer la investigación",
   "stats": "Historial de chats registrado de Shilo · {date}",
   "how": "Cómo funciona",
-  "headline": "El mismo prompt. Menos lectura.",
+  "headline": "Menos que leer, todo lo que necesitas.",
   "subtitle": "Claude Opus 5.5 · Esfuerzo medio",
   "original": "Original",
   "previous": "Anterior",
@@ -46,5 +46,7 @@
   "seconds": "{count} s",
   "exclude": "El recuento de palabras y los tiempos de lectura excluyen los bloques de código.",
   "undo": "Deshacer {command}",
-  "title": "SimplySay — Respuestas de IA más cortas"
+  "title": "SimplySay — Respuestas de IA más cortas",
+  "automatic": "Automático",
+  "description": "Los agentes de IA responden con mensajes breves y claros. La respuesta va primero."
 }

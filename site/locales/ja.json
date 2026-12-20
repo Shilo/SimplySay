@@ -34,7 +34,7 @@
   "research": "研究を読む",
   "stats": "Shilo が記録したチャット履歴 · {date}",
   "how": "仕組み",
-  "headline": "同じプロンプトで、読む量を減らす。",
+  "headline": "読む量は少なく、必要な情報はすべて。",
   "subtitle": "Claude Opus 5.5 · 推論レベル：中",
   "original": "元の返信",
   "previous": "前へ",
@@ -46,5 +46,7 @@
   "seconds": "{count}秒",
   "exclude": "単語数と読む時間にコードブロックは含みません。",
   "undo": "{command} を元に戻す",
-  "title": "SimplySay — 短い AI 返信"
+  "title": "SimplySay — 短い AI 返信",
+  "automatic": "自動",
+  "description": "AI エージェントが結論から先に、短くわかりやすく答えます。"
 }

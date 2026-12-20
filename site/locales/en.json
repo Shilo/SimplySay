@@ -28,13 +28,13 @@
   "copied": "Copied",
   "manual": "Select and copy the text above",
   "guide": "Installation guide",
-  "about": "How we measured",
-  "method": "We ran seven English prompts with Claude Opus 5.5 at medium effort in separate sessions with and without SimplySay. We applied /shorter to the SimplySay reply. The first prompt included project context from the README.",
+  "about": "How it was measured",
+  "method": "Claude Opus 5.5 answered seven English prompts at medium effort in separate sessions with and without SimplySay. Then /shorter rewrote each SimplySay reply. The first prompt included context from the README.",
   "measure": "The stats skill counts words outside code blocks. Reading times assume {rate} words per minute. Short replies can miss details.",
   "research": "Read the research",
   "stats": "Shilo’s recorded chat history · {date}",
   "how": "How it works",
-  "headline": "Same prompt. Less reading.",
+  "headline": "Less to read, everything you need.",
   "subtitle": "Claude Opus 5.5 · Medium effort",
   "original": "Original",
   "previous": "Previous",
@@ -46,5 +46,7 @@
   "seconds": "{count}s",
   "exclude": "Word counts and reading times exclude code blocks.",
   "undo": "Undo {command}",
-  "title": "SimplySay — Shorter AI replies"
+  "title": "SimplySay — Shorter AI replies",
+  "automatic": "Automatic",
+  "description": "AI agents reply in short, plain messages, with the answer first."
 }

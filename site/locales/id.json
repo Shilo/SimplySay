@@ -28,13 +28,13 @@
   "copied": "Disalin",
   "manual": "Pilih dan salin teks di atas",
   "guide": "Panduan instalasi",
-  "about": "Cara kami mengukur",
-  "method": "Kami menguji tujuh prompt berbahasa Inggris dengan Claude Opus 5.5 pada tingkat penalaran sedang dalam sesi terpisah dengan dan tanpa SimplySay. Kami menerapkan /shorter pada jawaban SimplySay. Prompt pertama menyertakan konteks proyek dari README.",
+  "about": "Cara pengukuran",
+  "method": "Claude Opus 5.5 menjawab tujuh pertanyaan berbahasa Inggris dengan tingkat penalaran sedang dalam sesi terpisah dengan dan tanpa SimplySay. Lalu /shorter menulis ulang setiap jawaban SimplySay. Pertanyaan pertama menyertakan konteks dari README.",
   "measure": "Skill stats menghitung kata di luar blok kode. Waktu baca dihitung dengan kecepatan {rate} kata per menit. Jawaban singkat bisa melewatkan detail.",
   "research": "Baca riset",
   "stats": "Riwayat chat yang dicatat Shilo · {date}",
   "how": "Cara kerja",
-  "headline": "Prompt sama. Bacaan lebih singkat.",
+  "headline": "Baca lebih sedikit, dapatkan semua yang penting.",
   "subtitle": "Claude Opus 5.5 · Tingkat penalaran sedang",
   "original": "Asli",
   "previous": "Sebelumnya",
@@ -46,5 +46,7 @@
   "seconds": "{count} dtk",
   "exclude": "Blok kode tidak dihitung dalam jumlah kata dan waktu baca.",
   "undo": "Batalkan {command}",
-  "title": "SimplySay · Jawaban AI lebih singkat"
+  "title": "SimplySay · Jawaban AI lebih singkat",
+  "automatic": "Otomatis",
+  "description": "Agen AI memberi jawaban di awal dengan bahasa yang singkat dan jelas."
 }

@@ -29,12 +29,12 @@
   "manual": "选中并复制上方文本",
   "guide": "安装指南",
   "about": "测量方法",
-  "method": "我们使用 Claude Opus 5.5（中等推理强度），在启用和未启用 SimplySay 的独立会话中分别运行了七条英文提示。我们对 SimplySay 的回复使用了 /shorter。第一条提示包含 README 中的项目背景信息。",
+  "method": "Claude Opus 5.5（中等推理强度）在启用和未启用 SimplySay 的独立会话中分别回答了七个英文问题。随后，/shorter 改写了每条 SimplySay 回复。第一个问题包含 README 中的项目背景信息。",
   "measure": "stats 技能统计代码块以外的字数。阅读时间按每分钟 {rate} 词计算。简短回复可能遗漏细节。",
   "research": "阅读研究",
   "stats": "Shilo 记录的聊天历史 · {date}",
   "how": "工作原理",
-  "headline": "同样的提示，更少的阅读。",
+  "headline": "读得更少，所需信息一应俱全。",
   "subtitle": "Claude Opus 5.5 · 中等推理强度",
   "original": "原文",
   "previous": "上一个",
@@ -46,5 +46,7 @@
   "seconds": "{count} 秒",
   "exclude": "字数和阅读时间不含代码块。",
   "undo": "撤销 {command}",
-  "title": "SimplySay — 更简短的 AI 回复"
+  "title": "SimplySay — 更简短的 AI 回复",
+  "automatic": "自动",
+  "description": "AI 智能体先给出答案，再用简短易懂的话说明。"
 }
