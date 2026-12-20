@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
   cpSync,
   readFileSync,
@@ -64,37 +63,41 @@ const render = (md) =>
     },
     allowedSchemes: ["https", "http", "mailto"],
   });
-const files = execFileSync("git", ["ls-files", "-z", "*.md"], {
-  cwd: "..",
-  encoding: "utf8",
-})
-  .split("\0")
-  .filter(Boolean);
+const sections = JSON.parse(read("guides.json"));
+const files = Object.values(sections).flat();
+const titles = {},
+  search = {};
 for (const [i, file] of files.entries()) {
-  const html = render(read("../" + file));
+  const md = read("../" + file);
+  titles[file] = md.match(/^# (.+)$/m)?.[1] ?? "SimplySay";
+  if (file === "README.md") titles[file] = "README";
+  const html = render(md);
+  search[file] = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
   write("pages/" + i + ".json", html);
 }
 write("files.json", files);
+write("search.json", search);
 const data = JSON.parse(read("examples.json"));
 for (const item of data.results) {
   item.words = item.replies.map(countWords);
   item.code = item.replies.map((r) => measure(r).code);
   item.replies = item.replies.map(render);
 }
-const stats = read("../docs/real-use-results.md")
-  .split("<!-- stats-badge:")[1]
-  .split("-->")[1]
-  .trim();
+const statsDate = "2026-12-20";
+const stats = render(read("stats-" + statsDate + ".md"));
+const setup = read("../README.md")
+  .split(/^## Install\s*$/m)[1]
+  ?.split(/^## /m)[0];
+const install = setup?.match(/^```[^\n]*\n([\s\S]*?)^```/m)?.[1].trim();
+if (!install) throw Error("No installation prompt found in README");
 write("demo.json", {
   ...data,
   rate: READING_RATE,
   stats,
-  install: read("../README.md")
-    .split("## Install")[1]
-    .split("\x60\x60\x60")[1]
-    .trim()
-    .slice(5)
-    .trim(),
+  statsDate,
+  install,
+  sections,
+  titles,
 });
 await build({
   entryPoints: ["app.js"],

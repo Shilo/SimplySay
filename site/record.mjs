@@ -5,6 +5,8 @@ import { promisify } from "node:util";
 import { countWords } from "../skills/simplysay-stats/stats.mjs";
 
 const prompts = {
+  intro:
+    "How does SimplySay work in Claude Code? Explain what happens automatically and when to use each command.",
   git: "What's the difference between git fetch and git pull? When should I use each?",
   cache: "Why does clearing my browser cache sometimes fix a broken website?",
   launch:
@@ -54,24 +56,46 @@ async function ask(prompt, flags = []) {
   return r;
 }
 async function run([id, prompt]) {
-  const off = await ask(prompt);
-  const on = await ask(prompt, ["--append-system-prompt", skill("simplysay")]);
+  const context =
+    id === "intro"
+      ? "Project reference (README):\n" +
+        readFileSync(new URL("../README.md", import.meta.url), "utf8")
+          .split("## Use it")[1]
+          .split("## Is it")[0]
+      : "";
+  const enabled = [
+    "--append-system-prompt",
+    context + "\n" + skill("simplysay"),
+  ];
+  const off = await ask(
+    prompt,
+    context ? ["--append-system-prompt", context] : [],
+  );
+  const on = await ask(prompt, enabled);
   const short = await ask("/shorter\n\n" + skill("shorter"), [
     "--resume",
     on.session_id,
-    "--append-system-prompt",
-    skill("simplysay"),
+    ...enabled,
   ]);
   const replies = [off, on, short].map((r) => r.result);
   console.log(id, replies.map(countWords));
   return { id, prompt, replies };
 }
-const results = [];
-const jobs = Object.entries(prompts);
+const target = new URL("examples.json", import.meta.url);
+const introOnly = process.argv.includes("--intro");
+const results = introOnly
+  ? JSON.parse(readFileSync(target)).results.filter((r) => r.id !== "intro")
+  : [];
+const jobs = Object.entries(prompts).filter(
+  ([id]) => !introOnly || id === "intro",
+);
 while (jobs.length)
   results.push(...(await Promise.all(jobs.splice(0, 2).map(run))));
 writeFileSync(
-  new URL("examples.json", import.meta.url),
-  JSON.stringify({ model, date: new Date().toISOString(), results }, null, 2) +
-    "\n",
+  target,
+  JSON.stringify(
+    { model, effort: "medium", date: new Date().toISOString(), results },
+    null,
+    2,
+  ) + "\n",
 );

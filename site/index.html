@@ -13,9 +13,8 @@
   <body>
     <aside id="side">
       <a class="brand" href="#demo"
-        ><img class="light" src="logo.svg" alt="SimplySay" /><img
-          class="dark"
-          src="logo-dark.svg"
+        ><img src="logo-dark.svg" alt="SimplySay" /><img
+          src="symbol-dark.svg"
           alt="SimplySay"
       /></a>
       <nav></nav>
@@ -27,23 +26,11 @@
     <div id="workspace">
       <header>
         <button id="menu" aria-label="Navigation"></button
-        ><strong id="title"></strong>
+        ><span id="crumb"></span><strong id="title"></strong>
         <div id="actions">
-          <label class="languages"
-            ><svg
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <ellipse cx="12" cy="12" rx="4" ry="10" />
-              <path d="M2 12h20" /></svg
-            ><select id="language"></select></label
-          ><button id="theme"></button><button id="install">Install</button>
+          <button id="language" popovertarget="languages"></button>
+          <div id="languages" popover></div>
+          <button id="theme"></button><button id="install">Install</button>
         </div>
       </header>
       <main tabindex="-1"></main>

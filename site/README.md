@@ -9,12 +9,14 @@ node --test site/check.test.mjs
 npx serve dist
 ```
 
-The build sanitizes all tracked Markdown and creates an index and one file per document. Run `git add` on new documents before building. The README and stats come from the checkout. The stats panel summarizes the published maintainer snapshot. It cannot read visitors' chats.
+The build reads the install prompt from the first fenced block under Install in the root README. It sanitizes the 11 documents listed in guides.json and builds a text index for search. Include new guide paths in the Showcase workflow too. Other repository links open on GitHub.
 
-To publish, select **GitHub Actions** in Settings → Pages. The Showcase workflow checks pull requests and deploys the static artifact from main. No model credentials are used in CI.
+The stats replay uses the maintainer's unedited Markdown output from `node skills/simplysay-stats/stats.mjs --format md`. To refresh it, review the output for privacy, save it as site/stats-YYYY-MM-DD.md and update statsDate in build.mjs. No visitor chats are accessed.
+
+GitHub Pages uses Actions. The Showcase workflow checks site changes on pull requests and deploys on pushes to main that change a site input. The manual trigger can redeploy main. No model credentials are used in CI.
 
 ## Refresh the examples
 
-Run `npm --prefix site run record` with a signed-in Claude Code CLI. This makes 18 model calls that use your account quota. The six prompts are test questions written for the demo. The recorder runs each in two new sessions, with tools and slash command discovery disabled. The second session gets the SimplySay skill body as extra system instructions. The follow-up resumes that session with /shorter and its full skill instructions. The demo tests instruction text, not host command discovery. Claude Code may retain these sessions locally. Only the test prompts and returned text, model and date enter examples.json.
+Run `npm --prefix site run record` with a signed-in Claude Code CLI. This makes 21 model calls that use your account quota. The seven prompts are test questions written for the demo. The recorder runs each in two new sessions, with tools and slash command discovery disabled. The second session gets the SimplySay skill body as extra system instructions. The follow-up resumes that session with /shorter and its full skill instructions. The demo tests instruction text, not host command discovery. Claude Code may retain these sessions locally. Only the test prompts and returned text, model and date enter examples.json.
 
-Review all replies before committing. Rebuild and run the tests. The first example has the largest proportional reduction in prose words. Results can change on the next run. The stats skill excludes fenced code from prose and estimates 238 words per minute. A shorter answer can omit facts.
+Review all replies before committing. Rebuild and run the tests. The first example uses the README’s Use it section as context in both sessions. Refresh only this example with `npm --prefix site run record -- --intro`. The other examples are sorted by their proportional reduction in prose words. Results can change on the next run. The stats skill excludes fenced code from prose and estimates 238 words per minute. A shorter answer can omit facts.

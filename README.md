@@ -59,7 +59,7 @@
 
 </details>
 
-Same 4 problems and deadline in about half the words. <sub>Claude Opus 5.5, on a made-up test project. [More examples](docs/examples.md)</sub>
+Same 4 problems and deadline in about half the words. <sub>Claude Opus 5.5 at medium effort, on a made-up test project. [More examples](docs/examples.md)</sub>
 
 ## How it compares
 

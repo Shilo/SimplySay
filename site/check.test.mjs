@@ -1,14 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { countWords, READING_RATE } from "../skills/simplysay-stats/stats.mjs";
 const json = (file) =>
   JSON.parse(readFileSync(new URL(file + ".json", import.meta.url)));
 const data = json("../dist/demo");
 test("all reply counts come from the original recordings", () => {
   assert.equal(data.rate, READING_RATE);
-  assert.equal(data.results.length, 6);
+  assert.equal(data.results.length, 7);
   for (const [i, r] of json("examples").results.entries()) {
     assert.equal(r.replies.length, 3);
     assert.deepEqual(data.results[i].words, r.replies.map(countWords));
@@ -16,18 +15,13 @@ test("all reply counts come from the original recordings", () => {
   }
   assert.match(data.install, /npx -y github:Shilo\/SimplySay setup/);
   assert.match(data.stats, /reading time/);
+  assert.match(data.stats, /<pre><code>\[█/);
+  assert.ok(data.results.some((i) => i.id === "intro"));
+  assert.equal(data.effort, "medium");
 });
-test("the library includes every tracked Markdown file and no executable markup", () => {
+test("the library includes the selected guides and no executable markup", () => {
   const files = json("../dist/files");
-  assert.deepEqual(
-    files,
-    execFileSync("git", ["ls-files", "-z", "*.md"], {
-      encoding: "utf8",
-      cwd: new URL("..", import.meta.url),
-    })
-      .split("\0")
-      .filter(Boolean),
-  );
+  assert.deepEqual(files, Object.values(json("guides")).flat());
   files.forEach((file, i) =>
     assert.doesNotMatch(
       json("../dist/pages/" + i),
@@ -35,4 +29,29 @@ test("the library includes every tracked Markdown file and no executable markup"
       file,
     ),
   );
+});
+test("the workflow tracks every published guide and limits deployment to main", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/pages.yml", import.meta.url),
+    "utf8",
+  );
+  const paths = workflow.split("paths: &website")[1].split("pull_request:")[0];
+  for (const file of json("../dist/files"))
+    assert.ok(paths.includes("'" + file + "'"), file);
+  assert.match(workflow, /branches: \[main\]/);
+  assert.match(workflow, /github.ref == 'refs\/heads\/main'/);
+  assert.ok(!paths.includes("'**'"));
+});
+test("search covers all documents and the stats replay preserves the command output", () => {
+  const search = json("../dist/search");
+  for (const file of json("../dist/files"))
+    assert.ok(search[file].trim(), file);
+  const raw = readFileSync(
+    new URL("stats-" + data.statsDate + ".md", import.meta.url),
+    "utf8",
+  );
+  const lines = raw.split(/\r?\n/).filter((x) => x && !x.startsWith("```"));
+  for (const line of lines)
+    for (const part of line.replace(/^- /, "").split(/\*+/).filter(Boolean))
+      assert.ok(data.stats.includes(part.trim()), part);
 });

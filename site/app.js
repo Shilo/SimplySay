@@ -25,6 +25,12 @@ import {
   ChevronLeft,
   ChevronsDown,
   Undo2,
+  Check,
+  Search,
+  FileText,
+  PanelLeftOpen,
+  PanelLeftClose,
+  Sparkles,
 } from "lucide";
 import Slugger from "github-slugger";
 const $ = (s) => document.querySelector(s);
@@ -67,15 +73,42 @@ const language = browser(whisper, {
 });
 await language.init({ fallback: "en" });
 const picker = $("#language");
-for (const [id, name] of Object.entries(languageNames))
-  picker.add(new Option(name, id));
-picker.value = whisper.getLocale();
-picker.onchange = async () => {
-  await language.setLocale(picker.value);
-  localize();
+const options = $("#languages");
+for (const [id, name] of Object.entries(languageNames)) {
+  const b = document.createElement("button");
+  b.lang = id;
+  b.innerHTML = name + icon(Check);
+  b.onclick = async () => {
+    options.hidePopover();
+    await language.setLocale(id);
+    localize();
+    picker.focus();
+  };
+  options.append(b);
+}
+options.onkeydown = (e) => {
+  const keys = { ArrowUp: -1, ArrowDown: 1 };
+  if (keys[e.key]) {
+    e.preventDefault();
+    const buttons = [...options.children];
+    buttons
+      .at(
+        (buttons.indexOf(document.activeElement) + keys[e.key]) %
+          buttons.length,
+      )
+      .focus();
+  }
+};
+options.ontoggle = () => {
+  if (options.matches(":popover-open"))
+    options.querySelector("[aria-pressed=true]").focus();
 };
 const savings = (i) => 1 - i.words[1] / i.words[0];
-const examples = data.results.sort((a, b) => savings(b) - savings(a));
+const examples = data.results.sort(
+  (a, b) =>
+    Number(b.id === "intro") - Number(a.id === "intro") ||
+    savings(b) - savings(a),
+);
 let current = examples[0],
   mode = 1;
 function localize() {
@@ -85,7 +118,16 @@ function localize() {
   $("#shade").ariaLabel = $("dialog button").ariaLabel = t("close");
   $("#install").textContent = t("install");
   picker.ariaLabel = t("language");
+  picker.title = t("language");
+  picker.innerHTML =
+    icon(Globe) +
+    "<span>" +
+    whisper.getLocale().split("-")[0].toUpperCase() +
+    "</span>";
+  for (const b of options.children)
+    b.setAttribute("aria-pressed", b.lang === whisper.getLocale());
   const labels = {
+    intro: [Sparkles, t("intro")],
     cache: [Globe, t("cache")],
     api: [Blocks, t("api")],
     launch: [CalendarDays, t("launch")],
@@ -143,7 +185,30 @@ function localize() {
     $("#workspace").inert = open;
     if (open) $(".brand").focus();
   }
-  $("#menu").onclick = () => menu(true);
+  function rail() {
+    const compact = localStorage.sidebar === "compact" && !narrow.matches;
+    document.body.classList.toggle("compact", compact);
+    $("#menu").innerHTML = icon(
+      narrow.matches ? PanelLeft : compact ? PanelLeftOpen : PanelLeftClose,
+    );
+    $("#menu").setAttribute(
+      "aria-expanded",
+      String(!narrow.matches && !compact),
+    );
+  }
+  for (const el of document.querySelectorAll(
+    "aside a:not(.brand),footer button",
+  )) {
+    el.title = el.ariaLabel = el.textContent;
+  }
+  rail();
+  $("#menu").onclick = () => {
+    if (narrow.matches) return menu(true);
+    localStorage.sidebar = document.body.classList.contains("compact")
+      ? "wide"
+      : "compact";
+    rail();
+  };
   $("#shade").onclick = () => menu(false);
   document.onkeydown = (e) => {
     if (
@@ -156,7 +221,7 @@ function localize() {
     }
   };
   $("aside").onclick = (e) => {
-    if (e.target.closest("a,button")) menu(false);
+    if (narrow.matches && e.target.closest("a,button")) menu(false);
   };
   function pop(title, body) {
     $("dialog section").innerHTML = "<h2>" + title + "</h2>" + body;
@@ -192,7 +257,7 @@ function localize() {
     pop(
       t("about"),
       "<p>" +
-        t("method", { date: data.date.slice(0, 10) }) +
+        t("method") +
         "</p><p>" +
         t("measure", { rate: data.rate }) +
         '</p><a href="#doc/docs/real-use-results.md">' +
@@ -200,66 +265,70 @@ function localize() {
         "</a>",
     );
   function stats() {
-    pop(
-      "/simplysay-stats",
-      "<p>" +
-        t("stats") +
-        '</p><img class="light" src="shilo-stats-light.svg" alt=""><img class="dark" src="shilo-stats-dark.svg" alt=""><p id="stats" lang="en"></p><a href="#doc/docs/real-use-results.md/how-we-counted">' +
+    const panel = $("#report"),
+      opening = panel.hidden;
+    panel.hidden = !opening;
+    const button = $("#statsBtn");
+    button.setAttribute("aria-expanded", opening);
+    button.innerHTML = opening
+      ? icon(Undo2) + t("undo", { command: "/simplysay-stats" })
+      : icon(ChartNoAxesColumn) + "/simplysay-stats";
+    if (opening) {
+      panel.innerHTML =
+        '<div class="request">/simplysay-stats</div><p class="byline">' +
+        t("stats", { date: data.statsDate }) +
+        '</p><article lang="en">' +
+        data.stats +
+        '</article><a href="#doc/docs/stats-command.md">' +
         t("how") +
-        "</a>",
-    );
-    $("#stats").textContent = data.stats;
+        "</a>";
+      panel.scrollIntoView({ block: "start" });
+    } else {
+      button.focus();
+      $("#compare").scrollIntoView({ block: "start" });
+    }
   }
   function demo() {
     const n = examples.indexOf(current);
-    main.innerHTML =
-      '<div id="chat"><div class="intro"><h1>' +
-      t("headline").replace(/([.。])$/, "<span>$1</span>") +
-      "</h1><p>" +
-      t("subtitle") +
-      '</p></div><section id="compare" aria-live="polite"></section><div id="prompt" lang="en"></div><div class="speaker"><strong><img class="light" src="symbol.svg" alt=""><img class="dark" src="symbol-dark.svg" alt="">Claude</strong><div id="switch"><button>' +
-      t("original") +
-      '</button><button>SimplySay</button></div></div><div class="commands"><button id="short"></button><button id="statsBtn">' +
-      icon(ChartNoAxesColumn) +
-      '/simplysay-stats</button></div><article lang="en" aria-live="polite"></article><div class="pager">' +
-      link(examples.at(n - 1).id, ChevronLeft, t("previous")) +
-      "<span>" +
-      (n + 1) +
-      " / " +
-      examples.length +
-      '</span><a href="#' +
-      examples[(n + 1) % examples.length].id +
-      '">' +
-      t("next") +
-      " " +
-      icon(ChevronRight) +
-      "</a></div></div>";
+    main.innerHTML = `<div id="chat">
+      <div class="intro"><h1>${t("headline").replace(/([.。])$/, "<span>$1</span>")}</h1>
+      <div class="pager"><a href="#${examples.at(n - 1).id}" aria-label="${t("previous")}">${icon(ChevronLeft)}</a><span>${n + 1} / ${examples.length}</span><a href="#${examples[(n + 1) % examples.length].id}" aria-label="${t("next")}">${icon(ChevronRight)}</a></div></div>
+      <div id="prompt" class="request" lang="en"></div>
+      <section id="compare" aria-live="polite"></section>
+      <div class="speaker"><img class="light" src="symbol.svg" alt=""><img class="dark" src="symbol-dark.svg" alt="">${t("subtitle")}</div>
+      <article id="answer" lang="en" aria-live="polite"></article>
+      <section id="report" aria-live="polite" hidden></section>
+      <div class="commands"><button id="short"></button><button id="statsBtn" aria-expanded="false" aria-controls="report"></button></div></div>`;
+    $("#statsBtn").innerHTML = icon(ChartNoAxesColumn) + "/simplysay-stats";
     $("#prompt").textContent = current.prompt;
     $("#statsBtn").onclick = stats;
-    $("#short").onclick = () => change(mode === 2 ? 1 : 2);
-    $("#switch")
-      .querySelectorAll("button")
-      .forEach((b, i) => (b.onclick = () => change(i)));
+    $("#short").onclick = () => {
+      change(mode === 2 ? 1 : 2);
+      $("#compare").scrollIntoView({ block: "start" });
+    };
     change(mode);
   }
   function change(next) {
+    if (!$("#report").hidden) stats();
     mode = next;
     const a = mode === 2 ? 1 : 0,
       b = a + 1,
       w = current.words,
       diff = w[a] - w[b];
     const row = (i, name) =>
-      '<div class="row ' +
+      '<button aria-pressed="' +
+      (i === mode) +
+      '" class="row ' +
       (mode === i ? "active" : "") +
       '"><span>' +
       name +
-      '</span><div class="track"><div style="width:' +
+      '</span><span class="track"><span style="width:' +
       (w[i] / Math.max(w[a], w[b])) * 100 +
-      '%"></div></div><span>' +
+      '%"></span></span><span>' +
       t("words", { count: w[i] }) +
       "</span><span>" +
       t("seconds", { count: Math.round((w[i] * 60) / data.rate) }) +
-      "</span></div>";
+      "</span></button>";
     $("#compare").innerHTML =
       '<div class="figure"><b>' +
       Math.round((Math.abs(diff) * 100) / w[a]) +
@@ -274,18 +343,22 @@ function localize() {
         "beforeend",
         "<small>" + t("exclude") + "</small>",
       );
-    $("#switch")
-      .querySelectorAll("button")
-      .forEach((el, i) =>
-        el.setAttribute("aria-pressed", (mode === 2 ? 1 : mode) === i),
-      );
+    document.querySelectorAll(".row").forEach(
+      (el, i) =>
+        (el.onclick = () => {
+          change(a + i);
+          $(".row.active").focus({ preventScroll: true });
+        }),
+    );
     $("#short").innerHTML =
-      mode === 2 ? icon(Undo2) + t("undo") : icon(ChevronsDown) + "/shorter";
+      mode === 2
+        ? icon(Undo2) + t("undo", { command: "/shorter" })
+        : icon(ChevronsDown) + "/shorter";
     $("#short").hidden = mode === 0;
     $("#short").setAttribute("aria-pressed", mode === 2);
-    $("article").innerHTML = current.replies[mode];
+    $("#answer").innerHTML = current.replies[mode];
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      $("article").animate(
+      $("#answer").animate(
         [
           {
             clipPath: "inset(0 0 85% 0)",
@@ -299,29 +372,89 @@ function localize() {
   }
   const docUrl = (file) =>
     "#doc/" + encodeURIComponent(file).replaceAll("%2F", "/");
-  function library() {
+  let query = "";
+  const expanded = new Set(["start", "learn"]);
+  async function library() {
+    const groups = {
+      start: [BookOpen, t("start")],
+      learn: [ChevronsDown, t("learn")],
+      evidence: [ChartNoAxesColumn, t("evidence")],
+      project: [FolderOpen, t("project")],
+    };
     main.innerHTML =
       '<section id="library"><h1>' +
       t("library") +
-      '</h1><input type="search" placeholder="' +
-      t("search") +
-      '" aria-label="' +
-      t("search") +
-      '"><p></p><div></div></section>';
-    const input = $("input");
+      "</h1><label>" +
+      icon(Search) +
+      '<input type="search"></label><div></div></section>';
+    const input = $("#library input");
+    const search = await json("search");
+    if (!input.isConnected) return;
+    input.placeholder = input.ariaLabel = t("search");
+    input.value = query;
     input.oninput = () => {
-      const list = files.filter((file) =>
-        file.toLowerCase().includes(input.value.toLowerCase()),
-      );
-      $("#library p").textContent = t("files", { count: list.length });
-      $("#library div").replaceChildren(
-        ...list.map((file) => {
+      query = input.value;
+      const term = input.value.trim().toLowerCase();
+      const container = $("#library div");
+      container.replaceChildren();
+      for (const [name, items] of Object.entries(data.sections)) {
+        const [symbol, title] = groups[name];
+        const found = items.filter((f) =>
+          (title + " " + f + " " + data.titles[f] + " " + search[f])
+            .toLowerCase()
+            .includes(term),
+        );
+        if (!found.length) continue;
+        const section = document.createElement("details");
+        section.open = !!term || expanded.has(name);
+        section.ontoggle = () => {
+          if (term || !section.isConnected) return;
+          if (section.open) expanded.add(name);
+          else expanded.delete(name);
+        };
+        section.innerHTML =
+          "<summary>" +
+          icon(symbol) +
+          title +
+          "<small>" +
+          found.length +
+          "</small>" +
+          icon(ChevronRight) +
+          "</summary>";
+        for (const f of found) {
           const a = document.createElement("a");
-          a.href = docUrl(file);
-          a.textContent = file;
-          return a;
-        }),
-      );
+          a.href = docUrl(f);
+          a.lang = "en";
+          a.innerHTML = icon(FileText);
+          const caption = document.createElement("span");
+          caption.textContent = data.titles[f];
+          const at = search[f].toLowerCase().indexOf(term);
+          if (term && at >= 0) {
+            const snippet = document.createElement("small"),
+              match = document.createElement("mark");
+            match.textContent = search[f].slice(at, at + term.length);
+            snippet.append(
+              search[f].slice(Math.max(0, at - 45), at),
+              match,
+              search[f].slice(at + term.length, at + term.length + 65),
+            );
+            caption.append(snippet);
+          }
+          a.append(caption);
+          section.append(a);
+        }
+        container.append(section);
+      }
+      if (!container.childElementCount) {
+        const reset = document.createElement("button");
+        reset.textContent = t("missing");
+        reset.onclick = () => {
+          input.value = "";
+          input.oninput();
+          input.focus();
+        };
+        container.append(reset);
+      }
     };
     input.oninput();
   }
@@ -363,6 +496,11 @@ function localize() {
       );
     }
     main.replaceChildren(fragment);
+    if (file !== "README.md")
+      main.insertAdjacentHTML(
+        "afterbegin",
+        link("library", ChevronLeft, t("back")),
+      );
     pictures();
     if (anchor) {
       const target = Array.from(main.querySelectorAll("[id]")).find(
@@ -388,9 +526,9 @@ function localize() {
     const isDemo = !file && hash !== "library";
     current = examples.find((i) => i.id === hash) || current;
     $("#title").textContent =
-      file || (!isDemo ? t("library") : labels[current.id][1]);
+      data.titles[file] || (!isDemo ? t("library") : labels[current.id][1]);
     document
-      .querySelectorAll("aside a")
+      .querySelectorAll("aside a:not(.brand)")
       .forEach((a) =>
         a.classList.toggle(
           "selected",
@@ -401,6 +539,8 @@ function localize() {
       );
     main.replaceChildren();
     window.scrollTo(0, 0);
+    $("#crumb").hidden = hash === "library";
+    $("#crumb").textContent = isDemo ? t("demo") : t("library");
     if (file)
       try {
         await doc(file, anchor);
@@ -410,10 +550,13 @@ function localize() {
     else if (isDemo) {
       if (hash === "demo") mode = 1;
       demo();
-    } else library();
+    } else await library();
     main.focus({ preventScroll: true });
   }
-  narrow.onchange = () => menu(false);
+  narrow.onchange = () => {
+    menu(false);
+    rail();
+  };
   window.onhashchange = show;
   document.onclick = (e) => {
     const a = e.target.closest("a");
