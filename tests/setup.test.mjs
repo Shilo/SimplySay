@@ -566,9 +566,22 @@ test('Gemini CLI and Antigravity share one file, which stays until both are remo
   const box = isolatedHome(t);
   assert.equal(box.run('setup', 'gemini', 'antigravity').status, 0);
   const kept = box.run('remove', 'gemini');
-  assert.match(kept.stdout, /^gemini: done\. Kept .*GEMINI\.md, because these hosts still use it: antigravity\.$/m);
+  assert.match(kept.stdout, /^gemini: done\. Kept .*GEMINI\.md, because these hosts still use it: antigravity\. gemini still loads SimplySay from it until they are removed too\.$/m);
   assert.match(box.run('status', 'antigravity').stdout, /^antigravity: active/m);
+  // Gemini CLI still reads the kept file, so its install period stays open until the file goes.
+  const installs = () => JSON.parse(box.read(receiptFile)).installs;
+  assert.equal(installs().gemini[0].removed, null);
+  // Setting Gemini up again while the file is kept keeps the same period.
+  box.run('setup', 'gemini');
+  box.run('remove', 'gemini');
+  assert.equal(installs().gemini.length, 1);
+  assert.equal(installs().gemini[0].removed, null);
+  // Copilot keeps the receipt after the shared file goes, so both closed periods can be read.
+  box.run('setup', 'copilot');
   assert.equal(box.run('remove', 'antigravity').status, 0);
+  assert.match(installs().gemini[0].removed, /^\d{4}-/);
+  assert.match(installs().antigravity[0].removed, /^\d{4}-/);
+  box.run('remove');
   assert.deepEqual(readdirSync(box.home), []);
 });
 

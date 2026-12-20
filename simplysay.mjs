@@ -281,6 +281,7 @@ function markInstall(host, action, fresh) {
 let receipt = emptyReceipt();
 let currentHost = null;
 let claudeFresh = false;
+let keptShared = false;
 let setupFresh = false;
 let hostMode = false;
 const strings = list => Array.isArray(list) && list.every(item => typeof item === 'string');
@@ -328,6 +329,7 @@ const fileEntry = path => receipt.files.find(item => item.path === path);
 function remember(path, owner = currentHost) {
   const item = fileEntry(path) ?? receipt.files[receipt.files.push({ path, hosts: [], done: false }) - 1];
   if (owner && !item.hosts.includes(owner)) item.hosts.push(owner);
+  if (item.kept) item.kept = item.kept.filter(name => name !== owner);
   return item;
 }
 function flush() {
@@ -514,11 +516,16 @@ function changeHostFile(path, action, transform) {
   visited.add(path);
   const others = action === 'remove' ? fileEntry(path)?.hosts.filter(name => name !== currentHost) ?? [] : [];
   if (others.length) {
-    fileEntry(path).hosts = others;
-    return { note: `Kept ${path}, because these hosts still use it: ${others.join(', ')}.` };
+    // The removed host still loads SimplySay from this file, so its install period stays open until the file goes.
+    const item = fileEntry(path);
+    item.hosts = others;
+    if (currentHost) item.kept = [...new Set([...(item.kept ?? []), currentHost])];
+    keptShared = true;
+    return { note: `Kept ${path}, because these hosts still use it: ${others.join(', ')}. ${currentHost ?? 'It'} still loads SimplySay from it until they are removed too.` };
   }
   if (action === 'remove') {
     const changed = exists(path) && editFile(path, transform);
+    for (const name of fileEntry(path)?.kept ?? []) markInstall(name, 'remove');
     forget(path);
     return changed;
   }
@@ -1318,6 +1325,7 @@ function runAll(action, names) {
       else {
         // Fresh only if nothing of SimplySay was there for this host before this run.
         claudeFresh = false;
+        keptShared = false;
         let fresh = false;
         if (action === 'setup' && !receipt.installs[name] && !receipt.files.some(item => item.hosts.includes(name))) {
           try {
@@ -1336,7 +1344,7 @@ function runAll(action, names) {
       else if (result.note) status = `done. ${result.note}`;
       else if (!result) status = action === 'setup' ? 'done, already up to date' : 'done, nothing to remove';
       else status = host.note ? `done. ${host.note}` : 'done';
-      if (action !== 'status' && result !== null && typeof result !== 'string') markInstall(name, action, setupFresh);
+      if (action !== 'status' && result !== null && typeof result !== 'string' && !(action === 'remove' && keptShared)) markInstall(name, action, setupFresh);
     } catch (error) {
       status = `needs an action. ${error.message}`;
       process.exitCode = 1;
