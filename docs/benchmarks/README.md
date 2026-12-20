@@ -2,6 +2,8 @@
 
 # SimplySay benchmarks
 
+For one-reply commands, see the [`/shorter` comparisons](../shorter.md) and [`/expand` tests with and without SimplySay](../expand.md#final-comparison).
+
 **Newest results:** the current text, `n6s`, is measured in [real-use results](../real-use-results.md#half-the-words-n6s). On 18 tool-heavy tasks it used about half the words of no instructions on Claude Opus, Claude Sonnet and GPT Sol, with the same practical facts. [SimplySay against other brevity skills](../rival-comparison.md) compares it with TLDR, concise-mode, Caveman and "Be brief." on the same tasks. The study below covers an older wording.
 
 **What would you actually have to read?** These are real responses to synthetic tasks. Start with a [short follow-up](hall.md#sonnet-1-turn-3), a [requested update between two file reads](stock.md#terra-1-turn-3) or a [deadline that became less precise](desk.md#haiku-1-turn-2).

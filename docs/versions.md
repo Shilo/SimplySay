@@ -77,6 +77,10 @@ All drafts are in [policies.json](../tests/rivals/policies.json). Older wordings
 - **`d14`** had one shape for every reply: one sentence, then what matters, up to five short lines. Opus padded it to 60 words per reply.
 - **`g4`** is close to `i1` but lacks its separate rule for risky steps and slipping deadlines. Judges ranked it higher, but it lost more facts on hard questions.
 
+## Change one reply
+
+[`/shorter`](shorter.md) condenses the last reply. [`/expand`](expand.md) restores the agent’s usual style for one reply or adds detail when used alone. Neither changes the default. The first `/expand` instructions are in commit `0c871dc`.
+
 ## If we add a length setting
 
 **Not built yet.** These texts are tested starting points.

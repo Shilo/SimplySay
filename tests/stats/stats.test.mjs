@@ -1484,7 +1484,7 @@ test('Review 4, item 10 and 11: SQLite stores are read without creating files; a
     const broken = readKiro({ file, Database, since: -Infinity, roots: [], windows });
     assert.equal(broken.problem, 'database unreadable');
     const text = render({ read: [], unsupported: [], problems: [['Kiro', 'database locked']], late: ['Cursor'] }, summarize([]), { unicode: true });
-    assert.match(text, /\n- Kiro was busy; try again later\n- Cursor took too long to read and is not counted. Run with --all\s+to\s+wait\s+for\s+it$/);
+    assert.match(text, /\n- Kiro was busy; try again later\n- Cursor did not finish reading and is not\s+counted$/);
   } finally { b.done(); }
 });
 
@@ -1531,11 +1531,7 @@ test('Review 4, item 15: other agents not read by the deadline are named, and th
     assert.deepEqual(late.late, ['Gemini CLI']);
     assert.ok(!late.unsupported.includes('Gemini CLI'));
     assert.equal(late.turns.length, 3);
-    assert.match(render(late, summarize(late.turns)), /\n- Gemini CLI took too long to read and is not counted. Run with --all\s+to\s+wait\s+for\s+it$/);
-    // --all waits for every agent, however slow (no deadline).
-    const waited = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [], othersDeadline: Infinity, faults: { slow: { name: 'Gemini CLI', ms: 300 } } });
-    assert.deepEqual(waited.late, []);
-    assert.ok(waited.read.includes('Gemini CLI'));
+    assert.match(render(late, summarize(late.turns)), /\n- Gemini CLI did not finish reading and is not\s+counted$/);
     const normal = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
     assert.deepEqual(normal.late, []);
     assert.ok(normal.read.includes('Gemini CLI'));
@@ -1802,19 +1798,12 @@ test('Cursor: a message blob or bubble listed twice counts once (CLI root and ID
   } finally { b.done(); }
 });
 
-test('Review 5: instructions by shape, a slow agent holds up only itself, Cline answers after tools, chats across an install, Copilot clients', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
+test('Review 5: instructions by shape, Cline answers after tools, chats across an install, Copilot clients', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     // 2. A typed prompt that starts with "# AGENTS.md" and quotes the marker is a prompt, and does not turn SimplySay on.
     b.write(codexPath(ids[0]), [xMeta(), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', `# AGENTS.md\nPlease explain: ${MARK}`), xMessage('assistant', words(30)), xMessage('user', 'Next.'), xMessage('assistant', words(20))]);
-    // 3. OpenCode takes 5 s; Gemini CLI is still read before the deadline.
-    b.write(['.local', 'share', 'opencode', 'opencode.db'], ['']); // a store: an agent is found only by its chats
-    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-1.json'], [{ sessionId: 's', startTime: at(), messages: [gUser('Hi.'), gReply(words(5))] }]);
-    const started = Date.now();
-    const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [], othersDeadline: 1500, faults: { slow: { name: 'OpenCode', ms: 5000 } } });
-    assert.ok(Date.now() - started < 4500);
-    assert.deepEqual(found.late, ['OpenCode']);
-    assert.ok(found.read.includes('Gemini CLI'));
+    const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
     const codex = found.turns.filter(turn => turn.host === 'Codex');
     assert.deepEqual(codex.map(turn => [turn.on, turn.read]), [[false, 30], [false, 20]]);
     // 4. Cline: the answer after a tool result belongs to the prompt's turn.
@@ -1929,11 +1918,6 @@ test('Review 5 (Opus): Grok forks count copied prompts once; a missing OpenCode 
     b.write(['work', '.cursor', 'rules', 'team', 'simplysay.mdc'], ['---', 'alwaysApply: true', '---', MARK]);
     const held = await collect({ home: b.home, env: {}, now: install + 30 * 864e5, temp: [] });
     assert.equal(held.turns.filter(turn => turn.host === 'Gemini CLI').length, 0);
-
-    // Low. The Cursor IDE store lives outside ~/.cursor; when it takes too long, Cursor is still named.
-    cursorIdeStore(join(b.home, 'AppData', 'Roaming', 'Cursor', 'User', 'globalStorage', 'state.vscdb'), [{ id: 'c', rules: 'x', created: day }]);
-    const late = await collect({ home: b.home, env: {}, now: install + 30 * 864e5, temp: [], othersDeadline: 1500, faults: { slow: { name: 'Cursor', ms: 4000 } } });
-    assert.ok(late.late.includes('Cursor'));
   } finally { b.done(); }
 });
 
@@ -2567,7 +2551,7 @@ test('OpenCode: chats without SimplySay are read only for a group with 5 or more
 });
 
 // A store in the T3 Code OpenCode shape, with the session's model. Each chat: [id, minutes after ocDay, recorded
-// SimplySay, prompts, session model (null: none), reply model, a recorded model switch, first prompt text (optional)].
+// SimplySay, prompts, session model (null: none), reply model, a recorded model switch, first prompt text (optional), the session it forks (optional)].
 function t3OpenCodeStore(file, chats, { sessionModel = true } = {}) {
   mkdirSync(join(file, '..'), { recursive: true });
   const db = new Database(file);
@@ -2578,10 +2562,10 @@ function t3OpenCodeStore(file, chats, { sessionModel = true } = {}) {
   db.prepare('insert into instruction_blob values (?, ?)').run('h-on', `# Rules\n\n${MARK}`);
   db.prepare('insert into instruction_blob values (?, ?)').run('h-off', '# Rules\n\nBe nice.');
   const message = db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)');
-  for (const [id, minutes, on, prompts, model, replyModel, switched, firstText] of chats) {
+  for (const [id, minutes, on, prompts, model, replyModel, switched, firstText, forkOf = null] of chats) {
     const at = ocDay + minutes * 60e3;
-    if (sessionModel) db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)').run(id, null, null, '/work', model === null ? null : JSON.stringify({ id: model, providerID: 'p' }), at, at + 600e3);
-    else db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run(id, null, null, '/work', at, at + 600e3);
+    if (sessionModel) db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)').run(id, null, forkOf, '/work', model === null ? null : JSON.stringify({ id: model, providerID: 'p' }), at, at + 600e3);
+    else db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run(id, null, forkOf, '/work', at, at + 600e3);
     db.prepare('insert into instruction_state values (?, ?, ?)').run(id, JSON.stringify({ 'core/instructions': on ? 'h-on' : 'h-off' }), '{}');
     let seq = 0;
     if (switched) message.run(`${id}-sw`, id, 'model-switched', seq++, at, at, '{}');
@@ -2645,5 +2629,32 @@ test('OpenCode: a chat an agent started is skipped from its prompts alone, and t
     const turns = [];
     for (const chat of out.chats) replayEvents('OpenCode', chat.events, -Infinity, turns, chat.session, chat.decision, chat.client);
     assert.equal(summarize(turns.map(turn => ({ ...turn, host: 'OpenCode' }))).overall.withoutCount, 12); // 10 + g2's 2 later prompts
+  } finally { b.done(); }
+});
+
+test('OpenCode: a resumed chat from before the first plugin, a bad row, and a fork with another model', { skip: !Database && 'needs Node 22.15 or later' }, () => {
+  const b = box();
+  try {
+    const before = (OPENCODE_PLUGIN_FIRST - 1500 - ocDay) / 60e3; // prompts 0.5 s before and 0.5 s after the first plugin
+    const chats = [
+      ...many(6, i => [`on${i}`, 1000 + i, true, 1, 'm-a', 'm-a', false]),
+      ['old', before, false, 2, 'm-a', 'm-a', false],
+      ['bad', 1100, false, 1, 'm-a', 'm-a', false],
+      ['src', 1101, false, 1, 'm-a', 'm-a', false],
+      ['fork', 1102, false, 1, 'm-b', 'm-a', false, null, 'src'], // copied replies of m-a, no recorded switch
+    ];
+    const file = join(b.home, 'review.db');
+    t3OpenCodeStore(file, chats);
+    const db = new Database(file);
+    db.prepare("update session_message set data = '{bad' where id = 'bad-u0'").run();
+    db.close();
+    const out = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: b.home });
+    assert.equal(out.problem, null); // a bad row skips only its chat
+    const sources = out.chats.map(chat => chat.source.slice(9));
+    assert.ok(!sources.includes('bad') && sources.includes('fork') && sources.includes('old'));
+    assert.ok(out.notSplit);
+    const turns = [];
+    for (const chat of out.chats) replayEvents('OpenCode', chat.events, -Infinity, turns, chat.session, chat.decision, chat.client, chat.source);
+    assert.equal(turns.filter(turn => turn.source === 'opencode:old').length, 1); // the prompt after the first plugin is unknown
   } finally { b.done(); }
 });

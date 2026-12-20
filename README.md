@@ -144,12 +144,14 @@ More ways to install are in the [setup guide](docs/install.md).
 | --- | --- |
 | nothing | Every reply is short and plain. Ask if you want more detail. |
 | `/shorter` | The agent says its last reply again, much shorter. You can add a focus: `/shorter next steps`. |
+| `/expand` | The agent rewrites its last reply in its usual style for one turn. Try `/expand why` to focus on the reasons. |
 | `/simplysay-stats` | You see how much less you read, and the time you saved. |
 
 - In Codex, type `$` in place of `/`.
+- In OpenCode 2.2.6, use `/skills` and select the skill by name. For example, selecting `expand` inserts `@expand`.
 - Stats reads the chat history your agents keep on this computer ([which agents](docs/stats-command.md#how-it-finds-the-replies)). It needs chats from before SimplySay, and at least 5 chats after it. Your chats stay on your computer.
 
-[`/shorter` results](docs/shorter.md) · [How stats works](docs/stats-command.md)
+[`/shorter` results](docs/shorter.md) · [`/expand` guide and tests](docs/expand.md) · [How stats works](docs/stats-command.md)
 
 ## Is it for you?
 
@@ -158,7 +160,7 @@ More ways to install are in the [setup guide](docs/install.md).
 | read agent replies all day | want long lessons that teach a topic |
 | want the answer and the next steps first | only want to save tokens (try Caveman) |
 | want the facts kept, not only fewer words | want the shortest replies, even if facts get lost (try TLDR) |
-| want short replies only sometimes (install only `/shorter`) | |
+| want to change one reply at a time ([install just `/shorter` or `/expand`](docs/install.md#install-one-rewrite-skill)) | |
 
 ## More
 

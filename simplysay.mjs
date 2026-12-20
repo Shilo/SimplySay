@@ -1035,9 +1035,9 @@ const hosts = {
   },
 };
 
-// On-demand skills (/shorter and /simplysay-stats). Claude Code gets them from its plugin. Every other host
+// On-demand skills (/shorter, /expand and /simplysay-stats). Claude Code gets them from its plugin. Every other host
 // reads one signed copy in ~/.agents/skills, except Cline, which reads only its own folder.
-const extraSkills = ['shorter', 'simplysay-stats'];
+const extraSkills = ['shorter', 'expand', 'simplysay-stats'];
 const skillRoots = [
   { folder: join(home, '.agents', 'skills'), hosts: ['codex', 'gemini', 'antigravity', 'grok', 'cursor', 'opencode', 'copilot', 'devin', 'kiro', 'amp'] },
   { folder: join(clineHome, 'skills'), hosts: ['cline'] },
@@ -1191,7 +1191,7 @@ function runSkills(action, names, found) {
     const named = readers.filter(name => names.includes(name));
     if (names.length && !named.length) continue;
     const users = new Set(receipt.users[folder] ?? []);
-    const label = `Skills ${extraSkills.map(name => '/' + name).join(' and ')} in ${folder} (${readers.join(', ')})`;
+    const label = `Skills ${extraSkills.map(name => '/' + name).join(', ')} in ${folder} (${readers.join(', ')})`;
     if (action === 'setup') {
       const adding = names.length ? named : readers.filter(name => found[name]);
       if (!adding.length) continue;
