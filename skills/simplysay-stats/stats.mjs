@@ -2155,21 +2155,11 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
       timeBlock = [bold('Time lost'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(true) && (english ? wordsLine(true) : wordsLine(true) + estimate)].filter(Boolean);
     }
     if (timeBlock?.length === 1) timeBlock = null; // nothing to show under the title
-    // One line per agent with 2 or more agents, most prompts with SimplySay first, at most 5 (the rest merge into
-    // "Other agents", which shows no range).
-    // Only agents that add matched prompts get a line (an agent with none is under "Not included").
+    // One line for every agent that adds matched prompts, with 2 or more such agents, most prompts first (an agent with
+    // none is under "Not included").
     const adding = summary.hosts.filter(host => host.count > 0);
     if (adding.length > 1) {
-      const hosts = [...adding].sort((x, y) => y.total - x.total);
-      const rows = hosts.slice(0, 5);
-      if (hosts.length > 5) {
-        const rest = hosts.slice(4).filter(host => host.count);
-        const total = rest.reduce((sum, host) => sum + host.count, 0);
-        const weigh = pick => rest.reduce((sum, host) => sum + host[pick] * host.count, 0) / total;
-        const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords'), estimated: rest.some(host => host.estimated) } : { count: 0 };
-        rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
-      }
-      for (const host of rows) {
+      for (const host of [...adding].sort((x, y) => y.total - x.total)) {
         if (host.count < MIN_WITH) { lines.push(`${shown(host.host)}: too few prompts yet`); continue; }
         const point = Number.isFinite(host.percent) ? bold(`${percentText(100 - host.percent)}%`) : 'more';
         lines.push(`${shown(host.host)}: ${point}${Number.isFinite(host.percent) ? bracket(host, host.estimated) : ''}`);

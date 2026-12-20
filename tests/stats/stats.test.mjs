@@ -478,14 +478,14 @@ test('Sol review 2 cases: resumed answers, forks of forks, Codex sources, huge l
   assert.equal(countWords('Run this:\n~~~\nnpm run build --watch\n~~~\nthen check.'), 4);
 });
 
-test('Template: by agent, sorted, merged after five, "too few prompts yet", and # bars without UTF-8', () => {
+test('Template: a line for every agent, sorted, "too few prompts yet", and # bars without UTF-8', () => {
   const turns = [];
   const agents = [['Codex', 40], ['Claude Code', 90], ['A very long agent name', 30], ['Four', 25], ['Five', 22], ['Six', 21], ['Seven', 5]];
   for (const [host, withCount] of agents) turns.push(...many(20, () => turn(host, false, 200)), ...many(withCount, () => turn(host, true, 100)));
   const text = render({ read: ['Claude Code', 'Codex'], unsupported: [] }, summarize(turns), { unicode: true });
-  // Five, Six and Seven merge into "Other agents".
-  assert.match(text, /\n- Claude: 50%\n- Codex: 50%\n- A very long agent name: 50%\n- Four: 50%\n- Other agents: 50%\n\nTime saved\n- 1 hour 30 minutes \(estimate\)\n- 23,300 fewer words\n- Enough time to watch 4 episodes of a show\.\n\nPrompts calculated\n/);
-  assert.doesNotMatch(text, /All agents/);
+  // Every agent gets its own line: no cap and no "Other agents".
+  assert.match(text, /\n- Claude: 50%\n- Codex: 50%\n- A very long agent name: 50%\n- Four: 50%\n- Five: 50%\n- Six: 50%\n- Seven: too few prompts yet\n\nTime saved\n- 1 hour 30 minutes \(estimate\)\n- 23,300 fewer words\n- Enough time to watch 4 episodes of a show\.\n\nPrompts calculated\n/);
+  assert.doesNotMatch(text, /All agents|Other agents/);
   assert.ok(text.split('\n').every(line => [...line].length <= 72), 'every line fits in 72 characters');
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => !['Four', 'Five', 'Six'].includes(t.host))), { unicode: false });
   assert.match(few, /\n- Seven: too few prompts yet(\n|$)/);
@@ -2135,11 +2135,13 @@ test('Review 8: link targets in linear time; zip bombs are bounded; odd field ty
     assert.deepEqual(turns.map(turn => turn.read), [4]);
   } finally { g.done(); }
 
-  // T6. "Other agents" says (estimate) when an agent merged into it was split by install times.
+  // T6. The sixth agent gets its own line, and it says (estimate) when it was split by install times.
   const host = (name, estimated = false) => ({ host: name, total: 50, count: 30, sessions: 2, withWords: 50, withoutWords: 100, percent: 50, estimated });
   const summary = { total: 300, withCount: 180, withoutCount: 100, cjkShare: 0, hosts: [host('A'), host('B'), host('C'), host('D'), host('E'), host('F', true)],
     overall: { count: 180, sessions: 12, withoutCount: 100, withWords: 50, withoutWords: 100, percent: 50, low: 45, high: 55 } };
-  assert.match(render({ read: ['A'] }, summary, { unicode: true }), /\n- Other agents: 50% \(estimate\)\n/);
+  const six = render({ read: ['A'] }, summary, { unicode: true });
+  assert.match(six, /\n- A: 50%\n- B: 50%\n- C: 50%\n- D: 50%\n- E: 50%\n- F: 50% \(estimate\)\n/);
+  assert.doesNotMatch(six, /Other agents/);
 });
 
 test('Review 8 (Opus): a shared GEMINI.md keeps a removed agent unknown; bounds near 100; a damaged Cursor IDE store is named; one thread that cannot run loses no agent; home rule folders are global', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
