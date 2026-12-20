@@ -724,6 +724,57 @@ export function readGemini({ home, since, list, roots, windows }) {
   return out;
 }
 
+// Copilot CLI keeps each chat in <COPILOT_HOME or ~/.copilot>/session-state/<id>/events.jsonl: one event a line,
+// { type, data, id, timestamp }. session.start has the start time, the model ("auto" until
+// session.auto_mode_resolved names it) and the folder. system.message holds the full system prompt, with the
+// personal and repository instructions inlined in <custom_instruction> blocks, so a recorded prompt without the
+// marker means off. user.message data.content is the typed prompt (transformedContent adds hook text);
+// assistant.message has content, toolRequests and model. Messages with parentToolCallId belong to a subagent.
+export function readCopilot({ home, since, list, roots, windows }) {
+  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const state = join(home, 'session-state');
+  let folders;
+  try { folders = readdirSync(state, { withFileTypes: true }).filter(entry => entry.isDirectory()); } catch { return out; }
+  for (const folder of folders) {
+    const file = join(state, folder.name, 'events.jsonl');
+    if (!existsSync(file)) continue;
+    out.found = true;
+    if (!(fileTime(file).mtime >= since)) continue;
+    let text;
+    try { text = readFileSync(file, 'utf8'); } catch { out.failed = true; continue; }
+    let start, cwd, recorded, sessionId = folder.name, known = false;
+    const events = [];
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      let event;
+      try { event = JSON.parse(line); } catch { continue; }
+      const data = event?.data ?? {};
+      const at = Date.parse(event?.timestamp);
+      if (event?.type === 'session.start') {
+        known = true;
+        start = Date.parse(data.startTime ?? event.timestamp);
+        cwd = data.context?.cwd;
+        if (typeof data.sessionId === 'string') sessionId = data.sessionId;
+        if (typeof data.selectedModel === 'string' && data.selectedModel !== 'auto') events.push({ k: 'model', model: data.selectedModel });
+      } else if (event?.type === 'session.auto_mode_resolved' && typeof data.chosenModel === 'string') events.push({ k: 'model', model: data.chosenModel });
+      else if (event?.type === 'system.message' && typeof data.content === 'string') recorded = recorded === true || list.some(marker => data.content.includes(marker));
+      else if (event?.type === 'user.message' && typeof data.content === 'string' && !data.parentToolCallId) {
+        events.push({ k: 'prompt', text: data.content.slice(0, PROMPT_CHARS), sig: fingerprint(data.content), at });
+      } else if (event?.type === 'assistant.message' && !data.parentToolCallId) {
+        if (typeof data.model === 'string') events.push({ k: 'model', model: data.model });
+        if (Array.isArray(data.toolRequests) && data.toolRequests.length) events.push({ k: 'tool', count: data.toolRequests.length });
+        events.push({ k: 'reply', id: data.messageId ?? event.id, words: typeof data.content === 'string' ? wordsOf(data.content) : null });
+      }
+    }
+    if (!known) { out.failed = true; continue; }
+    if (cwd && insideAny(cwd, roots)) { out.chats.push({ automated: true }); continue; }
+    const decision = decideOn({ recorded, windows, at: start });
+    if (decision.on === null) { out.notSplit = true; continue; }
+    out.chats.push({ session: `copilot:${sessionId}`, events, decision });
+  }
+  return out;
+}
+
 export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp } = {}) {
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -753,6 +804,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), hasMark });
   const readOthers = () => ({
     OpenCode: readOpenCode({ file: openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), pluginFile: join(configHome, 'opencode', 'plugins', 'simplysay.js') }),
+    Copilot: readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') }),
     'Gemini CLI': readGemini({ home: env.GEMINI_CLI_HOME || home, since, list, roots, windows: windows.get('gemini') }),
   });
 

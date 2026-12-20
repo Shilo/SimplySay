@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -933,5 +933,52 @@ test('Gemini CLI: collect reads GEMINI_CLI_HOME and splits by install times', as
     assert.equal(gemini.filter(turn => turn.on).length, 12);
     assert.equal(gemini.filter(turn => !turn.on).length, 12);
     assert.ok(gemini.every(turn => turn.estimated));
+  } finally { b.done(); }
+});
+
+// Copilot CLI: one events.jsonl per chat.
+const pEvent = (type, data) => ({ type, data, id: `e${uid++}`, timestamp: at() });
+const copilotChat = (b, id, { system, cwd = '/work/app', prompts = 1, replyWords = 50, model = 'auto', home = ['.copilot'] } = {}) => b.write([...home, 'session-state', id, 'events.jsonl'], [
+  pEvent('session.start', { sessionId: id, producer: 'copilot-agent', startTime: at(), selectedModel: model, context: { cwd } }),
+  ...(model === 'auto' ? [pEvent('session.auto_mode_resolved', { chosenModel: 'gpt-6-luna' })] : []),
+  ...(system === undefined ? [] : [pEvent('system.message', { content: system })]),
+  ...Array.from({ length: prompts }, (_, i) => [
+    pEvent('user.message', { content: `Question ${id} ${i}?`, transformedContent: `<hook>x</hook> Question ${id} ${i}?` }),
+    pEvent('assistant.turn_start', {}),
+    pEvent('assistant.message', { messageId: `m${uid++}`, content: '', model: 'gpt-6-luna', toolRequests: [{ toolCallId: 't', name: 'bash' }] }),
+    pEvent('assistant.message', { messageId: `m${uid++}`, content: words(999), parentToolCallId: 't', model: 'gpt-6-luna' }),
+    pEvent('assistant.message', { messageId: `m${uid++}`, content: words(replyWords), model: 'gpt-6-luna', toolRequests: [] }),
+    pEvent('assistant.turn_end', {}),
+  ]).flat(),
+]);
+test('Copilot CLI: the recorded system prompt splits chats; subagent replies, temp folders and broken files are left out', async () => {
+  const b = box();
+  try {
+    copilotChat(b, 'on', { system: `<custom_instruction>\n${MARK}\n</custom_instruction>`, prompts: 2, replyWords: 30 });
+    copilotChat(b, 'off', { system: '<custom_instruction>\nBe nice.\n</custom_instruction>', replyWords: 90 });
+    copilotChat(b, 'none');
+    copilotChat(b, 'tmp', { system: MARK, cwd: '/tmp/run' });
+    b.write(['.copilot', 'session-state', 'broken', 'events.jsonl'], ['not json']);
+    mkdirSync(join(b.home, '.copilot', 'session-state', 'empty'), { recursive: true });
+    const found = readCopilot({ home: join(b.home, '.copilot'), since: -Infinity, list: [MARK], roots: ['/tmp'] });
+    assert.equal(found.found, true);
+    assert.equal(found.failed, true);
+    assert.equal(found.notSplit, true);
+    assert.equal(found.chats.filter(chat => chat.automated).length, 1);
+    const chats = Object.fromEntries(found.chats.filter(chat => !chat.automated).map(chat => [chat.session, chat]));
+    assert.deepEqual(Object.keys(chats).sort(), ['copilot:off', 'copilot:on']);
+    assert.deepEqual(chats['copilot:on'].decision, { on: true });
+    assert.deepEqual(chats['copilot:off'].decision, { on: false });
+    const on = chats['copilot:on'].events;
+    assert.deepEqual(on.filter(e => e.k === 'prompt').map(e => e.text), ['Question on 0?', 'Question on 1?']);
+    assert.deepEqual(on.filter(e => e.k === 'reply').map(e => e.words?.words ?? null), [0, 30, 0, 30].map((n, i) => i % 2 ? n : null));
+    assert.ok(on.some(e => e.k === 'model' && e.model === 'gpt-6-luna'));
+    // collect reads COPILOT_HOME.
+    const custom = b.write(['cp', 'session-state', 'x', 'events.jsonl'], ['']);
+    rmSync(custom);
+    copilotChat(b, 'moved', { system: MARK, home: ['cp'] });
+    const all = await collect({ home: b.home, env: { COPILOT_HOME: join(b.home, 'cp') }, now: day + 864e5 * 30, temp: [] });
+    assert.ok(all.read.includes('Copilot'));
+    assert.equal(all.turns.filter(turn => turn.host === 'Copilot').length, 1);
   } finally { b.done(); }
 });
