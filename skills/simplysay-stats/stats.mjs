@@ -1774,23 +1774,26 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     return { turns: kept, automated, failed, failedBy };
   }
   const { turns: kept, automated, failed, failedBy } = build();
-  // Other agents whose history this cannot read yet, named so the result does not look complete.
+  // Other agents whose history this cannot read yet, named so the result does not look complete. An agent is found only
+  // by its chat store, never by a config, rules or skills folder: setup writes those for agents that may not be installed.
   const unsupported = [
-    ['OpenCode', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode')],
+    ['OpenCode', openCodeDb],
     // Antigravity also makes ~/.gemini, so Gemini CLI is found by its own tmp folder.
     ['Gemini CLI', join(env.GEMINI_CLI_HOME || home, '.gemini', 'tmp')],
     ['Gemini CLI', join(env.GEMINI_CLI_HOME || home, '.cache', '.gemini', 'tmp')],
-    ['Cursor', join(home, '.cursor')],
-    ['Copilot', env.COPILOT_HOME || join(home, '.copilot')],
-    ['Grok', env.GROK_HOME || join(home, '.grok')],
-    ['Cline', env.CLINE_DIR || join(home, '.cline')],
-    ['Amp', join(env.XDG_CONFIG_HOME || join(home, '.config'), 'amp')],
-    ['Kiro', env.KIRO_HOME || join(home, '.kiro')],
+    ['Cursor', join(home, '.cursor', 'chats')],
+    ['Cursor', join(home, '.cursor', 'acp-sessions')],
+    ['Cursor', cursorIde ?? ''],
+    ['Copilot', join(env.COPILOT_HOME || join(home, '.copilot'), 'session-state')],
+    ['Grok', join(env.GROK_HOME || join(home, '.grok'), 'sessions')],
+    ['Cline', othersOptions.paths.clineSessions],
+    ...othersOptions.paths.clineLegacy.map(folder => ['Cline', folder]),
+    // Amp is not listed: it keeps no chats on the computer, and ~/.config/amp is only the folder setup writes to.
     ['Devin', join(env.APPDATA || join(home, 'AppData', 'Roaming'), 'devin', 'cli', 'sessions.db')],
     ['Devin', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'devin', 'cli', 'sessions.db')],
     ['Devin', join(home, 'Library', 'Application Support', 'devin', 'cli', 'sessions.db')],
     ['Kiro', othersOptions.paths.kiroDb ?? ''],
-    ...['antigravity', 'antigravity-cli', 'antigravity-ide', 'antigravity-backup'].map(name => ['Antigravity', join(home, '.gemini', name)]),
+    ...['antigravity', 'antigravity-cli', 'antigravity-ide', 'antigravity-backup'].map(name => ['Antigravity', join(home, '.gemini', name, 'brain')]),
   ].filter(([, path]) => existsSync(path)).map(([name]) => name).filter((name, index, all) => all.indexOf(name) === index);
 
   // The other agents' chats, replayed after Claude Code and Codex.

@@ -473,6 +473,8 @@ test('Sol review 2 cases: resumed answers, forks of forks, Codex sources, huge l
     assert.ok(process.memoryUsage().rss - before < 30e6, 'the huge line was not kept in memory');
 
     b.write(['.copilot', 'config.json'], ['{}']);
+    assert.doesNotMatch(await report(b.home), /Not included/); // a config file is not a chat store
+    mkdirSync(join(b.home, '.copilot', 'session-state'), { recursive: true });
     assert.match(await report(b.home), /\n- Not included: Copilot$/);
   } finally { b.done(); }
   assert.equal(countWords('Run this:\n~~~\nnpm run build --watch\n~~~\nthen check.'), 4);
@@ -1779,7 +1781,7 @@ test('Review 5: instructions by shape, a slow agent holds up only itself, Cline 
     // 2. A typed prompt that starts with "# AGENTS.md" and quotes the marker is a prompt, and does not turn SimplySay on.
     b.write(codexPath(ids[0]), [xMeta(), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', `# AGENTS.md\nPlease explain: ${MARK}`), xMessage('assistant', words(30)), xMessage('user', 'Next.'), xMessage('assistant', words(20))]);
     // 3. OpenCode takes 5 s; Gemini CLI is still read before the deadline.
-    mkdirSync(join(b.home, '.local', 'share', 'opencode'), { recursive: true });
+    b.write(['.local', 'share', 'opencode', 'opencode.db'], ['']); // a store: an agent is found only by its chats
     b.write(['.gemini', 'tmp', 'app', 'chats', 'session-1.json'], [{ sessionId: 's', startTime: at(), messages: [gUser('Hi.'), gReply(words(5))] }]);
     const started = Date.now();
     const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [], othersDeadline: 1500, faults: { slow: { name: 'OpenCode', ms: 5000 } } });
@@ -2224,6 +2226,22 @@ test('More reading: the true percent over 100 with its range, a full bar, and a 
   // Bounds just over 100 follow the 100.1 rule; with no range, the time line says (estimate).
   assert.match(render(found, summary({ withWords: 101, withoutWords: 100, percent: -0.5, low: -1, high: -0.04 }), { unicode: true }), /\n\n101% reading time \(100\.1–101%\)\n/);
   assert.match(render(found, summary({ withWords: 2221.6667, withoutWords: 1983.6667, percent: -12, low: null, high: null }), { unicode: true }), /\nTime lost\n- 20 minutes \(estimate\)\n- 4,760 more words\n/);
+});
+
+test('A home with only the folders setup writes lists no agents', async () => {
+  const b = box();
+  try {
+    // Setup writes rules, skills and config files for every agent it supports, installed or not.
+    for (const path of [['.grok', 'rules', 'simplysay.md'], ['.cline', 'rules', 'simplysay.md'], ['.cline', 'skills', 'shorter', 'SKILL.md'],
+      ['.kiro', 'steering', 'simplysay.md'], ['.devin', 'rules', 'simplysay.md'], ['.config', 'amp', 'AGENTS.md'],
+      ['.copilot', 'instructions', 'simplysay.instructions.md'], ['.cursor', 'rules', 'simplysay.mdc'], ['.cursor', 'plugins', 'local', 'simplysay', 'plugin.json'],
+      ['.config', 'opencode', 'simplysay.md'], ['.gemini', 'GEMINI.md'], ['.gemini', 'antigravity', 'skills', 'shorter', 'SKILL.md']]) b.write(path, [MARK]);
+    const found = await collect({ home: b.home, env: {}, temp: [] });
+    assert.deepEqual(found.read, []);
+    assert.deepEqual(found.unsupported, []);
+    assert.deepEqual(found.late, []);
+    assert.doesNotMatch(render(found, summarize(found.turns)), /Not included/);
+  } finally { b.done(); }
 });
 
 test('More reading with 2 agents: note, bar, header, agent lines, Time lost, prompts, in that order', () => {
