@@ -473,6 +473,71 @@ test('legacy cleanup keeps a LICENSE it cannot prove it wrote, and removes the f
   assert.deepEqual(readdirSync(box.path('.cursor/skills/shorter')), ['LICENSE']);
 });
 
+test('ownership needs evidence: same-text files stay, and setup records each change before it makes it', t => {
+  const box = isolatedHome(t);
+  // A plugin.json with the same text, which setup did not write, stays.
+  const json = '{ "name": "simplysay", "description": "Short, plain replies to people." }\n';
+  box.write(json, '.cursor/plugins/local/simplysay/.cursor-plugin/plugin.json');
+  const removed = box.run('remove', 'cursor');
+  assert.equal(removed.status, 0);
+  assert.match(removed.stdout, /Kept .*plugin\.json, because setup cannot tell whether it wrote it/);
+  assert.equal(box.read('.cursor/plugins/local/simplysay/.cursor-plugin/plugin.json'), json);
+  box.run('setup', 'cursor');
+  box.run('remove', 'cursor');
+  assert.equal(box.read('.cursor/plugins/local/simplysay/.cursor-plugin/plugin.json'), json);
+  rmSync(box.path('.cursor'), { recursive: true });
+  // If the receipt cannot be written, setup changes nothing.
+  box.write('busy', '.config/simplysay/setup.json.simplysay.tmp');
+  mkdirSync(box.path('.codex'));
+  assert.equal(box.run('setup', 'codex').status, 1);
+  assert.deepEqual(box.files(), ['.config/simplysay/setup.json.simplysay.tmp']);
+  rmSync(box.path('.config'), { recursive: true });
+  // An empty receipt is not valid.
+  box.write('', receiptFile);
+  assert.match(box.run('setup', 'codex').stderr, /not a valid SimplySay receipt/);
+  rmSync(box.path('.config'), { recursive: true });
+  // Status names a stale lock and files that are not on setup's list.
+  assert.equal(box.run('setup', 'codex').status, 0);
+  rmSync(box.path(receiptFile));
+  box.write(JSON.stringify({ pid: 2 ** 22 + 7 }), '.config/simplysay/setup.lock');
+  const status = box.run('status', 'codex');
+  assert.equal(status.status, 1);
+  assert.match(status.stdout, /stopped without finishing and left .*setup\.lock/);
+  assert.match(status.stdout, /Not on setup's list, maybe from an older version: .*\.agents.skills.shorter.SKILL\.md.*\.codex.AGENTS\.md/);
+});
+
+test('remove uses the paths setup recorded, also after a folder setting changes', t => {
+  const box = isolatedHome(t);
+  // Gemini CLI moves to another home. Antigravity still uses the old file, so it keeps its block.
+  assert.equal(box.run('setup', 'gemini', 'antigravity').status, 0);
+  box.env.GEMINI_CLI_HOME = box.path('gemini two');
+  const gemini = box.run('remove', 'gemini');
+  assert.match(gemini.stdout, /gemini: kept .*GEMINI\.md, because these hosts still use it: antigravity\./);
+  delete box.env.GEMINI_CLI_HOME;
+  assert.match(box.run('status', 'antigravity').stdout, /^antigravity: active/m);
+  box.run('remove');
+  assert.deepEqual(readdirSync(box.home), []);
+  // Cline moves. Its rule and its skills copy in the old folder still go.
+  assert.equal(box.run('setup', 'cline').status, 0);
+  box.env.CLINE_DIR = box.path('cline two');
+  assert.equal(box.run('remove', 'cline').status, 0);
+  delete box.env.CLINE_DIR;
+  assert.deepEqual(readdirSync(box.home), []);
+  // A 0.2.5 receipt after a CODEX_HOME change: the block goes, and the folders it cannot prove are listed.
+  box.env.CODEX_HOME = box.path('codex one');
+  mkdirSync(box.env.CODEX_HOME);
+  assert.equal(box.run('setup', 'codex').status, 0);
+  const current = JSON.parse(box.read(receiptFile));
+  box.write(JSON.stringify({ files: current.files.map(item => item.path), dirs: current.dirs.map(item => item.path),
+    users: current.users, claude: false }), receiptFile);
+  box.env.CODEX_HOME = box.path('codex two');
+  const old = box.run('remove');
+  assert.equal(old.status, 0, old.stdout);
+  assert.match(old.stdout, /Kept these folders from version 0\.2\.5/);
+  assert.deepEqual(box.files(), []);
+  delete box.env.CODEX_HOME;
+});
+
 test('setup refuses to write through a link or junction', t => {
   const box = isolatedHome(t);
   mkdirSync(box.path('real'));
@@ -534,7 +599,7 @@ test('on Windows, the stats copy refuses a folder name that a shell would change
   Object.assign(box.env, { HOME: odd, USERPROFILE: odd });
   const setup = box.run('setup', 'codex');
   assert.equal(setup.status, 1);
-  assert.match(setup.stdout, /has \$, \`, % or ", which Windows shells change/);
+  assert.match(setup.stdout, /has \$, \`, %, ! or ", which Windows shells change/);
   assert.ok(existsSync(join(odd, '.agents/skills/shorter/SKILL.md')));
   assert.equal(existsSync(join(odd, '.agents/skills/simplysay-stats')), false);
   box.run('remove');
@@ -777,10 +842,11 @@ test('setup respects custom configuration folders', t => {
 test('Claude Code setup and removal use only its plugin commands', t => {
   const box = isolatedHome(t);
   const windows = process.platform === 'win32';
-  const fake = (list, code = 0) => {
+  // failOn makes only that subcommand fail, such as "update" in "claude plugin update".
+  const fake = (list, code = 0, failOn = 'none') => {
     const script = windows
-      ? `@echo off\r\necho %*>>"%USERPROFILE%\\calls"\r\nif "%3"=="list" echo ${list}\r\nif "%2"=="list" echo ${list}\r\nif not ${code}==0 echo Offline 1>&2\r\nexit /b ${code}\r\n`
-      : `#!/bin/sh\necho "$@" >>"$HOME/calls"\n{ [ "$2" = list ] || [ "$3" = list ]; } && echo '${list}'\n[ ${code} = 0 ] || echo Offline >&2\nexit ${code}\n`;
+      ? `@echo off\r\necho %*>>"%USERPROFILE%\\calls"\r\nif "%2"=="${failOn}" exit /b 1\r\nif "%3"=="list" echo ${list}\r\nif "%2"=="list" echo ${list}\r\nif not ${code}==0 echo Offline 1>&2\r\nexit /b ${code}\r\n`
+      : `#!/bin/sh\necho "$@" >>"$HOME/calls"\n[ "$2" = ${failOn} ] && exit 1\n{ [ "$2" = list ] || [ "$3" = list ]; } && echo '${list}'\n[ ${code} = 0 ] || echo Offline >&2\nexit ${code}\n`;
     box.write(script, 'bin', windows ? 'claude.cmd' : 'claude');
     if (!windows) chmodSync(box.path('bin', 'claude'), 0o755);
     box.write('', 'calls');
@@ -810,22 +876,34 @@ test('Claude Code setup and removal use only its plugin commands', t => {
   assert.match(box.run('setup', 'claude').stdout, /^claude: done$/m);
   assert.deepEqual(calls(), ['plugin marketplace list --json', 'plugin list --json', 'plugin marketplace update simplysay',
     'plugin install simplysay@simplysay --scope user', 'plugin update simplysay@simplysay --scope user']);
-  fake(official);
-  assert.match(box.run('remove', 'claude').stdout, /^claude: done$/m);
-  assert.deepEqual(calls(), ['plugin marketplace list --json', 'plugin uninstall simplysay@simplysay --scope user']);
-  // The person added both, so remove leaves both.
   const theirs = '[{"name":"simplysay","source":"github","repo":"Shilo/SimplySay"},{"id":"simplysay@simplysay","scope":"user"}]';
+  fake(theirs);
+  assert.match(box.run('remove', 'claude').stdout, /^claude: done$/m);
+  assert.deepEqual(calls(), ['plugin marketplace list --json', 'plugin list --json', 'plugin uninstall simplysay@simplysay --scope user']);
+  // Setup records the plugin before it runs the commands, so a failed update still counts as setup's.
+  fake(official, 0, 'update');
+  assert.equal(box.run('setup', 'claude').status, 1);
+  fake(theirs);
+  assert.match(box.run('remove', 'claude').stdout, /^claude: done$/m);
+  assert.equal(calls().at(-1), 'plugin uninstall simplysay@simplysay --scope user');
+  // A 0.2.5 receipt names no profile, so remove keeps the plugin and says so.
+  box.write('{"files":[],"dirs":[],"users":{},"claude":true}', receiptFile);
+  fake(official);
+  assert.match(box.run('remove', 'claude').stdout, /Setup has no record that it added the SimplySay plugin/);
+  assert.deepEqual(calls(), ['plugin marketplace list --json']);
+  rmSync(box.path(receiptFile), { force: true });
+  // The person added both, so remove leaves both.
   fake(theirs);
   box.run('setup', 'claude');
   fake(theirs);
-  assert.match(box.run('remove', 'claude').stdout, /^claude: needs an action\. You added the SimplySay plugin yourself/m);
+  assert.match(box.run('remove', 'claude').stdout, /^claude: needs an action\. Setup has no record that it added the SimplySay plugin/m);
   assert.deepEqual(calls(), ['plugin marketplace list --json']);
   // A marketplace that setup added is removed, but only from the profile where setup added it.
   fake('[]');
   box.run('setup', 'claude');
   box.env.CLAUDE_CONFIG_DIR = box.path('other profile');
   fake(official);
-  assert.match(box.run('remove', 'claude').stdout, /You added the SimplySay plugin yourself/);
+  assert.match(box.run('remove', 'claude').stdout, /Setup has no record that it added the SimplySay plugin/);
   assert.deepEqual(calls(), ['plugin marketplace list --json']);
   delete box.env.CLAUDE_CONFIG_DIR;
   fake(official);
@@ -838,9 +916,20 @@ test('Claude Code setup and removal use only its plugin commands', t => {
   fake(enabled);
   // Status reads the plugin files and never runs them.
   assert.match(box.run('status', 'claude').stdout, /needs an action.*is missing files/);
-  box.write('throw new Error("ran")\n', 'plugin', 'simplysay.mjs');
+  for (const file of ['.claude-plugin/plugin.json', 'skills/shorter/SKILL.md', 'skills/simplysay-stats/SKILL.md', 'skills/simplysay-stats/stats.mjs']) {
+    box.write(readFileSync(join(stage, file)), 'plugin', file);
+  }
   box.write('---\nname: simplysay\n---\nOld\n', 'plugin', 'skills', 'simplysay', 'SKILL.md');
+  // A broken entry point is reported, and never run.
+  box.write('#!/usr/bin/env node\nthrow new Error("ran")\n', 'plugin', 'simplysay.mjs');
+  assert.match(box.run('status', 'claude').stdout, /needs an action.*has a broken file/);
+  box.write(readFileSync(tool), 'plugin', 'simplysay.mjs');
   assert.match(box.run('status', 'claude').stdout, /needs an action.*different version/);
+  // A plugin without its hook is reported.
+  const manifest = JSON.parse(readFileSync(join(stage, '.claude-plugin/plugin.json'), 'utf8'));
+  box.write(JSON.stringify({ ...manifest, hooks: {} }), 'plugin', '.claude-plugin', 'plugin.json');
+  assert.match(box.run('status', 'claude').stdout, /needs an action.*has a broken file/);
+  box.write(readFileSync(join(stage, '.claude-plugin/plugin.json')), 'plugin', '.claude-plugin', 'plugin.json');
   box.write(readFileSync(join(stage, 'skills', 'simplysay', 'SKILL.md')), 'plugin', 'skills', 'simplysay', 'SKILL.md');
   for (const [list, pattern, code] of [
     ['[]', /not set up/, 0],
