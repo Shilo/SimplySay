@@ -540,9 +540,9 @@ const hosts = {
   },
 };
 
-// On-demand skills (/shorter). Claude Code gets them from its plugin. Other hosts get one signed copy
+// On-demand skills (/shorter and /simplysay-stats). Claude Code gets them from its plugin. Other hosts get one signed copy
 // per skills folder; a folder that several hosts read holds one copy for all of them.
-const extraSkills = ['shorter'];
+const extraSkills = ['shorter', 'simplysay-stats'];
 const skillRoots = [
   { folder: join(home, '.agents', 'skills'), hosts: ['codex', 'gemini', 'copilot', 'opencode', 'devin'] },
   { folder: join(home, '.cursor', 'skills'), hosts: ['cursor'] },
@@ -560,7 +560,20 @@ const otherSkillPlaces = name => [
 
 // Every file ends with the hash of the text above it, except LICENSE, which must match exactly.
 // agents/openai.yaml stops Codex from running the skill unless the person types it.
-function skillFiles(name) {
+// The Claude Code stats skill runs its script before the model answers. No other host can, so the
+// copies ask the agent to run it. The host asks the person first, and the script only reads local files.
+const statsSkill = folder => `---
+name: simplysay-stats
+description: Shows an estimate of how much less you read with SimplySay, from your local chat history. Use only when the person types /simplysay-stats or $simplysay-stats.
+---
+
+Run this command, then show its output to the person exactly as it is, as Markdown. Add nothing before or after it.
+
+node "${join(folder, 'stats.mjs')}" --format md
+
+The script reads only the chat history on this computer. It saves nothing and sends nothing. If node is not found, tell the person to run "npx -y github:Shilo/SimplySay stats" in a terminal.
+`;
+function skillFiles(name, target) {
   const folder = fileURLToPath(new URL(`./skills/${name}/`, import.meta.url));
   const sign = (text, open, close = '') => text + open + ' simplysay:' + hashOf(text) + close + '\n';
   const files = readdirSync(folder).sort().map(file => {
@@ -572,6 +585,7 @@ function skillFiles(name) {
       text = text.replace('Focus: $ARGUMENTS (with no focus, give the bottom line).', 'Focus: the words the person typed after the command (with no words, give the bottom line).');
       if (text.includes('$ARGUMENTS')) throw new Error(`Unexpected $ARGUMENTS in skills/${name}/SKILL.md`);
     }
+    if (file === 'SKILL.md' && name === 'simplysay-stats') text = statsSkill(target);
     if (file.endsWith('.md')) return [file, sign(text, '<!--', ' -->')];
     if (file.endsWith('.mjs')) return [file, sign(text, '//')];
     throw new Error(`No signature format for ${file}`);
@@ -590,7 +604,7 @@ const ours = (file, text, content) => text !== null &&
 // folder was not written by SimplySay or was edited.
 function changeSkill(root, name, action) {
   const folder = join(root, name);
-  const files = skillFiles(name);
+  const files = skillFiles(name, folder);
   const stat = lstatSync(folder, { throwIfNoEntry: false });
   if (!stat && action === 'remove') return false;
   if (stat && (stat.isSymbolicLink() || !stat.isDirectory())) throw new Error(`${folder} is not a folder that setup wrote. Left it as it is.`);
@@ -622,7 +636,7 @@ function changeSkill(root, name, action) {
 function skillStatus(root, name) {
   const folder = join(root, name);
   if (!exists(folder)) return { ready: 'not set up. Run "setup".' };
-  const files = skillFiles(name);
+  const files = skillFiles(name, folder);
   for (const [file, content] of files) {
     const text = snapshot(join(folder, file)).text;
     if (text === null) return `${join(folder, file)} is missing. Run "setup".`;
@@ -638,7 +652,7 @@ function runSkills(action, names, found) {
     if (!wanted) continue;
     // Setup and status cover folders of hosts found on this computer. Remove checks every folder.
     if (action !== 'remove' && !names.length && !readers.some(name => found[name]) && !(action === 'status' && exists(folder))) continue;
-    const label = `${extraSkills.map(name => '/' + name).join(', ')} in ${folder} (${readers.join(', ')})`;
+    const label = `Skills ${extraSkills.map(name => '/' + name).join(' and ')} in ${folder} (${readers.join(', ')})`;
     const results = extraSkills.map(name => {
       try {
         if (action === 'status') {

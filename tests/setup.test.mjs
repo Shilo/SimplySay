@@ -247,7 +247,8 @@ const ownFiles = {
   kiro: ['.kiro/steering/simplysay.md'],
   cline: ['.cline/rules/simplysay.md'],
 };
-const shorterAt = root => ['LICENSE', 'SKILL.md', 'agents/openai.yaml'].map(file => `${root}/shorter/${file}`);
+const shorterAt = root => [...['LICENSE', 'SKILL.md', 'agents/openai.yaml'].map(file => `${root}/shorter/${file}`),
+  ...['LICENSE', 'SKILL.md', 'agents/openai.yaml', 'stats.mjs'].map(file => `${root}/simplysay-stats/${file}`)];
 const skillRoots = { shared: '.agents/skills', cursor: '.cursor/skills', kiro: '.kiro/skills', amp: '.config/agents/skills' };
 const sharedFiles = { codex: '.codex/AGENTS.md', gemini: '.gemini/GEMINI.md', amp: '.config/amp/AGENTS.md' };
 const fileHosts = [...Object.keys(ownFiles), ...Object.keys(sharedFiles)];
@@ -292,7 +293,7 @@ test('setup, repeated setup, update and removal work for every file route', asyn
   assert.deepEqual(expected.map(file => box.read(file)), fresh);
 
   for (const [index, file] of expected.entries()) {
-    if (/\.(md|mdc)$/.test(file) && !file.includes("/shorter/")) assert.ok(fresh[index].includes(instructions), file);
+    if (/\.(md|mdc)$/.test(file) && !file.includes("skills/")) assert.ok(fresh[index].includes(instructions), file);
   }
   assert.ok(box.read(ownFiles.cursor[1]).startsWith('---\ndescription: Short, plain replies to people.\nalwaysApply: true\n---\n\n'));
   assert.ok(box.read(ownFiles.copilot[0]).startsWith('---\napplyTo: "**"\n---\n\n'));
@@ -335,10 +336,18 @@ test('/shorter copies are signed, upgrade, skip edited or foreign copies, and re
   assert.match(box.read(skillFile), /\n<!-- simplysay:[a-f0-9]{64} -->\n$/);
   assert.match(box.read(yaml), /^policy:\n  allow_implicit_invocation: false\n# simplysay:[a-f0-9]{64}\n$/);
   assert.equal(box.read(license).replace(/\r\n/g, '\n'), readFileSync(join(stage, 'skills', 'shorter', 'LICENSE'), 'utf8').replace(/\r\n/g, '\n'));
+  // The stats copy names its own script by absolute path, which runs from there, also with spaces in the path.
+  const stats = box.read('.agents/skills/simplysay-stats/SKILL.md');
+  const script = stats.match(/^node "(.+)" --format md$/m)[1];
+  assert.equal(script, box.path('.agents', 'skills', 'simplysay-stats', 'stats.mjs'));
+  assert.ok(!/!`|CLAUDE_SKILL_DIR|allowed-tools/.test(stats));
+  const ran = spawnSync(process.execPath, [script, '--format', 'md'], { cwd: box.home, encoding: 'utf8', env: box.env });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.match(ran.stdout, /No chat history found/);
   // Setup never writes Claude Code's skills folder; the plugin carries the skill there.
   assert.equal(box.read('.claude/skills/shorter/SKILL.md'), 'mine\n');
   const status = box.run('status', 'codex', 'cursor');
-  assert.match(status.stdout, /\/shorter in .*\.agents.skills .*: ready/);
+  assert.match(status.stdout, /Skills \/shorter and \/simplysay-stats in .*\.agents.skills .*: ready/);
   assert.match(status.stdout, /Other "shorter" copies.*\.claude.skills.shorter.*opencode.command.shorter\.md/);
   // An older signed version, and a signed file it no longer ships, are replaced.
   box.write(resign(box.read(skillFile).replace('much shorter', 'shorter')), skillFile);
