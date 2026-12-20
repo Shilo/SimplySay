@@ -136,14 +136,8 @@ More ways to install are in the [setup guide](docs/install.md).
 **SimplySay**\
 It is always on. You do nothing. If you want more detail, ask for it.
 
-**`/shorter [focus]`**\
-Type it when a reply is still too long. The agent says it again, much shorter, in plain words.
-
-```text
-/shorter            just the main point
-/shorter next       focus on what to do next
-/shorter links      focus on the links
-```
+**`/shorter`**\
+Type it when a reply is still too long. The agent says it again, much shorter, in plain words. You can add what you care about, for example `/shorter next steps`.
 
 Setup installs it for every agent. In Codex, type `$shorter`. [Results](docs/shorter.md)
 
