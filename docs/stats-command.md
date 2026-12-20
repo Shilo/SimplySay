@@ -6,7 +6,7 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints a bar, the reading time with the time saved, and the prompts it counted, each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: every number and the two titles are bold, the ranges in brackets are not, the notes are italic, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**`, `*` and the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout. An example with made-up numbers:
+The script prints a bar, the reading time, the time saved and the prompts it counted, each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: every number and the titles are bold, the ranges in brackets are not, the notes are italic, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**`, `*` and the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout. An example with made-up numbers:
 
 ````
 ```
@@ -14,9 +14,12 @@ The script prints a bar, the reading time with the time saved, and the prompts i
 ```
 
 **62% reading time** (51–84%)
-- Time saved: **2 hours 30 minutes**
 - Claude: **66%** (59–84%)
 - Codex: **54%** (31–104%)
+
+**Time saved**
+- **2 hours 30 minutes**
+- Enough time to watch a movie.
 
 **Prompts calculated**
 - With SimplySay: **432**
@@ -28,7 +31,7 @@ What the lines mean:
 
 - The bar comes first, in a code block, with no label. It is 40 cells in brackets, 2.5% each, so the line is 42 characters. Its filled part is the reading time that remains: round(40 × remaining ÷ 100) cells, at most 40, of `█`, where remaining = 100 − the percent of words saved. The rest are spaces, which keep the width of a full cell in every monospace font. With more words than before, the bar is full. With no clear change, it still shows the point estimate. Without UTF-8, the fill is `#`.
 - The header is the reading time that remains, bold: "62% reading time", then the 95% range from the session bootstrap in brackets, not bold, lowest first: 100 − the upper and lower bounds of the saving. With more words, it keeps the true percent ("112% reading time"), or says "More reading time" when there were no words before. When the range crosses 100%, it is "No clear change in reading time". With no range (every chat gives the same number, or the bootstrap gives none), the brackets say "(estimate)"; when the total uses install times, they end with ", estimated": "(51–84%, estimated)". So the result is always labeled as an estimate.
-- "Time saved" is the words saved read at 238 words per minute, the adult mean for English non-fiction (see "Reading rate"), as one number in full words: to the nearest minute below an hour ("45 minutes"), to the nearest 10 minutes above ("2 hours 20 minutes", "1 hour"). It assumes the person reads every word. With clearly more words, the line is "Extra reading: **20 minutes**". The line is left out when the change is not clear, and when most words are in Chinese, Japanese, Thai or similar scripts.
+- "Time saved" is its own section after the agent lines. Its first line is the words saved read at 238 words per minute, the adult mean for English non-fiction (see "Reading rate"), as one number in full words: to the nearest minute below an hour ("45 minutes"), to the nearest 10 minutes above ("2 hours 20 minutes", "1 hour"). It assumes the person reads every word. With no range in the header, it ends with "(estimate)". The second line compares the time with something everyday (see "Time saved comparison"). With clearly more words, the section is "**Extra reading**" with the time only ("- **20 minutes**"), and no comparison: a "Time saved" title over more reading would read as a saving. There is no section when the change is not clear, with too little data, or when most words are in Chinese, Japanese, Thai or similar scripts.
 - The percent comes from words per answer. "Words per answer" is all the words the agent wrote for one prompt, including its progress messages before the final reply and its code blocks. Tool output and subagents are not counted.
 - Every bullet is "Label: value", with no final period. Claude Code is shown as "Claude".
 - Agent lines show only with two or more agents: one line each, at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. With one agent, the header is that agent's result. Each line is the point value, then its range in brackets: "Codex: **54%** (31–104%)". Each agent's range uses exactly the same bootstrap as the total (the same function: same seed, 400 rounds, 95%, whole chats resampled), over that agent's own groups. There is no weaker method: when the bootstrap returns no range (fewer than half the rounds usable), when the agent has fewer than 5 chats with SimplySay, or when every chat gives the same number, the line shows only the point value. "Other agents" merges agents after the fifth and shows only the point value. An agent with turns split by install times ends its brackets with ", estimated" ("(40–60%, estimated)"), or shows "(estimate)" when it has no range.
@@ -208,6 +211,24 @@ The command never stops on bad input. It skips only the broken part (one file, o
 | Anything else that stops the whole run | One line: "The chat history could not be read. Run the command again with --debug for details.", exit code 1 | — |
 
 Not covered: a file on a network drive that never answers can hold up the Claude Code and Codex readers, which have no deadline.
+
+## Time saved comparison
+
+The second line of "Time saved" says what the time is enough for. It uses the unrounded minutes, not the rounded time shown above it, so "1 hour 40 minutes" (104.6 minutes) gives 4 episodes, not a movie. Counts are whole and rounded down: "2 movies" until there are 3 full movies. One is "a" ("a movie"), two or more are digits. The same time always gives the same line; nothing is random. The owner chose the rows and wording; no distances, running or driving, and no emoji.
+
+| Minutes | Line | Constant and source |
+| --- | --- | --- |
+| under 5 | none | |
+| 5 to under 10 | "Enough time to brew a cup of tea." | 5 min: the usual steeping time for black tea (3 to 5 minutes) |
+| 10 to under 20 | "Enough time to take a short walk." | 10 min: the NHS "Active 10" brisk walk |
+| 20 to under 44 | "Enough time to take a power nap." | 20 min: Mayo Clinic, "Napping: Do's and don'ts for healthy adults" (10 to 20 minutes) |
+| 44 to under 105 | "Enough time to watch N episodes of a show." (2 to 4) | 22 min: a half-hour sitcom episode without ads; N = floor(minutes ÷ 22) |
+| 105 to under 480 | "Enough time to watch a movie." or "… N movies." (1 to 4) | 105 min: the 2024 worldwide mean film length, 103.6 minutes (Stephen Follows, stephenfollows.com), rounded up |
+| 480 to under 6,165 | "Enough time for a full night of sleep." or "… N full nights of sleep." (1 to 12) | 480 min: 8 hours, inside the 7 to 9 hours the AASM and the National Sleep Foundation recommend for adults |
+| 6,165 to under 11,718 | "Enough time to fly to the Moon, like Apollo 11." | 6,165 min: Apollo 11 launch (16 July 1969, 13:32 UTC) to landing (20 July, 20:17 UTC), NASA SP-4029 |
+| 11,718 and more | "Enough time to fly to the Moon and back, like Apollo 11.", or "… and back N times, …" for 2 or more | 11,718 min: launch to splashdown (24 July 1969, 16:50 UTC), 195 h 18 min, NASA SP-4029 and SP-4012 |
+
+The constants are `TIME_SCALE` in `stats.mjs`. A test checks each row at its start and just below it, every count, and the Apollo 11 minutes from the UTC times.
 
 ## Reading rate
 

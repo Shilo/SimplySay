@@ -1875,6 +1875,23 @@ export function summarize(turns) {
 const number = value => Math.round(value).toLocaleString('en-US');
 const plural = (count, word) => `${number(count)} ${word}${Math.round(count) === 1 ? '' : 's'}`;
 // "45 minutes" below an hour (to the nearest minute), "2 hours 20 minutes" or "1 hour" above (to the nearest 10 minutes).
+// The time saved, compared with something everyday. Each row starts at its own length in minutes (sources in the
+// docs, "Time saved"); counts are whole and rounded down. Below 5 minutes there is no comparison.
+export const TIME_SCALE = { tea: 5, walk: 10, nap: 20, episode: 22, movie: 105, night: 480, moon: 6165, moonAndBack: 11718 };
+export function timeComparison(minutes) {
+  const t = TIME_SCALE;
+  if (!(minutes >= t.tea)) return null;
+  const many = (n, one, more) => n === 1 ? one : `${n} ${more}`;
+  if (minutes < t.walk) return 'Enough time to brew a cup of tea.';
+  if (minutes < t.nap) return 'Enough time to take a short walk.';
+  if (minutes < 2 * t.episode) return 'Enough time to take a power nap.';
+  if (minutes < t.movie) return `Enough time to watch ${Math.floor(minutes / t.episode)} episodes of a show.`;
+  if (minutes < t.night) return `Enough time to watch ${many(Math.floor(minutes / t.movie), 'a movie', 'movies')}.`;
+  if (minutes < t.moon) return `Enough time for ${many(Math.floor(minutes / t.night), 'a full night', 'full nights')} of sleep.`;
+  const trips = Math.floor(minutes / t.moonAndBack);
+  if (trips < 1) return 'Enough time to fly to the Moon, like Apollo 11.';
+  return `Enough time to fly to the Moon and back${trips > 1 ? ` ${trips} times` : ''}, like Apollo 11.`;
+}
 export function duration(minutes) {
   if (Math.round(minutes) < 1) return 'less than a minute';
   if (Math.round(minutes) < 60) return plural(minutes, 'minute');
@@ -1979,13 +1996,18 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     // With no range, the brackets still say it is an estimate.
     const headBracket = bracket(overall, overall.estimated) || ' (estimate)';
     const lines = [bold(head) + headBracket];
-    // The time saved (or the extra reading), read at 238 words a minute (see the docs). None when the change is unclear,
-    // or for chats mostly in Chinese, Japanese or Thai, because the reading rate is for English.
+    // The time saved (or the extra reading), read at 238 words a minute (see the docs), in its own section after the
+    // agents. None when the change is unclear, or for chats mostly in Chinese, Japanese or Thai, because the reading
+    // rate is for English. The comparison line uses the unrounded minutes.
     const saved = (withoutWords - withWords) * count;
-    const time = duration(Math.abs(saved) / READING_RATE);
+    const minutes = Math.abs(saved) / READING_RATE;
+    const time = duration(minutes);
     const english = summary.cjkShare < 0.5;
-    if (clear && english && saving) lines.push(`Time saved: ${bold(time)}`);
-    else if (clear && english && saved < 0 && remaining > 100) lines.push(`Extra reading: ${bold(time)}`);
+    let timeBlock = null;
+    if (clear && english && saving) {
+      const fun = timeComparison(minutes);
+      timeBlock = [bold('Time saved'), `${bold(time)}${bracket(overall, false) ? '' : ' (estimate)'}`, ...(fun ? [fun] : [])];
+    } else if (clear && english && saved < 0 && remaining > 100) timeBlock = [bold('Extra reading'), bold(time)]; // never under "Time saved", which would read as a saving
     // One line per agent with 2 or more agents, most prompts with SimplySay first, at most 5 (the rest merge into
     // "Other agents", which shows no range).
     if (summary.hosts.length > 1) {
@@ -2005,6 +2027,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
       }
     }
     blocks.push(lines);
+    if (timeBlock) blocks.push(timeBlock);
     blocks.push([bold('Prompts calculated'), `With SimplySay: ${bold(number(count))}`, `Without SimplySay: ${bold(number(withoutCount))}`, ...notesBullets]);
   }
 
