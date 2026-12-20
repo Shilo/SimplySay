@@ -2,6 +2,8 @@
 
 [Results and limits](../../docs/real-use-results.md) · [Current skill](../../skills/simplysay/SKILL.md)
 
+For [`/expand` with and without SimplySay](../../docs/expand.md#final-comparison), run `node tests/realuse/report-expand.mjs` from the checkout root. It reads [saved synthetic conversations](expand.json) and makes no model calls. It checks reply length, selected terms and whether the unrelated museum topic carried over. Review the replies themselves for unsupported claims.
+
 Recount any round without model calls:
 
 ```sh

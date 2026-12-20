@@ -4,6 +4,10 @@
 
 [CI](../.github/workflows/ci.yml) verifies setup on Windows and Linux. It uses read-only repository access and needs no model credentials. The portable skill itself needs neither Node.js nor Python.
 
+## Replay the one-reply expansion tests
+
+From the checkout root, run `node tests/realuse/report-expand.mjs`. The [saved comparisons](expand.md#final-comparison) cover `/expand` with and without SimplySay. This optional replay uses no model calls. Its files are outside the staged package.
+
 ## Stage outside the checkout
 
 Use a new directory outside any repository or instruction tree. From this checkout, run the [staging helper](../tools/stage-checks.py) with that absolute destination. For example, on Linux or macOS, use an unused path under `/tmp`.

@@ -8,6 +8,7 @@ Choose one method. The same [skill file](../skills/simplysay/SKILL.md) works acr
 | --- | --- |
 | Have my agent set it up | [Copy the prompt](../README.md#install) |
 | Use it in every new session | [Automatic setup](#automatic-setup) |
+| Keep my usual settings and change one reply at a time | [Install just `/shorter` or `/expand`](#install-one-rewrite-skill) |
 | Install it in a supported agent | [Skills installer](#cross-agent-installer) |
 | Install without downloading an installer | [Folder copy or offline helper](#folder-copy-or-offline-helper) |
 | Try it in one chat or use custom instructions | [Manual injection](#plain-instructions) |
@@ -120,12 +121,20 @@ The shared copy stays until you remove the last agent that uses it. For example,
 
 - **How to call them:** type `/shorter`, `/expand` or `/simplysay-stats`. In Codex, type `$shorter`, `$expand` or `$simplysay-stats`. In Claude Code, use the plugin name if needed, for example `/simplysay:expand`. In OpenCode 2.2.6, type `/skills`, select `expand`, then submit the inserted `@expand` with any focus you want. In Gemini CLI, ask by name, for example "use the expand skill". Each copy tells the agent to run it only when you ask.
 - **More detail once:** `/expand` rewrites only the last reply. With SimplySay active, it asks for the answer the agent would normally give without SimplySay. Used alone, it asks for more detail. Words after the command focus the rewrite on part of that reply. The command leaves your session settings unchanged.
-- **Same text everywhere:** `/shorter` has no focus line, so it needs no `$ARGUMENTS`. The agent reads the words you type after it ([test](shorter.md#one-text-for-every-agent-no-focus-line)). The `/simplysay-stats` copy asks the agent to run its own `stats.mjs` by full path. Your agent may ask before it runs. The script reads only the chat history on this computer. [Which agents it reads](stats-command.md). On Windows, setup skips the stats copy if its folder path has `$`, `` ` ``, `%`, `!` or `"`, because cmd.exe or PowerShell would change the path. Then run `npx -y github:Shilo/SimplySay stats` instead.
+- **Same text everywhere:** `/shorter` has no focus line, so it needs no `$ARGUMENTS`. Both `/shorter` and `/expand` use the words after the command as a focus ([`/shorter` test](shorter.md#one-text-for-every-agent-no-focus-line)). The `/simplysay-stats` copy asks the agent to run its own `stats.mjs` by full path. Your agent may ask before it runs. The script reads only the chat history on this computer. [Which agents it reads](stats-command.md). On Windows, setup skips the stats copy if its folder path has `$`, `` ` ``, `%`, `!` or `"`, because cmd.exe or PowerShell would change the path. Then run `npx -y github:Shilo/SimplySay stats` instead.
 - **Safety:** each file setup writes ends with a signature, so a later setup or `remove` can tell its own files from yours. If a folder holds a skill with the same name that setup did not write, or a copy you edited, setup and `remove` leave that folder alone, name it and carry on. Setup does not write through a link or junction.
 - **Duplicates:** `status` lists same-name skills in other folders, such as `~/.claude/skills`, `~/.cursor/skills` or an OpenCode command file. Your agent may show both. Delete the copy you don't want. Version 0.2.3 also wrote `~/.cursor/skills`, `~/.kiro/skills` and `~/.config/agents/skills`. `remove` takes the signed files out of those old copies, and the folders it empties. It keeps an unsigned `LICENSE` that is not on its list, because it cannot tell who wrote it, and names it. Delete that file if you do not need it.
 - **Not yet tested:** Antigravity, Grok and Cline load their copy, but no test has called the skills there yet. Kiro reads `~/.agents/skills` from version 3.7.1, so update an older Kiro. The Cursor command line program has a [known bug](https://forum.cursor.com/t/skills-in-agents-skills-are-not-loaded-by-the-cli/155358): its `/` menu does not list skills in `~/.agents/skills`. There, ask for the skill by name, for example "use the shorter skill". The Cursor app lists them.
 
 ## Install an Agent Skill
+
+### Install one rewrite skill
+
+If you already ran automatic setup, both commands are included. Skip this step to avoid duplicate copies.
+
+To keep your usual session settings, copy just [`skills/expand`](../skills/expand/) or [`skills/shorter`](../skills/shorter/) from this checkout into your agent’s [skills directory](#folder-copy-or-offline-helper). Keep the folder name. For example, the project copy for Codex should contain `.agents/skills/expand/SKILL.md` and `.agents/skills/expand/LICENSE`. The local `node simplysay.mjs install` helper installs only the main skill.
+
+Start a fresh session and ask a question. After the reply, use `$expand` in Codex or `/expand` in Claude Code. In OpenCode 2.2.6, use `/skills` and select `expand`. See the [example](expand.md#example) and [how to update or remove a copied folder](#update-or-remove).
 
 ### Cross-agent installer
 
