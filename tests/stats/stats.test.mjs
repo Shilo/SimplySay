@@ -2224,6 +2224,27 @@ test('More reading: the true percent over 100 with its range, a full bar, and a 
   assert.match(render(found, summary({ withWords: 2221.6667, withoutWords: 1983.6667, percent: -12, low: null, high: null }), { unicode: true }), /\nTime lost\n- 20 minutes \(estimate\)\n- 4,760 more words\n/);
 });
 
+test('More reading with 2 agents: note, bar, header, agent lines, Time lost, prompts, in that order', () => {
+  const summary = { total: 100, withCount: 50, withoutCount: 50, cjkShare: 0,
+    hosts: [{ host: 'Claude Code', total: 50, count: 20, sessions: 5, percent: -15, low: -25, high: -6 }, { host: 'Codex', total: 50, count: 20, sessions: 5, percent: -8, low: -20, high: 3 }],
+    overall: { count: 40, sessions: 10, withoutCount: 50, withWords: 2221.6667, withoutWords: 1983.6667, percent: -12, low: -21, high: -4 } };
+  assert.equal(render({ read: ['Claude Code', 'Codex'], unsupported: [] }, summary, { format: 'md', unicode: true }), [
+    '*Replies were not shorter with SimplySay. This often improves with more chats.*', '',
+    '```', `[${'█'.repeat(40)}]`, '```', '',
+    '**112% reading time** (104–121%)',
+    '- Claude: **115%** (106–125%)',
+    '- Codex: **108%** (97–120%)',
+    '',
+    '**Time lost**',
+    '- **40 minutes**',
+    '- **9,520** more words',
+    '',
+    '**Prompts calculated**',
+    '- With SimplySay: **40**',
+    '- Without SimplySay: **50**',
+  ].join('\n'));
+});
+
 test('The "not shorter" note shows only when the shown reading time is 100% or more', () => {
   const found = { read: ['Codex'], unsupported: [] };
   const summary = overall => ({ total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50, count: 20 }], overall: { count: 20, sessions: 10, withoutCount: 50, ...overall } });
