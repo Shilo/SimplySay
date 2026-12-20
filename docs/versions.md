@@ -26,6 +26,8 @@ Each released text is in the commit that shipped it. To see a past text, run `gi
 | `bare` | December 12 to 16, 2026 | `8581c4e` | `bare` in [policies.json](../tests/rivals/policies.json) |
 | Earlier wordings | December 12, 2026 | `1ee3c98` to `d60c0bc` | See the [earlier study](compression-results.md) |
 
+On December 20, 2026, a search for a smaller `n6s` (Phase 2) found no cut that kept the results on GPT-6.2 Sol, so `n6s` stays at 294 words. See [mvp.md](mvp.md).
+
 Drafts that never shipped keep their exact text in `tests/rivals/policies.json` (chat tests) and `tests/realuse/arms/` (real-use tests). When a new version ships, add a row here with its commit.
 
 ## What changed from `i1` to `j1`
