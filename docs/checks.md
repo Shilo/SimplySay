@@ -38,7 +38,7 @@ python -m zipfile -l simplysay.zip
 node tests/sol/report.mjs
 ```
 
-The [setup tests](../tests/setup.test.mjs) check the package, installation, removal, edit conflicts and upgrades. They also check that the [copyable instructions](../README.md#manual-injection), printed text and project default match the skill body. CI checks the ZIP contains just `simplysay/` with its unchanged `SKILL.md` and `LICENSE`. The [Sol replay](../tests/sol/report.mjs) checks saved responses and artifact inventories. Its version comparison is informational because the measured draft can differ from the current skill.
+The [setup tests](../tests/setup.test.mjs) check the package, installation, removal, edit conflicts and upgrades. They also check that the [copyable instructions](../README.md#manual-injection), printed text and generated project-default block match the skill body. CI checks the ZIP contains just `simplysay/` with its unchanged `SKILL.md` and `LICENSE`. The [Sol replay](../tests/sol/report.mjs) checks saved responses and artifact inventories. Its version comparison is informational because the measured draft can differ from the current skill.
 
 For the [single-prompt](../tests/isolated/README.md) and [session](../tests/sessions/README.md) replays, use an isolated Python environment with assertions enabled. CI runs these on Linux. For a local replay with `uv`, stay in the external directory and run
 

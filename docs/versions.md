@@ -16,7 +16,7 @@ That table is 10 new tool-heavy tasks on 8 model settings, run twice.
 
 ## Released versions and their exact text
 
-Each released text is in the commit that shipped it. To see a past text, run `git show <commit>:skills/simplysay/SKILL.md`. To go back to one, copy that file over `skills/simplysay/SKILL.md`, update the README and `AGENTS.md` copy blocks to match, and run `setup` for each host.
+Each released text is in the commit that shipped it. To see a past text, run `git show <commit>:skills/simplysay/SKILL.md`. To go back to one, copy that file over `skills/simplysay/SKILL.md`, update the README manual block to match, and run `setup` for each host.
 
 | Version | In use | Commit | Draft name in tests |
 | --- | --- | --- | --- |
