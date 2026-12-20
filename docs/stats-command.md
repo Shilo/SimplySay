@@ -34,7 +34,7 @@ What the lines mean:
 - Every line in the two lists is "Label: value", with no final period.
 - "Reading time" uses the same measure as the bullets, so nothing switches between "fewer words" and "reading time". "Estimated: 40–55%" is the 95% range from the session bootstrap, as reading time: 100 − the upper and lower bounds of the saving, lowest first. With more words, the numbers go above 100%: "Estimated: 92–118%". Each agent line is 100 − that agent's saving: "Codex: 37%". Label the result as an estimate: this line does it, or "(estimate)" after the last bullet when there is no range (every chat gives the same number): "**4 minutes saved** (estimate)".
 - "Prompts read: N with SimplySay + M before" counts the matched prompts with SimplySay and the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".
-- Code-block words count in every number (the bar, the bullets, the range and the agents), because people read commands and code too. Then no line is needed to explain an exclusion. On one real history, code-block words per answer rose from about 10 before SimplySay to about 18 with it. Counting them moved the result from 58% to 63% reading time.
+- Code-block words count in every number (the bar, the bullets, the range and the agents), because people read commands and code too. Then no line is needed to explain an exclusion. On one real history, more words moved into code blocks with SimplySay, so code now counts (numbers not recorded here, by rule).
 - Each line shows only when it applies. Agent lines need two or more agents: one line each, at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "No data yet: …" names another agent only when its chat folder exists. Warnings go under "Details": "Warning: replies were already changing before SimplySay, so treat the result with care" (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md" and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later".
 - Not shown, but still applied: tool output, subagents, automated chats and prompts with nothing similar to compare are left out of the numbers.
 - No "Since <date>": it looked like the install date. No "Local only": the command text and the README say it.
@@ -127,14 +127,14 @@ Known blind spots:
 - Words in Chinese, Japanese, Thai and similar scripts are counted with a word splitter (`Intl.Segmenter`), because they have no spaces.
 - Codex: the `# AGENTS.md` or older `<user_instructions>` message, or a `$simplysay` skill message, marks a chat. A continued or forked thread inherits from its own thread or its `history_base` thread. `archived_sessions` is read too.
 - Codex continuation files do not copy the base thread's rows: checked on one real continuation file (with `history_base`), none of its messages were in the base file, and its first message came after the base file's last one. So those turns are not counted twice.
-- Codex compresses older rollouts to `.jsonl.zst`. On one real machine, most Codex files were compressed (about 7,900 against 660 plain ones). They are read with zstd in Node (`zlib`, Node 22.15 and newer). On older Node they are skipped and the result says "Older Codex chats not read: needs Node 22.15 or later."
+- Codex compresses older rollouts to `.jsonl.zst`. On one real machine, most Codex files were compressed. They are read with zstd in Node (`zlib`, Node 22.15 and newer). On older Node they are skipped and the result says "Older Codex chats not read: needs Node 22.15 or later."
 - Compressed chats are read in stages, to keep the run short:
   1. The start of each one: zstd can decompress the first bytes of a file on their own, so the command reads 16 KB (then 4 times more, as needed) up to the first prompt. That shows a subagent, a script, a chat another agent started, or SimplySay, and those are done. A chat without SimplySay waits.
   2. A waiting chat is read in full if its file changed inside the baseline window (30 days before the first prompt with SimplySay) or later. A file's modified time is at or after every row in it, so an older file holds only older prompts.
   3. Older waiting chats are read newest first, only while a Codex group still has fewer than 30 baseline prompts newer than every unread file.
   - Blind spot: an old compressed chat without SimplySay at its start that turned it on later with `$simplysay` is read only in step 3. Those prompts then count as without SimplySay unless step 3 reads it.
   - Up to 32 MB a compressed file is decompressed at once; a larger one goes through a stream, so memory stays bounded.
-  - On one real machine (24 cores, 8 workers, about 3 GB plain and 7 GB compressed Codex logs plus Claude Code logs), the median run went from 1.9 s to 4.6 s. The result moved by about 1 point: 2 more prompts with SimplySay, about 650 more baseline prompts, and 370 more automated chats left out.
+  - On one real machine with many compressed Codex chats, reading them made the run slower, but it stayed under the 5 s goal. The result moved by about 1 point: a few more prompts with SimplySay, many more baseline prompts, and more automated chats left out (numbers not recorded here, by rule).
 
 ### Why not OpenCode yet
 
@@ -165,7 +165,7 @@ Time saved is one number: words saved ÷ 238 words per minute, "if you read ever
 Run once on the owner's own logs (results not recorded here, by rule):
 
 - `/simplysay-stats` and `/simplysay:simplysay-stats` both ran in Claude Code 2.1.353 on Windows from `--plugin-dir`, also in the default permission mode. The script ran before the model, and the model only repeated the result.
-- About 4 to 5 seconds on about 11 GB of Claude Code and Codex logs (one example machine, 24 cores, files in the disk cache). It was 78 seconds in the first version and about 40 seconds before the speed work.
+- Under the 5 s goal on a large Claude Code and Codex history (one example machine, files in the disk cache). The first version took more than a minute.
 - Chats that another agent started (T3 Code delegated tasks and follow-ups) were a large share of all "with" prompts on both hosts. Their replies go to an agent, not a person, so they are now left out, together with host messages such as "[T3 Code: the agent …]" and "Background command …". The saving changed by only a few points, so the estimate is stable, but the counts are now honest.
 - The owner's private report also leaves out the SimplySay repository and temp folders. This command does not, because those are owner-specific.
 
@@ -248,7 +248,7 @@ Fixed:
 
 Not changed:
 
-- Text after a long tool call in the same row, and tool calls inside `progress` rows: on one real history, 0 of 70,228 assistant rows had more than one content block, and no `progress` row had a tool call in its first 4 KB.
+- Text after a long tool call in the same row, and tool calls inside `progress` rows: on one real history, no assistant row had more than one content block, and no `progress` row had a tool call in its first 4 KB.
 - JSON with spaces after colons: Claude Code and Codex write compact JSON.
 - A change in the kind of work over time: no comparison of averages can remove it. The result says it is an estimate and that different work changes the numbers.
 - A Codex fork made before its parent turned SimplySay on: the instructions message comes at the start of a thread, before any fork point.
