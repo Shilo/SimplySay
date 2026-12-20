@@ -561,7 +561,7 @@ function localize() {
     const isDemo = !file && hash !== "library";
     const example = examples.find((i) => i.id === hash);
     if (example !== current && mode === STATS) mode = baseline;
-    current = example || current;
+    current = hash === "demo" ? examples[0] : example || current;
     $("#title").textContent =
       data.titles[file] || (!isDemo ? t("library") : labels[current.id][1]);
     document
@@ -576,15 +576,14 @@ function localize() {
       );
     main.replaceChildren();
     window.scrollTo(0, 0);
-    const crumb = $("#crumb");
-    crumb.hidden = hash === "library";
-    crumb.href = isDemo ? "#demo" : "#library";
-    crumb.innerHTML = isDemo ? "" : icon(ArrowLeft);
-    const crumbLabel = document.createElement("span");
-    crumbLabel.textContent = isDemo ? t("demo") : t("library");
-    crumb.append(crumbLabel);
-    crumb.ariaLabel = isDemo ? t("demo") : t("back");
-    crumb.title = crumb.ariaLabel;
+    const sectionLink = $("#sectionLink");
+    sectionLink.href = file ? "#library" : "#demo";
+    sectionLink.innerHTML = icon(isDemo ? MessagesSquare : ArrowLeft);
+    const label = document.createElement("span");
+    label.textContent = file ? t("library") : t("demo");
+    sectionLink.append(label);
+    sectionLink.ariaLabel = file ? t("back") : t("demo");
+    sectionLink.title = sectionLink.ariaLabel;
     if (file)
       try {
         await doc(file, anchor);

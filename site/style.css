@@ -261,15 +261,13 @@ header {
 #languages button[aria-pressed="true"] {
   background: var(--wash);
 }
-#crumb {
+#sectionLink {
   display: inline-flex;
   align-items: center;
   text-decoration: none;
-  color: var(--muted);
   white-space: nowrap;
-}
-#crumb[href="#library"] {
-  min-width: 0;
+  flex: none;
+  margin-inline-end: 10px;
   gap: 7px;
   padding: 8px 12px;
   border: 1px solid var(--line);
@@ -278,24 +276,13 @@ header {
   color: var(--ink);
   font-weight: 600;
 }
-#crumb[href="#library"]:hover {
+#sectionLink:hover {
   background: var(--wash);
   border-color: var(--bar);
-  text-decoration: none;
 }
-#crumb span {
+#sectionLink span {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-#crumb:hover {
-  color: var(--hot);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-#crumb[href="#demo"]:after {
-  content: "/";
-  margin-left: 12px;
-  opacity: 0.55;
 }
 #title {
   white-space: nowrap;
@@ -841,21 +828,23 @@ dialog a {
 [hidden] {
   display: none !important;
 }
-@media (max-width: 1060px) {
-  #crumb[href="#demo"] {
-    display: none;
-  }
-}
 @media (max-width: 690px) {
   :root {
     --gutter: 16px;
   }
-  #crumb[href="#library"] {
+  #sectionLink {
     padding-inline: 8px;
     gap: 4px;
     font-size: 13px;
+    margin-inline-end: 9px;
   }
-  #crumb[href="#library"]:not([hidden]) + #title {
+  #sectionLink[href="#library"] {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-inline-end: 0;
+  }
+  #sectionLink[href="#demo"] span,
+  #sectionLink[href="#library"] + #title {
     display: none;
   }
 }
@@ -992,11 +981,19 @@ dialog a {
   }
 }
 @media (max-width: 350px) {
+  #title {
+    font-size: 13px;
+  }
+  #menu,
+  #theme,
+  #language {
+    padding-inline: 7px;
+  }
   header {
     padding-inline: 3px;
     gap: 1px;
   }
-  #crumb[href="#library"] {
+  #sectionLink[href="#library"] {
     padding-inline: 6px;
     gap: 2px;
   }
