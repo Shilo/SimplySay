@@ -55,7 +55,21 @@ async function ask(prompt, flags = []) {
     throw Error(stdout.slice(0, 400));
   return r;
 }
-async function run([id, prompt]) {
+async function rewrites(session, flags) {
+  // Each fork sees the same initial reply, never the other rewrite.
+  const replies = [];
+  for (const name of ["shorter", "expand"]) {
+    const r = await ask("/" + name + "\n\n" + skill(name), [
+      "--resume",
+      session,
+      "--fork-session",
+      ...flags,
+    ]);
+    replies.push(r.result);
+  }
+  return replies;
+}
+function reference(id) {
   const context =
     id === "intro"
       ? "Project reference (README):\n" +
@@ -63,21 +77,23 @@ async function run([id, prompt]) {
           .split("## Use it")[1]
           .split("## Is it")[0]
       : "";
+  return context;
+}
+async function run([id, prompt]) {
+  const context = reference(id);
+  const original = context ? ["--append-system-prompt", context] : [];
   const enabled = [
     "--append-system-prompt",
     context + "\n" + skill("simplysay"),
   ];
-  const off = await ask(
-    prompt,
-    context ? ["--append-system-prompt", context] : [],
-  );
+  const off = await ask(prompt, original);
   const on = await ask(prompt, enabled);
-  const short = await ask("/shorter\n\n" + skill("shorter"), [
-    "--resume",
-    on.session_id,
-    ...enabled,
-  ]);
-  const replies = [off, on, short].map((r) => r.result);
+  const replies = [
+    off.result,
+    on.result,
+    ...(await rewrites(on.session_id, enabled)),
+    ...(await rewrites(off.session_id, original)),
+  ];
   console.log(id, replies.map(countWords));
   return { id, prompt, replies };
 }

@@ -24,6 +24,7 @@ import {
   ChevronRight,
   ChevronLeft,
   ChevronsDown,
+  ChevronsUp,
   Undo2,
   Check,
   Search,
@@ -111,8 +112,23 @@ const examples = data.results.sort(
     Number(b.id === "intro") - Number(a.id === "intro") ||
     savings(b) - savings(a),
 );
+// The recorder stores the two base replies first, then each pair of rewrites.
+const ORIGINAL = 0,
+  SIMPLYSAY = 1,
+  STATS = "stats";
+const commands = [
+  { replies: [4, 2], id: "short", name: "/shorter", symbol: ChevronsDown },
+  { replies: [5, 3], id: "expand", name: "/expand", symbol: ChevronsUp },
+  {
+    replies: [STATS, STATS],
+    id: "statsBtn",
+    name: "/simplysay-stats",
+    symbol: ChartNoAxesColumn,
+  },
+];
 let current = examples[0],
-  mode = 1;
+  mode = SIMPLYSAY,
+  baseline = SIMPLYSAY;
 function localize() {
   document.title = t("title");
   $(".caption").textContent = t("examples");
@@ -269,30 +285,6 @@ function localize() {
         t("research") +
         "</a>",
     );
-  function stats() {
-    const panel = $("#report"),
-      opening = panel.hidden;
-    panel.hidden = !opening;
-    const button = $("#statsBtn");
-    button.setAttribute("aria-expanded", opening);
-    button.innerHTML = opening
-      ? icon(Undo2) + t("undo", { command: "/simplysay-stats" })
-      : icon(ChartNoAxesColumn) + "/simplysay-stats";
-    if (opening) {
-      panel.innerHTML =
-        '<div class="request">/simplysay-stats</div><p class="byline">' +
-        t("stats", { date: data.statsDate }) +
-        '</p><article lang="en">' +
-        data.stats +
-        '</article><a href="#doc/docs/stats-command.md">' +
-        t("how") +
-        "</a>";
-      panel.scrollIntoView({ block: "start" });
-    } else {
-      button.focus();
-      $("#compare").scrollIntoView({ block: "start" });
-    }
-  }
   function demo() {
     const n = examples.indexOf(current);
     main.innerHTML = `<div id="chat"><div class="transcript"><div class="conversation">
@@ -301,24 +293,61 @@ function localize() {
       <p class="description">${t("description")}</p>
       <section id="compare" aria-live="polite"></section>
       <div id="prompt" class="request" lang="en"></div>
-      <div class="speaker"><img class="light" src="symbol.svg" alt=""><img class="dark" src="symbol-dark.svg" alt="">${t("subtitle")}</div>
+      <div class="speaker"><img class="light" src="symbol.svg" alt=""><img class="dark" src="symbol-dark.svg" alt=""><span></span></div>
       <article id="answer" lang="en" aria-live="polite"></article>
-      <section id="report" aria-live="polite" hidden></section></div></div>
-      <div class="commands"><button id="short"></button><button id="statsBtn" aria-expanded="false" aria-controls="report"></button></div></div>`;
-    $("#statsBtn").innerHTML = icon(ChartNoAxesColumn) + "/simplysay-stats";
-    $("#prompt").textContent = current.prompt;
-    $("#statsBtn").onclick = stats;
-    $("#short").onclick = () => {
-      change(mode === 2 ? 1 : 2);
-      $("#compare").scrollIntoView({ block: "start" });
-    };
+      <a id="statsGuide" href="#doc/docs/stats-command.md" hidden>${t("how")}</a></div></div>
+      <div class="commands"></div></div>`;
+    for (const command of commands) {
+      const button = document.createElement("button");
+      button.id = command.id;
+      button.onclick = () => {
+        const target = command.replies[baseline];
+        change(mode === target ? baseline : target);
+        $(".transcript").scrollTop = 0;
+      };
+      $(".commands").append(button);
+    }
     change(mode);
   }
   function change(next) {
-    if (!$("#report").hidden) stats();
     mode = next;
-    const a = mode === 2 ? 1 : 0,
-      b = a + 1,
+    if (mode === ORIGINAL || mode === SIMPLYSAY) baseline = mode;
+    const stats = mode === STATS;
+    $("#prompt").textContent = stats ? "/simplysay-stats" : current.prompt;
+    $(".speaker span").textContent = stats
+      ? t("stats", { date: data.statsDate })
+      : t("subtitle");
+    $("#compare").hidden = stats;
+    $("#statsGuide").hidden = !stats;
+    if (stats) $("#compare").replaceChildren();
+    else compare();
+    for (const command of commands) {
+      const button = $("#" + command.id);
+      const active = mode === command.replies[baseline];
+      const label = active
+        ? t("undo", { command: command.name })
+        : command.name;
+      button.setAttribute("aria-pressed", active);
+      button.title = button.ariaLabel = label;
+      button.innerHTML =
+        icon(active ? Undo2 : command.symbol) +
+        "<span>" +
+        label +
+        '</span><span class="compact-label">' +
+        command.name +
+        "</span>";
+    }
+    $("#answer").classList.toggle("stats", stats);
+    $("#answer").innerHTML = stats ? data.stats : current.replies[mode];
+    resolveLinks($("#answer"), "README.md");
+    animateReply();
+  }
+  function compare() {
+    const rewrite = commands.find(
+      (command) => command.replies[baseline] === mode,
+    );
+    const a = rewrite ? baseline : ORIGINAL,
+      b = rewrite ? mode : SIMPLYSAY,
       w = current.words,
       diff = w[a] - w[b];
     const row = (i, name) =>
@@ -342,7 +371,7 @@ function localize() {
       (diff < 0 ? t("more") : diff ? t("fewer") : t("change")) +
       '</span></div><div class="bars">' +
       row(a, a ? "SimplySay" : t("original")) +
-      row(b, a ? "/shorter" : "SimplySay") +
+      row(b, rewrite?.name ?? "SimplySay") +
       "</div>";
     if (current.code[a] || current.code[b])
       $("#compare").insertAdjacentHTML(
@@ -352,17 +381,12 @@ function localize() {
     document.querySelectorAll(".row").forEach(
       (el, i) =>
         (el.onclick = () => {
-          change(a + i);
+          change(i === 0 ? a : b);
           $(".row.active").focus({ preventScroll: true });
         }),
     );
-    $("#short").innerHTML =
-      mode === 2
-        ? icon(Undo2) + t("undo", { command: "/shorter" })
-        : icon(ChevronsDown) + "/shorter";
-    $("#short").hidden = mode === 0;
-    $("#short").setAttribute("aria-pressed", mode === 2);
-    $("#answer").innerHTML = current.replies[mode];
+  }
+  function animateReply() {
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
       $("#answer").animate(
         [
@@ -464,18 +488,7 @@ function localize() {
     };
     input.oninput();
   }
-  async function doc(file, anchor) {
-    if (!files.includes(file)) throw Error("Unknown document");
-    const html = await json("pages/" + files.indexOf(file));
-    if (route().file !== file || route().anchor !== anchor) return;
-    const template = document.createElement("template");
-    template.innerHTML =
-      '<article lang="en" class="doc">' + html + "</article>";
-    const fragment = template.content;
-    const slugger = new Slugger();
-    fragment
-      .querySelectorAll("h1,h2,h3,h4,h5,h6")
-      .forEach((el) => (el.id ||= slugger.slug(el.textContent)));
+  function resolveLinks(fragment, file) {
     for (const el of fragment.querySelectorAll("[href],[src],[srcset]")) {
       const attr = el.hasAttribute("href")
         ? "href"
@@ -501,6 +514,20 @@ function localize() {
                 u.pathname.slice(1),
       );
     }
+  }
+  async function doc(file, anchor) {
+    if (!files.includes(file)) throw Error("Unknown document");
+    const html = await json("pages/" + files.indexOf(file));
+    if (route().file !== file || route().anchor !== anchor) return;
+    const template = document.createElement("template");
+    template.innerHTML =
+      '<article lang="en" class="doc">' + html + "</article>";
+    const fragment = template.content;
+    const slugger = new Slugger();
+    fragment
+      .querySelectorAll("h1,h2,h3,h4,h5,h6")
+      .forEach((el) => (el.id ||= slugger.slug(el.textContent)));
+    resolveLinks(fragment, file);
     main.replaceChildren(fragment);
     pictures();
     if (anchor) {
@@ -525,7 +552,9 @@ function localize() {
     dialog.close();
     const { hash, file, anchor } = route();
     const isDemo = !file && hash !== "library";
-    current = examples.find((i) => i.id === hash) || current;
+    const example = examples.find((i) => i.id === hash);
+    if (example !== current && mode === STATS) mode = baseline;
+    current = example || current;
     $("#title").textContent =
       data.titles[file] || (!isDemo ? t("library") : labels[current.id][1]);
     document
@@ -554,7 +583,7 @@ function localize() {
         main.innerHTML = '<a href="#library">' + t("missing") + "</a>";
       }
     else if (isDemo) {
-      if (hash === "demo") mode = 1;
+      if (hash === "demo") mode = SIMPLYSAY;
       demo();
     } else await library();
     main.focus({ preventScroll: true });

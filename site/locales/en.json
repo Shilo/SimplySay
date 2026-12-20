@@ -29,7 +29,7 @@
   "manual": "Select and copy the text above",
   "guide": "Installation guide",
   "about": "How it was measured",
-  "method": "Claude Opus 5.5 answered seven English prompts at medium effort in separate sessions with and without SimplySay. Then /shorter rewrote each SimplySay reply. The first prompt included context from the README.",
+  "method": "Claude Opus 5.5 answered seven English prompts at medium effort in separate sessions with and without SimplySay. For both versions, /shorter and /expand each started from the same reply. The first prompt included context from the README.",
   "measure": "The stats skill counts words outside code blocks. Reading times assume {rate} words per minute. Short replies can miss details.",
   "research": "Read the research",
   "stats": "Shilo’s recorded chat history · {date}",

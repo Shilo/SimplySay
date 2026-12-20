@@ -463,6 +463,9 @@ h1 span {
   color: var(--muted);
   font-weight: 600;
 }
+.speaker span {
+  text-wrap: balance;
+}
 .speaker img {
   width: 29px;
 }
@@ -542,9 +545,7 @@ main:has(#chat) {
     padding-bottom: calc(10px + env(safe-area-inset-bottom));
   }
 }
-#report {
-  scroll-margin-top: 12px;
-}
+
 #library a small {
   display: block;
   color: var(--muted);
@@ -563,6 +564,12 @@ mark {
 #library a:focus-visible {
   outline-offset: -3px;
 }
+.commands .compact-label {
+  display: none;
+}
+#compare[hidden] + #prompt {
+  margin-top: 22px;
+}
 .commands button {
   padding: 10px 15px;
   border: 1px solid var(--line);
@@ -577,22 +584,11 @@ mark {
   color: var(--hot);
 }
 .commands button:hover,
-.commands [aria-pressed="true"],
-.commands [aria-expanded="true"] {
+.commands [aria-pressed="true"] {
   background: var(--wash);
   border-color: var(--bar);
 }
-#report {
-  margin: 22px 0;
-  animation: reveal 0.3s ease-out;
-}
-@keyframes reveal {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-#report pre {
+#answer.stats pre {
   background: var(--wash);
   width: fit-content;
   font-size: clamp(9px, 3.2vw, 16px);
@@ -601,7 +597,7 @@ mark {
   max-width: 100%;
   overflow: auto;
 }
-#report a {
+#statsGuide {
   color: var(--hot);
   font-size: 14px;
   display: inline-flex;
@@ -706,6 +702,7 @@ summary {
 .doc [id] {
   scroll-margin-top: 88px;
 }
+#answer a,
 .doc a,
 dialog a {
   color: var(--hot);
@@ -900,6 +897,31 @@ dialog a {
   }
   dialog h2 {
     font-size: 18px;
+  }
+}
+@media (max-width: 620px) {
+  .commands {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.65fr;
+    gap: 5px;
+  }
+  .commands button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 3px;
+    flex-direction: column;
+    gap: 3px;
+    font-size: clamp(11px, 2.9vw, 13px);
+  }
+  .commands button span:first-of-type {
+    display: none;
+  }
+  .commands .compact-label {
+    display: inline;
+  }
+
+  .commands button[aria-pressed="true"] {
+    border-color: var(--hot);
   }
 }
 @media (max-width: 390px) {

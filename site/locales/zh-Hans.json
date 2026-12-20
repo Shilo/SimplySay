@@ -29,7 +29,7 @@
   "manual": "选中并复制上方文本",
   "guide": "安装指南",
   "about": "测量方法",
-  "method": "Claude Opus 5.5（中等推理强度）在启用和未启用 SimplySay 的独立会话中分别回答了七个英文问题。随后，/shorter 改写了每条 SimplySay 回复。第一个问题包含 README 中的项目背景信息。",
+  "method": "Claude Opus 5.5（中等推理强度）在启用和未启用 SimplySay 的独立会话中分别回答了七个英文问题。两个版本分别以各自的原始回复为起点，独立运行 /shorter 和 /expand。第一个问题包含 README 中的项目背景信息。",
   "measure": "stats 技能统计代码块以外的字数。阅读时间按每分钟 {rate} 词计算。简短回复可能遗漏细节。",
   "research": "阅读研究",
   "stats": "Shilo 记录的聊天历史 · {date}",

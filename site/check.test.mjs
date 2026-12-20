@@ -9,7 +9,11 @@ test("all reply counts come from the original recordings", () => {
   assert.equal(data.rate, READING_RATE);
   assert.equal(data.results.length, 7);
   for (const [i, r] of json("examples").results.entries()) {
-    assert.equal(r.replies.length, 3);
+    assert.equal(r.replies.length, 6);
+    assert.ok(r.replies.every((reply) => reply.trim()));
+    for (const reply of r.replies.slice(2)) {
+      assert.doesNotMatch(reply, /not installed in this session/i);
+    }
     assert.deepEqual(data.results[i].words, r.replies.map(countWords));
     assert.ok(data.results[i].words.every((n) => n > 0));
   }

@@ -29,7 +29,7 @@
   "manual": "Selecione e copie o texto acima",
   "guide": "Guia de instalação",
   "about": "Como foi medido",
-  "method": "O Claude Opus 5.5 respondeu a sete perguntas em inglês com esforço médio em sessões separadas com e sem o SimplySay. Depois, /shorter reescreveu cada resposta do SimplySay. A primeira pergunta incluía contexto do README.",
+  "method": "O Claude Opus 5.5 respondeu a sete perguntas em inglês com esforço médio em sessões separadas com e sem o SimplySay. Em cada versão, /shorter e /expand partiram da mesma resposta. A primeira pergunta incluía contexto do README.",
   "measure": "A skill stats conta as palavras fora dos blocos de código. Os tempos de leitura consideram {rate} palavras por minuto. Respostas curtas podem omitir detalhes.",
   "research": "Ler a pesquisa",
   "stats": "Histórico de chats registrado por Shilo · {date}",

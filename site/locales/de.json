@@ -29,7 +29,7 @@
   "manual": "Markiere und kopiere den Text oben",
   "guide": "Installationsanleitung",
   "about": "Messmethode",
-  "method": "Claude Opus 5.5 beantwortete sieben englische Prompts mit mittlerem Denkaufwand in getrennten Sitzungen mit und ohne SimplySay. Danach kürzte /shorter jede SimplySay-Antwort. Der erste Prompt enthielt Kontext aus der README.",
+  "method": "Claude Opus 5.5 beantwortete sieben englische Prompts mit mittlerem Denkaufwand in getrennten Sitzungen mit und ohne SimplySay. Bei beiden Varianten gingen /shorter und /expand jeweils von derselben Antwort aus. Der erste Prompt enthielt Kontext aus der README.",
   "measure": "Der Stats-Skill zählt Wörter außerhalb von Codeblöcken. Die Lesezeit basiert auf {rate} Wörtern pro Minute. In kurzen Antworten können Details fehlen.",
   "research": "Studie lesen",
   "stats": "Shilos aufgezeichneter Chatverlauf · {date}",
