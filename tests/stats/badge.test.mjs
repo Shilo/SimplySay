@@ -6,7 +6,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { render as renderStats, summarize, TIME_SCALE, timeComparison } from '../../skills/simplysay-stats/stats.mjs';
-import { badgeData, badgeDuration, metricRowWidth, publishBadge, publishBase, renderBadge, updateBadgeAlt } from '../../tools/update-stats-badge.mjs';
+import { badgeData, badgeDuration, badgeRefreshReport, metricRowWidth, publishBadge, publishBase, renderBadge, updateBadgeAlt } from '../../tools/update-stats-badge.mjs';
 
 const start = Date.UTC(2026, 11, 12, 12);
 const day = 86_400_000;
@@ -30,6 +30,31 @@ test('badge reports matched dates, remaining time, and rounded savings', () => {
   assert.equal(data.time, '42 min saved');
   assert.equal(data.count, 25);
   assert.equal(data.withoutCount, 25);
+});
+
+test('refresh output shows the badge values and groups agents that did not contribute', () => {
+  const found = {
+    ...history(600, 1000), read: ['Codex', 'Cursor', 'OpenCode'],
+    skipped: [['Cursor', 1, 'chat'], ['Codex', 2, 'file']], walUnread: ['OpenCode'], notSplit: ['OpenCode'],
+  };
+  const data = badgeData(found);
+  const report = badgeRefreshReport(found, data, start);
+  assert.match(report, /Badge preview for December 12, 2026/);
+  assert.match(report, /Dates with SimplySay: December 12, 2026 to December 16, 2026/);
+  assert.match(report, /Agents counted: Codex/);
+  assert.match(report, /Agents not counted in this update: Cursor, OpenCode/);
+  assert.match(report, /25 with SimplySay and 25 without it/);
+  assert.match(report, /Result: 60% reading time/);
+  assert.match(report, /Time on badge: 42 min saved\n  Time in notes: 42 minutes saved/);
+  assert.match(report, /Words: 10,000 fewer words/);
+  assert.match(report, /Comparison on badge: Enough time to take a power nap/);
+  assert.match(report, /Warning: Codex: 2 files could not be read. The estimate uses the rest./);
+  assert.doesNotMatch(report, /Warning: (?:Cursor|OpenCode)|Unflushed|No comparison/);
+
+  const blocked = { ...found, problems: [['Codex', 'database locked']] };
+  assert.throws(() => badgeData(blocked), /No badge files were updated.\nCodex: Its chat history is busy/);
+  assert.throws(() => badgeData({ ...found, walUnread: ['Codex'] }), /Codex: Its newest chats are not saved to disk yet/);
+  assert.throws(() => badgeData({ turns: [] }), /Found 0 matched prompts.*Need at least 20 matched prompts across 5 chats/);
 });
 
 test('badge distinguishes time lost, no clear change, and no data', () => {

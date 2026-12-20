@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { OPENCODE_PLUGIN_FIRST, BUDGET, settle, probeCodex, extractCodex, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { startedByAgent, OPENCODE_PLUGIN_FIRST, BUDGET, settle, probeCodex, extractCodex, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -1484,7 +1484,7 @@ test('Review 4, item 10 and 11: SQLite stores are read without creating files; a
     const broken = readKiro({ file, Database, since: -Infinity, roots: [], windows });
     assert.equal(broken.problem, 'database unreadable');
     const text = render({ read: [], unsupported: [], problems: [['Kiro', 'database locked']], late: ['Cursor'] }, summarize([]), { unicode: true });
-    assert.match(text, /\n- Kiro was busy; try again later\n- Cursor has too many chats to read in time$/);
+    assert.match(text, /\n- Kiro was busy; try again later\n- Cursor took too long to read and is not counted. Run with --all\s+to\s+wait\s+for\s+it$/);
   } finally { b.done(); }
 });
 
@@ -1531,7 +1531,11 @@ test('Review 4, item 15: other agents not read by the deadline are named, and th
     assert.deepEqual(late.late, ['Gemini CLI']);
     assert.ok(!late.unsupported.includes('Gemini CLI'));
     assert.equal(late.turns.length, 3);
-    assert.match(render(late, summarize(late.turns)), /\n- Gemini CLI has too many chats to read in time$/);
+    assert.match(render(late, summarize(late.turns)), /\n- Gemini CLI took too long to read and is not counted. Run with --all\s+to\s+wait\s+for\s+it$/);
+    // --all waits for every agent, however slow (no deadline).
+    const waited = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [], othersDeadline: Infinity, faults: { slow: { name: 'Gemini CLI', ms: 300 } } });
+    assert.deepEqual(waited.late, []);
+    assert.ok(waited.read.includes('Gemini CLI'));
     const normal = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
     assert.deepEqual(normal.late, []);
     assert.ok(normal.read.includes('Gemini CLI'));
@@ -2563,7 +2567,7 @@ test('OpenCode: chats without SimplySay are read only for a group with 5 or more
 });
 
 // A store in the T3 Code OpenCode shape, with the session's model. Each chat: [id, minutes after ocDay, recorded
-// SimplySay, prompts, session model (null: none), reply model, a recorded model switch].
+// SimplySay, prompts, session model (null: none), reply model, a recorded model switch, first prompt text (optional)].
 function t3OpenCodeStore(file, chats, { sessionModel = true } = {}) {
   mkdirSync(join(file, '..'), { recursive: true });
   const db = new Database(file);
@@ -2574,7 +2578,7 @@ function t3OpenCodeStore(file, chats, { sessionModel = true } = {}) {
   db.prepare('insert into instruction_blob values (?, ?)').run('h-on', `# Rules\n\n${MARK}`);
   db.prepare('insert into instruction_blob values (?, ?)').run('h-off', '# Rules\n\nBe nice.');
   const message = db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)');
-  for (const [id, minutes, on, prompts, model, replyModel, switched] of chats) {
+  for (const [id, minutes, on, prompts, model, replyModel, switched, firstText] of chats) {
     const at = ocDay + minutes * 60e3;
     if (sessionModel) db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)').run(id, null, null, '/work', model === null ? null : JSON.stringify({ id: model, providerID: 'p' }), at, at + 600e3);
     else db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run(id, null, null, '/work', at, at + 600e3);
@@ -2583,7 +2587,7 @@ function t3OpenCodeStore(file, chats, { sessionModel = true } = {}) {
     if (switched) message.run(`${id}-sw`, id, 'model-switched', seq++, at, at, '{}');
     for (let i = 0; i < prompts; i++) {
       const time = at + (i + 1) * 1000;
-      message.run(`${id}-u${i}`, id, 'user', seq++, time, time, JSON.stringify({ text: `task ${i}` }));
+      message.run(`${id}-u${i}`, id, 'user', seq++, time, time, JSON.stringify({ text: i === 0 && firstText != null ? firstText : `task ${i}` }));
       message.run(`${id}-a${i}`, id, 'assistant', seq++, time + 1, time + 1, JSON.stringify({ model: { id: replyModel }, content: [{ type: 'text', text: words(on ? 40 : 100) }] }));
     }
   }
@@ -2613,5 +2617,33 @@ test('OpenCode: the session model narrows the baseline read, and the result equa
     assert.ok(full.sessions.includes('b0'));
     assert.deepEqual(narrow.summary.overall, full.summary.overall);
     assert.equal(narrow.summary.overall.withoutCount, 12);
+  } finally { b.done(); }
+});
+
+test('OpenCode: a chat an agent started is skipped from its prompts alone, and the result is unchanged', { skip: !Database && 'needs Node 22.15 or later' }, () => {
+  const b = box();
+  try {
+    const agent = '[T3 Code: the agent in T3 thread "x" sent this message, not the user.]\n\nDo the task.';
+    const firsts = [agent, `<system-reminder>context</system-reminder>\n${agent}`, '', 'Delegated task: check it'];
+    const chats = [
+      ...many(6, i => [`on${i}`, 1000 + i, true, 1, 'm-a', 'm-a', false]),
+      ...many(10, i => [`p${i}`, 1100 + i, false, 1, 'm-a', 'm-a', false]), // started by the person
+      ...firsts.map((text, i) => [`g${i}`, 1200 + i, false, 3, 'm-a', 'm-a', false, text]), // started by an agent, except g2 (no text first)
+    ];
+    const file = join(b.home, 'agent.db');
+    t3OpenCodeStore(file, chats);
+    const out = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: b.home });
+    const sessions = out.chats.map(chat => chat.session.slice(9));
+    assert.deepEqual(sessions.filter(id => id.startsWith('g')), ['g2']);
+    // The skip follows Chat's own rule: each skipped chat, replayed in full, gives no turns.
+    for (const text of firsts) {
+      const turns = [];
+      const events = [text, 'task 1', 'task 2'].flatMap((t, i) => [{ k: 'prompt', text: t, sig: t, at: day + i }, { k: 'reply', id: `r${i}`, words: measure('some words') }]);
+      replayEvents('OpenCode', events, -Infinity, turns, 's', { on: false }, 'v2');
+      assert.equal(startedByAgent([text, 'task 1', 'task 2']), turns.length === 0, text);
+    }
+    const turns = [];
+    for (const chat of out.chats) replayEvents('OpenCode', chat.events, -Infinity, turns, chat.session, chat.decision, chat.client);
+    assert.equal(summarize(turns.map(turn => ({ ...turn, host: 'OpenCode' }))).overall.withoutCount, 12); // 10 + g2's 2 later prompts
   } finally { b.done(); }
 });
