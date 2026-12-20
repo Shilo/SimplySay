@@ -559,8 +559,13 @@ function workerPool(markers, roots, fault) {
   let workers = null;
   let broken = false;
   const close = () => { for (const worker of workers ?? []) worker.terminate(); workers = null; };
-  const run = async jobs => {
+  // more(index, result), when given, may return further jobs as each result comes in; they join the same queue,
+  // and their results follow the given jobs' results in the order they were added.
+  const run = async (given, more) => {
+    const jobs = [...given];
     const results = new Array(jobs.length);
+    const extend = (index, result) => { if (index >= given.length) return; for (const job of more?.(index, result) ?? []) { jobs.push(job); added.push(jobs.length - 1); } };
+    const added = [];
     if (!workers && !broken) {
       let cores = 1;
       try { cores = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length; } catch { /* one */ }
@@ -571,30 +576,48 @@ function workerPool(markers, roots, fault) {
       }
     }
     if (workers && jobs.length) {
-      // Largest files first, so no worker is left with a big file at the end.
-      const order = jobs.map((job, index) => index).sort((a, b) => (jobs[b].size ?? 0) - (jobs[a].size ?? 0));
-      let next = 0;
+      // Whole files before the starts of compressed ones (their results give pass 2 its early guess), and largest first
+      // in each, so no worker is left with a big file at the end.
+      const order = jobs.map((job, index) => index).sort((a, b) => (jobs[a].head ? 1 : 0) - (jobs[b].head ? 1 : 0) || (jobs[b].size ?? 0) - (jobs[a].size ?? 0));
+      let next = 0, busy = 0;
+      const idle = new Set();
       try {
-        await Promise.all(workers.map(worker => new Promise((resolve, reject) => {
-          const done = () => { worker.off('message', onMessage); worker.off('error', onError); worker.off('exit', onExit); };
-          const send = () => {
-            if (next >= order.length) { done(); resolve(); return; }
+        await new Promise((resolve, reject) => {
+          const listeners = [];
+          // Each worker keeps an error listener: another one can still fail after the first error, and an error event
+          // without a listener would stop the whole program.
+          const finish = error => { for (const [worker, onMessage, onError, onExit] of listeners) { worker.off('message', onMessage); worker.off('error', onError); worker.off('exit', onExit); worker.on('error', () => {}); } error ? reject(error) : resolve(); };
+          const send = worker => {
+            if (next >= order.length) { idle.add(worker); if (!busy) finish(); return; }
+            idle.delete(worker);
             const index = order[next++];
+            busy++;
             worker.postMessage({ index, job: { host: jobs[index].host, file: jobs[index].file, head: jobs[index].head } });
           };
-          const onMessage = ({ index, result }) => { results[index] = result; send(); };
-          const onError = error => { done(); reject(error); };
-          const onExit = code => { done(); reject(new Error(`worker stopped with code ${code}`)); };
-          worker.on('message', onMessage);
-          worker.on('error', onError);
-          worker.on('exit', onExit);
-          send();
-        })));
+          for (const worker of workers) {
+            const onMessage = ({ index, result }) => {
+              results[index] = result;
+              busy--;
+              const before = jobs.length;
+              extend(index, result);
+              for (let i = before; i < jobs.length; i++) order.push(i);
+              for (const waiting of [...idle]) if (next < order.length) send(waiting);
+              send(worker);
+            };
+            const onError = error => finish(error);
+            const onExit = code => finish(new Error(`worker stopped with code ${code}`));
+            worker.on('message', onMessage);
+            worker.on('error', onError);
+            worker.on('exit', onExit);
+            listeners.push([worker, onMessage, onError, onExit]);
+          }
+          for (const worker of workers) send(worker);
+        });
         lastRun.workers = workers.length;
       } catch (error) { debug('worker thread stopped; reading the rest here', error); broken = true; close(); /* read what is missing below */ }
     }
-    for (let i = 0; i < jobs.length; i++) if (!results[i]) results[i] = await extractOne(jobs[i], markers, roots);
-    return results;
+    for (let i = 0; i < jobs.length; i++) if (!results[i]) { results[i] = await extractOne(jobs[i], markers, roots); extend(i, results[i]); }
+    return { results: results.slice(0, given.length), extra: added.map(i => results[i]) };
   };
   return { run, close };
 }
@@ -1749,15 +1772,35 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     // waits as "deferred".
     // The other agents are read here, while the workers read the Claude Code and Codex files.
     const aside = readOthersAside(othersOptions, othersDeadline);
-    const pass1 = pool.run(jobs);
-    results = await pass1;
+    // While pass 1 runs, pass 2 starts early: once every plain file is read, their prompts with SimplySay give a guess
+    // of the first one, and each compressed chat that waits ("deferred") and changed since 30 days before the guess is
+    // read in full in the same queue. Pass 2 and 3 use such a result only for a file they ask for, so the guess changes
+    // only the speed, never the result.
+    const early = new Map(); // job index -> its full result, read before pass 2 or 3 asked
+    const spec = [];
+    let plainLeft = jobs.filter(job => !job.head).length, cutoff = null;
+    const partial = new Array(jobs.length);
+    const ask = index => partial[index]?.deferred && jobs[index].mtime >= cutoff ? (spec.push(index), [{ ...jobs[index], head: false }]) : [];
+    const pass1 = await pool.run(jobs, (index, result) => {
+      partial[index] = result;
+      if (cutoff !== null) return jobs[index].head ? ask(index) : [];
+      if (jobs[index].head || --plainLeft > 0) return [];
+      const seen = jobs.map((job, i) => partial[i] ?? { deferred: true, base: null, marked: false }); // a chat not read yet waits
+      const guess = replayAll(jobs, seen).turns.reduce((low, turn) => turn.on ? Math.min(low, turn.at) : low, Infinity);
+      cutoff = Number.isFinite(guess) ? guess - WINDOW_DAYS * DAY : Infinity;
+      return jobs.flatMap((job, i) => job.head ? ask(i) : []);
+    });
+    results = pass1.results;
+    spec.forEach((index, k) => early.set(index, pass1.extra[k]));
     if (faults?.pause) await new Promise(resolve => setTimeout(resolve, faults.pause)); // test fault: Claude Code and Codex take this much longer
     ({ results: others, late: othersLate } = await aside.wait());
     build = () => replayAll(jobs, results);
     const deferred = () => jobs.map((job, index) => index).filter(index => results[index].deferred);
     const readFull = async indexes => {
-      const full = await pool.run(indexes.map(index => ({ ...jobs[index], head: false })));
-      indexes.forEach((index, i) => { results[index] = full[i]; });
+      const missing = indexes.filter(index => !early.has(index));
+      const { results: full } = await pool.run(missing.map(index => ({ ...jobs[index], head: false })));
+      missing.forEach((index, i) => { results[index] = full[i]; });
+      for (const index of indexes) if (early.has(index)) { results[index] = early.get(index); early.delete(index); }
     };
     // Pass 2: deferred chats whose last change is inside the baseline window (or later) can hold baseline prompts.
     // A file's modified time is at or after every row in it, so an older file holds only older prompts.
