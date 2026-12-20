@@ -744,6 +744,10 @@ export function settle(out, candidates, windows, latest = Infinity, { onlyCompar
   // "unknown", so a compared "unknown" group turns this off.
   const models = new Set([...groups.values()].map(group => group.model ?? 'unknown'));
   const useless = item => onlyCompared && Array.isArray(item.chat.models) && !models.has('unknown') && !item.chat.models.some(model => models.has(model));
+  // A reader may also tell, from the chat's prompts alone (chat.startedByAgent), that an agent started it: it gives no
+  // turns, so its replies, the slow part, are not read.
+  const fromAnAgent = item => typeof item.chat.startedByAgent === 'function' && item.chat.startedByAgent();
+  const read = item => !fromAnAgent(item) && load(item);
   // Chats without SimplySay: every chat that may hold a turn inside a group's 30-day baseline window, or the 30 days
   // before it that the "already changing" check compares with, is read. Older ones are read newest last change first,
   // only while a group still lacks, among turns newer than every unread chat: 30 baseline turns (the baseline tops up
@@ -775,7 +779,7 @@ export function settle(out, candidates, windows, latest = Infinity, { onlyCompar
     for (const item of decided) {
       if (item.automated || item.decision.on || useless(item)) continue;
       const { chat } = item;
-      if (!Number.isFinite(chat.end) || !(chat.end < from) || family.get(chat.session) > 1) { if (load(item)) count(item); }
+      if (!Number.isFinite(chat.end) || !(chat.end < from) || family.get(chat.session) > 1) { if (read(item)) count(item); }
       else older.push(item);
     }
     older.sort((x, y) => y.chat.end - x.chat.end);
@@ -783,7 +787,7 @@ export function settle(out, candidates, windows, latest = Infinity, { onlyCompar
     const enough = edge => [...groups.values()].every(group => has(group, BASE_TARGET - group.newer, edge) && (group.window < MIN_GROUP_WITH || has(group, BASE_TARGET, edge)));
     for (const item of older) {
       if (enough(item.chat.end)) break;
-      if (load(item)) count(item);
+      if (read(item)) count(item);
     }
   }
   // The order stays the reader's: copies are counted once, in that order.
@@ -859,6 +863,16 @@ export function replayEvents(host, events, since, turns, session, decision, clie
   for (let i = first; i < turns.length; i++) { turns[i].client = `${host}|${client ?? ''}|${decision.estimated ? 'estimated' : 'recorded'}`; turns[i].source = source; }
 }
 const prompt = (text, at) => ({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at });
+// True when a chat's first prompt, by the same rule as Chat.prompt, came from an agent: such a chat gives no turns, so a
+// reader can skip its replies. texts: the chat's user texts in order (only the first ones are read).
+export function startedByAgent(texts) {
+  const chat = new Chat('', [], -Infinity, '');
+  for (const text of texts) {
+    chat.prompt(String(text ?? '').slice(0, PROMPT_CHARS), 0, null);
+    if (chat.prompts) return chat.agentChat;
+  }
+  return false;
+}
 
 // node:sqlite, for agents that keep chats in SQLite. Node 22.13 and later load it without a flag, but the stores are
 // opened by a file: URL (for "immutable"), which DatabaseSync accepts only from Node 22.15 on 22.x and 23.10 on 23.x.
@@ -989,12 +1003,15 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
       const rows = db.prepare(`select m.id, m.type, m.seq, m.time_created at, case when m.type = 'user' then json_extract(m.data, '$.text') else ${either('text')} end txt,
         case when m.type = 'assistant' then ${either('tool')} end tools,
         json_extract(m.data, '$.model.id') model from session_message m where m.session_id = ? and m.type in ('user', 'assistant') order by m.seq`);
+      // The user texts alone (small rows, by the session and type index): enough to tell a chat an agent started.
+      const userTexts = db.prepare("select json_extract(data, '$.text') txt from session_message where session_id = ? and type = 'user' order by seq");
       for (const session of sessions) {
         seen.add(session.id);
         if (session.parent_id || !(session.time_updated >= since)) continue;
         if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
         candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss: mayMiss(session.time_created),
           ...(typeof session.model === 'string' && session.model && !switched.has(session.id) ? { models: [session.model] } : {}), recordedSure: session.time_created < OPENCODE_PLUGIN_FIRST,
+          startedByAgent: () => startedByAgent((function* () { for (const row of userTexts.iterate(session.id)) yield row.txt; })()),
           events: () => {
             const events = [];
             for (const row of rows.iterate(session.id)) {
@@ -1724,7 +1741,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   if (settled()) stop(false);
   return {
     wait: async () => {
-      if (!finished) await new Promise(resolve => { release = resolve; const timer = setTimeout(() => stop(true), Math.max(0, end - Date.now())); timer.unref?.(); });
+      if (!finished) await new Promise(resolve => { release = resolve; if (!Number.isFinite(end)) return; const timer = setTimeout(() => stop(true), Math.max(0, end - Date.now())); timer.unref?.(); });
       stop(false);
       if (broken) here.push(...queue.splice(0));
       if (here.length) Object.assign(results, await readOthers(options, here.filter(name => !results[name])));
@@ -2306,7 +2323,7 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
   const locked = problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent);
   if (locked.length) notes.push(`${list(locked)} ${locked.length === 1 ? 'was' : 'were'} busy; try again later`);
   if (partProblems.length) notes.push(`${list(partProblems)} chats could not be read`);
-  if (late.length) notes.push(`${list(late)} ${late.length === 1 ? 'has' : 'have'} too many chats to read in time`);
+  if (late.length) notes.push(`${list(late)} took too long to read and ${late.length === 1 ? 'is' : 'are'} not counted. Run with --all to wait for ${late.length === 1 ? 'it' : 'them'}`);
   if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.15 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
   if (capped.length) notes.push(`Read the newest ${Math.round(budget / 2 ** 30)} GB of ${list(capped.map(shown))} chats. Run with --all to read everything.`);
@@ -2417,11 +2434,12 @@ export async function main(args = process.argv.slice(2)) {
   // Also when run as "simplysay stats": a failure gives one short line, never a raw error.
   if (all && days) throw Object.assign(new Error(usage), { usage: true });
   try {
-    // Every chat is read, up to BUDGET bytes per agent (newest files first); --all lifts the budget. There is no default
+    // Every chat is read, up to BUDGET bytes per agent (newest files first); --all lifts the budget and waits for every
+    // agent, however long it takes. There is no default
     // date window: the "already changing" check compares the 30 days before each group's baseline window, so a result
     // needs history from 60 days before the first prompt with SimplySay, and a short window would only read twice.
     const budget = all ? Infinity : BUDGET;
-    const found = await collect({ days, budget });
+    const found = await collect({ days, budget, ...(all ? { othersDeadline: Infinity } : {}) });
     return render({ ...found, days, budget }, summarize(found.turns), { format });
   } catch (error) {
     if (process.env.SIMPLYSAY_STATS_DEBUG === '1') process.stderr.write(`simplysay-stats: ${error?.stack ?? error}\n`);
