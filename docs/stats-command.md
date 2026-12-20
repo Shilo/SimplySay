@@ -135,12 +135,27 @@ General techniques, not tuned to one machine:
 
 ### Why there is no sample cap
 
-Idea: read the newest files first, and stop when each side has a few hundred prompts. It does not hold:
+Idea: compare only a capped sample on each side, to bound the run time. Tested twice; neither held, so the command reads every file. A full read is already a few seconds.
 
-- "With" prompts are the newest and "without" prompts are mostly older, from before the install. Most people have only a few hundred "with" prompts, so the cap is not reached and every file is read anyway.
-- When the cap does stop early, it keeps only the "without" prompts just before the install. On a synthetic history where replies slowly got shorter as the work changed, the full estimate was 57% and caps of 100 to 300 prompts per side gave 45% to 49%. On one real history, the full estimate was 50% and a 200-prompt cap gave 42%.
-- The minutes saved would cover only the sample, not all the prompts.
-- With the speed work above, a full read is already a few seconds.
+**First test: newest files first, stop when each side has enough.** On a synthetic history where replies slowly got shorter as the work changed, the full estimate was 57% and caps of 100 to 300 prompts per side gave 45% to 49%. On one real history, 50% full against 42% with a 200-prompt cap. Most people have only a few hundred "with" prompts, so the cap is rarely reached.
+
+**Second test: cap per matched group (agent, model, kind of work).** In each group, take the newest "with" prompts and the "without" prompts nearest to the group's first "with" prompt (the most similar work). Swept on six synthetic history shapes and three sizes (small: 300 without, 60 with; medium: 3,000 and 400; large: 20,000 and 3,000), 20 random histories each. Script: [cap-sweep.mjs](../tests/stats/cap-sweep.mjs). Distance from the full-scan estimate, in percentage points, mean / 90th percentile:
+
+| Shape | Size | Cap 25 | Cap 50 | Cap 100 | Cap 200 | Cap 400 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stable work | medium | 7.4 / 17.4 | 6.2 / 11.5 | 4.3 / 10.9 | 3.7 / 6.5 | 1.7 / 3.0 |
+| Stable work | large | 9.3 / 25.6 | 7.4 / 15.5 | 5.3 / 11.5 | 2.8 / 7.9 | 1.7 / 3.4 |
+| Slow drift in work | large | 9.6 / 19.2 | 9.3 / 17.7 | 9.6 / 17.5 | 8.9 / 13.3 | 8.7 / 12.3 |
+| One step change in work | large | 8.7 / 15.3 | 7.2 / 21.5 | 9.1 / 19.8 | 7.8 / 11.9 | 8.4 / 11.4 |
+| Some very long replies | large | 16.8 / 33.2 | 13.4 / 26.6 | 8.7 / 17.0 | 5.0 / 13.4 | 4.2 / 11.0 |
+| Three groups | large | 7.5 / 18.0 | 4.3 / 10.4 | 5.1 / 11.1 | 4.4 / 9.8 | 3.9 / 6.1 |
+| Three groups with drift | large | 10.3 / 17.0 | 10.9 / 19.6 | 10.4 / 16.6 | 10.6 / 15.1 | 10.3 / 12.5 |
+
+Small histories reach 0 at cap 400 only because the cap then takes everything.
+
+- No cap stays within about 2 points. Even with stable work, cap 400 is 1.7 points off on average and 3 points off in one history of ten: that is sampling noise.
+- When the work changes over time, any cap is about 9 to 10 points off, because the prompts just before the install are not like the whole history. That shift is not noise, and a cap cannot remove it.
+- One real history, as an example only: full 50.2%; cap 25: 46.0%, cap 50: 39.7%, cap 100: 50.8%, cap 200: 51.6%, cap 400: 50.0%. It held there from cap 100 up, but the synthetic shapes show it will not hold for everyone.
 
 ## Owner's private tracking, compared
 
