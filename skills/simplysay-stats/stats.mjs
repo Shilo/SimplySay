@@ -812,11 +812,12 @@ export function installWindows({ file, list }) {
     if (periods.some(period => !Number.isFinite(period.from) || (period.to !== null && !(period.to >= period.from)))) { out.badHosts.push(host); continue; }
     periods.sort((a, b) => a.from - b.from);
     if (periods.slice(0, -1).some(period => period.to === null)) { out.badHosts.push(host); continue; } // only the newest period can be open
-    if (periods.at(-1).to === null && !files.some(item => (item.hosts.includes(host) || (Array.isArray(item.kept) && item.kept.includes(host))) && holds(item.path))) continue; // a shared file setup kept for this agent counts too
     // Gemini CLI and Antigravity share ~/.gemini/GEMINI.md. Removing one keeps the file for the other (setup lists the
-    // removed agent under "kept"), and the removed agent still loads SimplySay from it. So after its last closed
-    // period, while such a shared file still holds SimplySay, its chats are unknown, not "without".
+    // removed agent under "kept" and keeps its period open), and the removed agent still loads SimplySay from it. So an
+    // open period counts while a file listed for the agent, kept for it, or that shared file still holds SimplySay;
+    // after its last closed period, while such a file still holds it, its chats are unknown, not "without".
     const sharedGemini = item => ['gemini', 'antigravity'].includes(host) && /[\\/]\.gemini[\\/]GEMINI\.md$/i.test(item.path);
+    if (periods.at(-1).to === null && !files.some(item => (item.hosts.includes(host) || (Array.isArray(item.kept) && item.kept.includes(host)) || sharedGemini(item)) && holds(item.path))) continue;
     const stillLoaded = periods.at(-1).to !== null && files.some(item => (item.kept?.includes?.(host) || sharedGemini(item)) && holds(item.path));
     out.set(host, { periods: periods.map(({ from, to }) => ({ from, to })), fresh: periods[0].fresh, ...(stillLoaded ? { unknownFrom: periods.at(-1).to } : {}) });
   }

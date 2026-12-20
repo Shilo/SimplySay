@@ -2369,14 +2369,19 @@ test('The "not shorter" note shows only when the shown reading time is 100% or m
 test('Review 9: a kept shared file keeps an install period; forks inherit only SimplySay that came before them; files over the budget are probed, not read; future times decide nothing', async () => {
   const b = box();
   try {
-    // W1: after "remove gemini", setup keeps GEMINI.md for Antigravity and lists Gemini under "kept".
+    // W1: the receipt setup 0.2.16 writes for "setup gemini antigravity", then "remove gemini" (checked in a sandbox
+    // home): GEMINI.md is kept for Antigravity, Gemini is listed under "kept", and its period stays open.
     const rule = b.write(['.gemini', 'GEMINI.md'], ['<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']);
-    const receipt = b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, dirs: [], users: {}, claude: {},
-      files: [{ path: rule, hosts: ['antigravity'], kept: ['gemini'], done: true }],
-      installs: { gemini: [{ enabled: '2026-12-01T10:00:00.000Z', removed: null }], antigravity: [{ enabled: '2026-12-01T10:00:00.000Z', removed: null }] } }]);
-    const found = installWindows({ file: receipt, list: [MARK] });
-    assert.deepEqual(found.get('gemini')?.periods, [{ from: Date.parse('2026-12-01T10:00:00Z'), to: null }]);
+    const receipt = entry => b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, dirs: [], users: {}, claude: {}, files: [entry],
+      installs: { gemini: [{ enabled: '2026-12-01T02:39:46.810-08:00', removed: null, fresh: true }], antigravity: [{ enabled: '2026-12-01T02:39:46.813-08:00', removed: null, fresh: true }] } }]);
+    const found = installWindows({ file: receipt({ path: rule, hosts: ['antigravity'], done: true, kept: ['gemini'] }), list: [MARK] });
+    assert.deepEqual(found.get('gemini'), { periods: [{ from: Date.parse('2026-12-01T10:39:46.810Z'), to: null }], fresh: true });
     assert.ok(found.has('antigravity'));
+    // An older receipt without "kept": the shared GEMINI.md still counts for Gemini while it holds SimplySay.
+    assert.ok(installWindows({ file: receipt({ path: rule, hosts: ['antigravity'], done: true }), list: [MARK] }).has('gemini'));
+    // A file that no longer holds SimplySay keeps no open period.
+    writeFileSync(rule, 'Be nice.\n');
+    assert.equal(installWindows({ file: receipt({ path: rule, hosts: ['antigravity'], done: true, kept: ['gemini'] }), list: [MARK] }).has('gemini'), false);
   } finally { b.done(); }
 
   const c = box();
