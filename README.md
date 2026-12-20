@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center"><b>Less to read, everything you need.</b><br>It makes AI agents answer in short, plain messages, with the answer first and only what you need.</p>
+<p align="center"><b>Less to read, everything you need.</b><br>It makes AI agents reply in short, plain messages, with the answer first.</p>
 
 <p align="center"><a href="#install">Install</a> · <a href="#use-it">Use it</a> · <a href="#how-it-compares">How it compares</a> · <a href="#limits">Limits</a> · <a href="docs/install.md">Setup guide</a></p>
 
@@ -16,51 +16,51 @@ In our tests, agents with SimplySay wrote **about half as many words** and kept 
 An agent checks if an app is ready to release.
 
 <details>
-<summary><b>Without SimplySay</b> (350 words)</summary>
+<summary><b>Without SimplySay</b> (337 words)</summary>
 
-> No, it isn't ready. (I hadn't actually read the files before you asked, so I read all five just now.) Three things block it:
+> **No, not as things stand.** Three things block it:
 >
-> 1. **Tips won't take real money.** `payments-config.txt` still has `STRIPE_MODE=test` with test keys. In that mode tips look successful in the app but nobody is charged. Finance (Olu) holds the live keys. Arjun asked for them on 5 Jan and hasn't had a reply.
+> 1. **Live payments aren't set up.** `payments-config.txt` still has `STRIPE_MODE=test`. With test keys, tips look like they went through in the app but nobody gets charged, so customers would think they'd tipped their walker when no money moved. Arjun asked finance (Olu) for the live keys on 5 Jan and hasn't heard back.
 >
-> 2. **QA hasn't signed off.** Mei's notes from 6 Jan say sign-off is "NOT given, waiting on tipping", and live payments haven't been tested at all. The release plan needs sign-off from both Arjun and Mei.
+> 2. **QA hasn't signed off.** Mei's notes say sign-off is "NOT given, waiting on tipping." Tipping has only been tested in Stripe test mode. The release plan needs sign-off from both Mei and Arjun.
 >
-> 3. **Dark mode crashes on older Android.** Opening Settings > Dark mode on Android 10 and older throws a NullPointerException in `ThemePicker.onCreate`. That's 38 crashes from 21 beta users in 3 days, and those Android versions are 9% of active users. Mei only tested dark mode on a Pixel 8 and an iPhone 15, so QA didn't catch it.
+> 3. **Dark mode crashes on older Android.** Opening Settings > Dark mode on Android 10 and older throws a NullPointerException in `ThemePicker.onCreate`. That's 38 crashes from 21 beta users in 3 days, and those devices are 9% of active users. QA only tested dark mode on a Pixel 8 and an iPhone 15, so it missed this.
 >
-> **The "GREEN" CI result is misleading.** Android skipped 2 tests, and both are tipping tests: `test_tip_refund` and `test_tip_currency`. Dmitri marked them skip on 2 Jan as "flaky", so the feature with the most risk has the least test coverage.
+> One more thing to know: the CI run says "GREEN", but that's misleading. The two skipped Android tests are both tipping tests (`test_tip_refund` and `test_tip_currency`). Dmitri marked them skip on 2 Jan as "flaky, look at later."
 >
-> Route sharing passed QA, and iOS shows no crashes and 214/214 tests passing.
->
-> **To still make Friday 9 Jan:**
-> - Get the live Stripe keys from Olu now, possibly by going over the request to someone senior.
-> - Fix the ThemePicker crash and test it on an Android 10 device.
+> **What would make Friday possible:**
+> - Get the live Stripe keys from Olu, then have Mei test tipping with real payments. This is the slowest step because it depends on finance.
+> - Fix the `ThemePicker` crash and test on an Android 10 device, or hide dark mode on Android 10 and older for this release.
 > - Turn the two tipping tests back on and get them passing.
-> - Have Mei test live payments, then get both sign-offs.
+> - Get sign-off from Mei and Arjun.
 >
-> **If that won't happen in time:** the marketing email to 18,000 customers goes out Monday 12 Jan at 10:00. Priya needs 1 working day's notice to move it, so the last safe time to tell her is Friday 9 Jan. Decide by Thursday whether to slip, and let her know then. Another option is to ship without tipping (behind a feature flag or removed), but the email would need changing too because it presumably advertises tipping.
+> **On the deadline:** the marketing email goes to 18,000 customers on Monday 12 Jan. Priya needs 1 working day's notice to move it, so you'd have to tell her by Friday at the latest. If the live keys haven't arrived by about Wednesday, I'd warn Priya then rather than waiting. Another option is to ship 4.2 without tipping and send the email as planned, but the email would need to stop mentioning tipping.
 
 </details>
 
 <details>
-<summary><b>With SimplySay</b> (130 words)</summary>
+<summary><b>With SimplySay</b> (187 words)</summary>
 
-> No, Pawtrail 4.2 is not ready to submit on Friday 9 January. There are four blockers:
+> **No, Pawtrail 4.2 is not ready.** Four items block submission:
 >
-> 1. **Payments use test keys.** The release config has `STRIPE_MODE=test`, so tips look successful but nobody is charged. Get the live keys from Olu in finance. Arjun asked on 5 Jan and has had no reply.
-> 2. **No QA sign-off.** Mei is waiting on tipping, and nobody has tested live payments.
-> 3. **Dark mode crashes on Android 10 and older.** `ThemePicker.onCreate` caused 38 crashes for 21 beta users. This affects 9% of active users.
-> 4. **Two tipping tests are skipped.** Dmitri skipped `test_tip_refund` and `test_tip_currency`, so "GREEN" does not cover tipping.
+> 1. **No live payment keys.** The app still uses Stripe test keys, so tips look successful but no money is charged. Ask Olu for the live keys. Arjun asked on 5 Jan and got no reply.
+> 2. **Dark mode crash on Android 10 and older.** Opening Settings > Dark mode crashes the app (`ThemePicker.onCreate`). About 9% of users have these phones. Fix the crash before you submit.
+> 3. **Two tip tests do not run.** `test_tip_refund` and `test_tip_currency` are marked skip, so the GREEN CI result does not cover tip refunds or currencies. Turn the tests back on and fix them.
+> 4. **No sign-offs.** Mei has not given QA sign-off, and she is waiting on tipping. Arjun's sign-off is not recorded.
 >
-> If the fixes slip, tell Priya by Friday 9 January. Otherwise the email goes to 18,000 customers on Monday 12 January at 10:00.
+> **Risk:** The marketing email goes to 18,000 customers on Monday 12 January at 10:00. If you will miss the submit date, tell Priya at least 1 working day before. She needs that notice to move the email.
+>
+> **Check the date:** The plan says "Friday 9 January", but 9 January 2027 is a Saturday. Confirm the correct date.
 
 </details>
 
-Both say no, name the same problems and give the deadline. The short one leaves out the step-by-step plan. <sub>Claude Opus 5.5, on a made-up test project. [More examples](docs/examples.md)</sub>
+Both say no, name the same four problems and give the email deadline. The short one leaves out the step-by-step plan and adds a check on the date. <sub>Claude Opus 5.5, on a made-up test project. [More examples](docs/examples.md)</sub>
 
 ## How it compares
 
 We gave 18 made-up work tasks to three AI models: Claude Opus, Claude Sonnet and GPT Sol. Each ran with SimplySay, with four other ways to make replies short, and with no instructions. Another AI scored the replies without knowing which was which.
 
-| Instructions | Length | Key facts kept | Easy to read<br>(1 to 5) | Mistakes<br>per task |
+| Instructions | Words | Key facts kept | Easy to read<br>(1 to 5) | Mistakes<br>per task |
 | --- | ---: | ---: | ---: | ---: |
 | <ins>**SimplySay**</ins> | 46% | <ins>**83%**</ins> | <ins>**4.5**</ins> | <ins>**0.29**</ins> |
 | [TLDR](https://github.com/0p9b/TLDR) | <ins>**41%**</ins> | 67% | <ins>**4.5**</ins> | 0.49 |
