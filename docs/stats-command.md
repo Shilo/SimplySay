@@ -178,6 +178,35 @@ A chat that is never off by mistake matters more than a bigger count: counting "
   - Amp: no local chat files were found on the machine checked, and Amp's manual (rendered in the browser) did not confirm a local store; Amp keeps threads on its servers. This command makes no network calls.
   - Copilot Chat in VS Code: the chats are stored, but the instruction text is not, only the instruction files applied to some requests. Nothing can show off, and it is not known whether VS Code loads the file setup writes, so these chats could never be split. The reader was removed.
 
+## Bad input
+
+The command never stops on bad input. It skips only the broken part (one file, one chat or one store), keeps the rest of that agent and every other agent, and names what it skipped in one short Data line. It exits 0 with a result when anything is readable, and writes nothing. The person never sees chat text or a stack trace: `--debug` (or `SIMPLYSAY_STATS_DEBUG=1`) prints what was skipped and why to stderr, by file path and error code; a JSON error is shown only as "invalid JSON", because its message can quote the text. Each case has a fault-injection test in `tests/stats/stats.test.mjs` (the "Faults:" tests).
+
+| Case | What happens | Data line |
+| --- | --- | --- |
+| Missing folders, or folder settings that point nowhere | That agent has nothing to read | none ("No chat history found" when no agent has chats) |
+| A file without read permission | That file or chat is skipped | "Skipped, damaged or unreadable: 1 Claude Code file and 1 Gemini CLI chat" |
+| Locked or busy SQLite | Read anyway: an `immutable` open takes no lock, and a read-only open while the agent runs waits at most 1 s a query. A store that still cannot open is skipped | "Kiro chats not read: database locked" |
+| Corrupt or truncated JSONL | Lines that do not parse are skipped (a live log can end in half a line); whole lines count | none |
+| Corrupt or truncated JSON, zst or a chat inside a store | That file or chat is skipped. A zst file is skipped whole: a damaged frame gives no trustworthy rows | "Skipped, damaged or unreadable: …" |
+| A SQLite file that is not a database, or is damaged | That store is skipped | "OpenCode chats not read: database unreadable" |
+| Unknown schema versions | Not guessed at: a store of another shape, or a Cline file with another `version`, is skipped | "OpenCode chats not read: unknown format", or the skipped count |
+| Huge files | Claude Code and Codex files are streamed with bounded memory (a 5 MB line is passed over, not kept). A file another reader must load whole is skipped above 256 MB | the skipped count |
+| Symlink loops | Links are never followed in chat folders (folder entries are read without following links), so a loop cannot repeat. A chat folder reached only through a link is not read | none |
+| Odd encodings and BOMs | UTF-8 with or without a BOM, and UTF-16 with a BOM, are decoded; other bytes become replacement characters and only that text is affected | none |
+| Clock skew and timestamps in the future | A prompt without a time, or more than a day after now, cannot be placed in the baseline window, so it is left out | "Not counted: 2 prompts with a missing or future time" |
+| A worker thread that crashes | The files it had not finished are read in the main thread; the result is the same, only slower. If the other agents' thread crashes, the agents it did not send are read in the main thread | none |
+| An agent that takes too long | Results are used up to 4 s after the start, or until Claude Code and Codex are done if later | "Cursor chats not read: took too long" |
+| An agent reader that fails in a way no guard expected | That agent is skipped; the others count | "Grok chats not read: unreadable data" |
+| node:sqlite missing (Node before 22.13) | OpenCode, Cursor and Kiro are skipped | "OpenCode chats not read: needs Node 22.13 or later" |
+| zstd missing (Node before 22.15) | Compressed Codex chats are skipped | "Older Codex chats not read: needs Node 22.15 or later" |
+| A corrupt setup receipt | No install times are used, so chats that need them are unknown ("Not split") | "Setup record damaged: install times not used" |
+| An interrupted run (Ctrl+C, a killed process) | Nothing to clean up: the command writes no file, keeps no cache and prints only at the end | none |
+| A wrong flag | The usage line on stderr, exit code 2 | — |
+| Anything else that stops the whole run | One line: "The chat history could not be read. Run the command again with --debug for details.", exit code 1 | — |
+
+Not covered: a file on a network drive that never answers can hold up the Claude Code and Codex readers, which have no deadline.
+
 ## Reading rate
 
 Time saved is one number: words saved ÷ 238 words per minute, "if you read every word". The rate is fixed, so the same logs always give the same result. The owner chose one number over a range, because a range was harder to read. The spread for slow and fast readers is 175 to 300 words per minute: the real time can be about 20% shorter or 35% longer than the number shown.
