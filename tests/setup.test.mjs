@@ -447,6 +447,31 @@ test('remove takes only what the receipt lists and leaves folders and files the 
   delete box.env.CODEX_HOME;
 });
 
+test('the receipt keeps when setup turned SimplySay on and off for each host', t => {
+  const box = isolatedHome(t);
+  const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/;
+  const installs = () => JSON.parse(box.read(receiptFile)).installs;
+  assert.equal(box.run('setup', 'codex', 'copilot').status, 0);
+  const [first] = installs().codex;
+  assert.match(first.enabled, iso);
+  assert.equal(first.removed, null);
+  // A later setup keeps the first time.
+  box.run('setup', 'codex');
+  assert.deepEqual(installs().codex, [first]);
+  box.run('remove', 'codex');
+  assert.equal(installs().codex[0].enabled, first.enabled);
+  assert.match(installs().codex[0].removed, iso);
+  assert.equal(installs().copilot[0].removed, null);
+  box.run('setup', 'codex');
+  assert.equal(installs().codex.length, 2);
+  assert.equal(installs().codex[1].removed, null);
+  // Hosts that setup skipped or could not set up get no time.
+  assert.equal(installs().grok, undefined);
+  // When nothing is left, remove deletes the receipt with its history.
+  box.run('remove');
+  assert.deepEqual(readdirSync(box.home), []);
+});
+
 test('the shared skills folder stays until the last host that uses it is removed', t => {
   const box = isolatedHome(t);
   assert.equal(box.run('setup', 'codex', 'copilot').status, 0);

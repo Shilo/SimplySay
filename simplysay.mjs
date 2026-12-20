@@ -259,7 +259,23 @@ const cursorPlugin = join(home, '.cursor', 'plugins', 'local', 'simplysay');
 // profile. Remove takes away only what it lists, so a person's own files, folders and plugins stay.
 const receiptPath = join(dir('XDG_CONFIG_HOME', '.config'), 'simplysay', 'setup.json');
 const lockPath = join(dirname(receiptPath), 'setup.lock');
-const emptyReceipt = () => ({ version: 2, files: [], dirs: [], users: {}, claude: {} });
+// installs: for each host, when setup turned SimplySay on and when remove took it off, as local ISO times with
+// the time zone. The stats command uses them to split chats for hosts that do not record their instructions.
+const emptyReceipt = () => ({ version: 2, files: [], dirs: [], users: {}, claude: {}, installs: {} });
+function localTime(date = new Date()) {
+  const pad = (value, size = 2) => String(value).padStart(size, '0');
+  const offset = -date.getTimezoneOffset();
+  const zone = `${offset < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}${zone}`;
+}
+// Setup opens a period once and keeps it on later runs. Remove closes it.
+function markInstall(host, action) {
+  const periods = receipt.installs[host] ??= [];
+  const open = periods.at(-1)?.removed === null ? periods.at(-1) : null;
+  if (action === 'setup' && !open) periods.push({ enabled: localTime(), removed: null });
+  if (action === 'remove' && open) open.removed = localTime();
+  if (!periods.length) delete receipt.installs[host];
+}
 let receipt = emptyReceipt();
 let currentHost = null;
 let hostMode = false;
@@ -294,10 +310,12 @@ function loadReceipt() {
       !data.files.every(item => object(item) && typeof item.path === 'string' && strings(item.hosts) && typeof item.done === 'boolean') ||
       !data.dirs.every(item => object(item) && typeof item.path === 'string' && (typeof item.id === 'string' || item.id === null)) ||
       !Object.values(data.users).every(strings) ||
-      !Object.values(data.claude).every(item => object(item) && typeof item.marketplace === 'boolean' && typeof item.plugin === 'boolean')) {
+      !Object.values(data.claude).every(item => object(item) && typeof item.marketplace === 'boolean' && typeof item.plugin === 'boolean') ||
+      !object(data.installs ?? {}) || !Object.values(data.installs ?? {}).every(periods => Array.isArray(periods) && periods.every(period =>
+        object(period) && typeof period.enabled === 'string' && (typeof period.removed === 'string' || period.removed === null)))) {
     throw bad();
   }
-  receipt = { version: 2, files: data.files, dirs: data.dirs, users: data.users, claude: data.claude };
+  receipt = { version: 2, files: data.files, dirs: data.dirs, users: data.users, claude: data.claude, installs: data.installs ?? {} };
 }
 const fileEntry = path => receipt.files.find(item => item.path === path);
 // Setup records each file before it writes it (done: false) and marks it done after. A file still marked
@@ -1143,6 +1161,7 @@ function runAll(action, names) {
       else if (result.note) status = `done. ${result.note}`;
       else if (!result) status = action === 'setup' ? 'done, already up to date' : 'done, nothing to remove';
       else status = host.note ? `done. ${host.note}` : 'done';
+      if (action !== 'status' && result !== null && typeof result !== 'string') markInstall(name, action);
     } catch (error) {
       status = `needs an action. ${error.message}`;
       process.exitCode = 1;
