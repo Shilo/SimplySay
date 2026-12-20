@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readVsCodeCopilot, readGrok, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -203,7 +203,7 @@ test('Unsupported agents are named, not read', async () => {
   try {
     b.write(['.local', 'share', 'opencode', 'opencode.db'], ['not a database']);
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 3, 100));
-    assert.match((await report(b.home)), /\n- No data yet: OpenCode$/);
+    assert.match((await report(b.home)), /\n- OpenCode chats not read: database locked or unreadable$/);
   } finally { b.done(); }
 });
 
@@ -777,6 +777,7 @@ function openCodeStore(file, sessions) {
   db.prepare('insert into instruction_blob values (?, ?)').run('h-off', '# Rules\n\nBe nice.');
   db.prepare('insert into instruction_blob values (?, ?)').run('h-path-win', JSON.stringify([{ path: 'C:\\Users\\pat\\.config\\opencode\\simplysay.md', content: 'A newer SimplySay text.' }]));
   db.prepare('insert into instruction_blob values (?, ?)').run('h-path-posix', JSON.stringify([{ path: '/home/pat/.config/opencode/simplysay.md', content: 'A newer SimplySay text.' }]));
+  db.prepare('insert into instruction_blob values (?, ?)').run('h-path-near', JSON.stringify([{ path: '/home/pat/.config/notopencode/simplysay.md', content: 'x' }]));
   db.prepare('insert into instruction_blob values (?, ?)').run('h-path-other', JSON.stringify([{ path: '/home/pat/notes/simplysay.md.bak', content: 'x' }]));
   let n = 0;
   for (const s of sessions) {
@@ -840,7 +841,7 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.equal(plugin.turns.filter(t => !t.on).length, 0);
     assert.equal(plugin.turns.filter(t => t.on).length, 20);
     // Install times from the receipt split the unknown chats, and those turns are estimated.
-    const timed = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 11 * 60e3, to: null }], fresh: true }, pluginFile: join(b.home, 'none') });
+    const timed = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 11 * 60e3, to: null }], fresh: true }, configHome: b.home });
     const old = timed.chats.find(chat => chat.session === 'opencode:old');
     assert.deepEqual(old.decision, { on: true, estimated: true });
     const v1 = timed.chats.find(chat => chat.session === 'opencode:v1only');
@@ -850,16 +851,19 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.equal(timed.chats.filter(chat => chat.session === 'opencode:off0').length, 1);
     // Install times without the plugin file (setup now uses opencode.json "instructions"): a recorded chat without the
     // marker is off after the first recorded install, and unknown before it (it may come from the older plugin).
-    const later = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 8 * 60e3, to: null }] }, pluginFile: join(b.home, 'none') });
+    const later = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 8 * 60e3, to: null }] }, configHome: b.home });
     const byId = id => later.chats.find(chat => chat.session === `opencode:${id}`)?.decision;
     assert.deepEqual(byId('off5'), { on: false }); // started after the install: recorded, so not estimated
-    assert.equal(byId('off0'), undefined); // started before it: unknown
+    assert.deepEqual(byId('off0'), { on: false }); // after the first recorded chat with SimplySay: recorded, so off
     assert.deepEqual(byId('on0'), { on: true });
     // Setup 0.2.12 records SimplySay as <config>/opencode/simplysay.md: the path alone shows it.
     const paths = join(b.home, 'paths.db');
-    openCodeStore(paths, [{ id: 'win', instructions: 'h-path-win', prompts: 1, words: 5 }, { id: 'posix', instructions: 'h-path-posix', prompts: 1, words: 5 }, { id: 'other', instructions: 'h-path-other', prompts: 1, words: 5 }]);
-    const byPath = readOpenCode({ file: paths, Database, since: -Infinity, list: [MARK], roots: [], pluginFile: join(b.home, 'none') });
-    assert.deepEqual(Object.fromEntries(byPath.chats.map(chat => [chat.session, chat.decision.on])), { 'opencode:win': true, 'opencode:posix': true, 'opencode:other': false });
+    openCodeStore(paths, [{ id: 'win', instructions: 'h-path-win', prompts: 1, words: 5 }, { id: 'posix', instructions: 'h-path-posix', prompts: 1, words: 5 }, { id: 'near', instructions: 'h-path-near', prompts: 1, words: 5 }, { id: 'other', instructions: 'h-path-other', prompts: 1, words: 5 }]);
+    // Only the exact path in this person's config folder counts; a chat before the first recorded one with SimplySay is unknown.
+    const byPath = configHome => Object.fromEntries(readOpenCode({ file: paths, Database, since: -Infinity, list: [MARK], roots: [], configHome }).chats.map(chat => [chat.session.slice(9), chat.decision.on]));
+    assert.deepEqual(byPath('/home/pat/.config'), { posix: true, near: false, other: false });
+    assert.deepEqual(byPath('C:\\Users\\pat\\.config'), { win: true, posix: false, near: false, other: false });
+    assert.deepEqual(byPath(b.home), {});
     // OPENCODE_DB: a full path to another database.
     const moved = join(b.home, 'elsewhere.db');
     cpSync(file, moved);
@@ -869,7 +873,7 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     // Without the newer tables there is nothing to read.
     rmSync(file);
     const legacy = new Database(file); legacy.exec('create table session (id text primary key)'); legacy.close();
-    const none = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], pluginFile: '' });
+    const none = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: b.home });
     assert.equal(none.found, false);
   } finally { b.done(); }
 });
@@ -903,12 +907,12 @@ test('Install times: read from the receipt; an open period needs a file that sti
         cursor: [{ enabled: '2026-12-01T10:00:00.000Z', removed: '2026-12-03T10:00:00.000Z' }],
         bad: [{ enabled: 'yesterday', removed: null }],
       } }]);
-    const found = installWindows({ file, hasMark: text => text.includes(MARK) });
+    const found = installWindows({ file, list: [MARK] });
     assert.deepEqual(found.get('gemini'), { periods: [{ from: Date.parse('2026-12-01T08:00:00Z'), to: Date.parse('2026-12-02T08:00:00Z') }, { from: Date.parse('2026-12-05T08:00:00Z'), to: null }], fresh: true });
     assert.equal(found.has('grok'), false); // open, but its file is gone
     assert.deepEqual(found.get('cursor').periods, [{ from: Date.parse('2026-12-01T10:00:00Z'), to: Date.parse('2026-12-03T10:00:00Z') }]);
     assert.equal(found.has('bad'), false);
-    assert.equal(installWindows({ file: join(b.home, 'none.json'), hasMark: () => false }).size, 0);
+    assert.equal(installWindows({ file: join(b.home, 'none.json'), list: [] }).size, 0);
   } finally { b.done(); }
 });
 
@@ -934,18 +938,22 @@ test('Gemini CLI: reads .json and .jsonl chats, applies updates and rewinds, lea
     // A subagent chat in its parent's folder, and a chat from a temp folder.
     b.write(['.gemini', 'tmp', 'app', 'chats', 's-new', 'sub.json'], [{ ...meta('sub', { kind: 'subagent' }), messages: [gUser('x'), gReply(words(5))] }]);
     b.write(['.gemini', 'tmp', 'run-1', 'chats', 'session-2026-12-01T00-02-s-tmp.jsonl'], [meta('s-tmp'), gUser('Run.'), gReply(words(5))]);
-    // A recorded session context with the marker shows on.
+    // Gemini CLI records no instruction text. Its injected context, and a marker the person typed or pasted, do not show on.
     b.write(['.gemini', 'tmp', 'app', 'chats', 'session-2026-12-01T00-03-s-on.jsonl'], [meta('s-on'), gUser(`<session_context>\nThis is the Gemini CLI.\n${MARK}\n</session_context>`), gUser('Plan it.'), gReply(words(30))]);
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-2026-12-01T00-04-s-typed.jsonl'], [meta('s-typed'), gUser(`Why does this say: ${MARK}`), gReply(words(30))]);
     const roots = ['/tmp'];
     const none = readGemini({ home: b.home, since: -Infinity, list: [MARK], roots });
     assert.equal(none.found, true);
-    assert.equal(none.notSplit, true); // no install times: only the marked chat is known
-    assert.deepEqual(none.chats.filter(chat => !chat.automated).map(chat => chat.session), ['gemini:s-on']);
+    assert.equal(none.notSplit, true); // no install times: every chat is unknown
+    assert.deepEqual(none.chats.filter(chat => !chat.automated).map(chat => chat.session), []);
     assert.equal(none.chats.filter(chat => chat.automated).length, 1);
     const windows = { periods: [{ from: day, to: null }] };
     const timed = readGemini({ home: b.home, since: -Infinity, list: [MARK], roots, windows });
     const sessions = Object.fromEntries(timed.chats.filter(chat => !chat.automated).map(chat => [chat.session, chat]));
-    assert.deepEqual(Object.keys(sessions).sort(), ['gemini:s-new', 'gemini:s-old', 'gemini:s-on']);
+    assert.deepEqual(Object.keys(sessions).sort(), ['gemini:s-new', 'gemini:s-old', 'gemini:s-on', 'gemini:s-typed']);
+    assert.deepEqual(sessions['gemini:s-typed'].decision, { on: true, estimated: true }); // the install time, not the typed text
+    // Injected context is not a prompt: s-on has one prompt.
+    assert.deepEqual(sessions['gemini:s-on'].events.filter(event => event.k === 'prompt').map(event => event.text), ['Plan it.']);
     assert.deepEqual(sessions['gemini:s-new'].decision, { on: true, estimated: true });
     const prompts = sessions['gemini:s-new'].events.filter(event => event.k === 'prompt').map(event => event.text);
     assert.deepEqual(prompts, ['Fix the build.', 'Now test it.']);
@@ -1056,7 +1064,7 @@ test('Cursor CLI: recorded rules split chats; the root blob gives the order; sub
     cursorChat(b, 'on', { rules: MARK, prompts: ['One.', 'Two.'], replyWords: 30 });
     cursorChat(b, 'off', { replyWords: 90 });
     cursorChat(b, 'sub', { subagent: true });
-    cursorChat(b, 'tmp', { cwd: '/tmp/job' });
+    cursorChat(b, 'tmp', { cwd: '/tmp/job', created: day + 1000 });
     cursorChat(b, 'bad', { corrupt: true });
     const args = { home: b.home, Database, since: -Infinity, list: [MARK], roots: ['/tmp'], pluginDir: join(b.home, '.cursor', 'plugins', 'local', 'simplysay') };
     const found = readCursorCli(args);
@@ -1141,45 +1149,6 @@ test('Cursor IDE: chats from bubbles, split by the rules in the linked blobs; ch
     const cursor = all.turns.filter(turn => turn.host === 'Cursor');
     assert.equal(cursor.length, 3);
     assert.ok(cursor.every(turn => turn.model === 'cursor-big'));
-  } finally { b.done(); }
-});
-
-// Copilot Chat in VS Code: chatSessions as .json or as a .jsonl log of changes.
-const vRequest = (text, replyWords, { simplysay = false, tools = 1 } = {}) => ({ requestId: `q${uid++}`, timestamp: Date.parse(at()), modelId: 'copilot/gpt-6-luna',
-  message: { text, parts: [] }, variableData: { variables: simplysay ? [{ kind: 'promptFile', id: 'vscode.instructions.file.root__file:///home/pat/.copilot/instructions/simplysay.instructions.md' }] : [] },
-  response: [...Array.from({ length: tools }, () => ({ kind: 'toolInvocationSerialized', toolId: 'run' })), { kind: 'thinking', value: words(300) }, { value: words(replyWords) }, { kind: 'inlineReference', inlineReference: {} }] });
-test('Copilot in VS Code: replays .jsonl logs, keeps one copy per chat, a SimplySay instructions file shows on, CLI copies are skipped', () => {
-  const b = box();
-  try {
-    const user = join(b.home, 'Roaming', 'Code', 'User');
-    const space = ['Roaming', 'Code', 'User', 'workspaceStorage', 'w1'];
-    b.write([...space, 'workspace.json'], [{ folder: 'file:///c%3A/work/app' }]);
-    // A .jsonl log: the first state, a request pushed, its response set, a cut that drops a request, and a removed key.
-    const first = vRequest('First?', 40, { simplysay: true });
-    const dropped = vRequest('Dropped?', 999);
-    const third = vRequest('Third?', 20, { tools: 0 });
-    b.write([...space, 'chatSessions', 'on.jsonl'], [
-      { kind: 0, v: { version: 3, sessionId: 'on', creationDate: day, requests: [] } },
-      { kind: 2, k: ['requests'], v: [{ ...first, response: [] }] },
-      { kind: 1, k: ['requests', 0, 'response'], v: first.response },
-      { kind: 2, k: ['requests'], v: [dropped] },
-      { kind: 2, k: ['requests'], i: 1, v: [third] },
-      { kind: 3, k: ['customTitle'] },
-    ]);
-    // An older .json copy of the same chat with fewer requests, and a chat without SimplySay.
-    b.write([...space, 'chatSessions', 'on.json'], [{ version: 3, sessionId: 'on', creationDate: day, requests: [first] }]);
-    b.write([...space, 'chatSessions', 'plain.json'], [{ version: 3, sessionId: 'plain', creationDate: day, requests: [vRequest('Plain?', 10)] }]);
-    b.write(['Roaming', 'Code - Insiders', 'User', 'globalStorage', 'emptyWindowChatSessions', 'cli.json'], [{ version: 3, sessionId: 'cli', creationDate: day, requests: [vRequest('From the agent host?', 10, { simplysay: true })] }]);
-    const found = readVsCodeCopilot({ folders: [user, join(b.home, 'Roaming', 'Code - Insiders', 'User')], since: -Infinity, roots: ['/tmp'], skip: new Set(['cli']) });
-    assert.equal(found.found, true);
-    assert.equal(found.notSplit, true); // "plain": no record, no install times
-    assert.deepEqual(found.chats.map(chat => chat.session), ['copilot:on']);
-    const events = found.chats[0].events;
-    assert.deepEqual(found.chats[0].decision, { on: true });
-    assert.deepEqual(events.filter(e => e.k === 'prompt').map(e => e.text), ['First?', 'Third?']);
-    assert.deepEqual(events.filter(e => e.k === 'reply').map(e => e.words.words), [40, 20]); // thinking is not read
-    assert.equal(events.filter(e => e.k === 'tool').length, 1);
-    assert.ok(events.some(e => e.k === 'model' && e.model === 'gpt-6-luna'));
   } finally { b.done(); }
 });
 
@@ -1287,8 +1256,13 @@ test('Paths: each agent is found in its Windows, macOS and Linux folders and thr
     ['Cursor', ['Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'state.vscdb'], {}],
     ['Cursor', ['xdg', 'Cursor', 'User', 'globalStorage', 'state.vscdb'], home => ({ XDG_CONFIG_HOME: join(home, 'xdg') })],
     ['Cursor', ['AppData', 'Roaming', 'Cursor', 'User', 'globalStorage', 'state.vscdb'], {}],
-    ['Copilot', ['Library', 'Application Support', 'Code - Insiders', 'User', 'workspaceStorage', 'w', 'chatSessions', 'c.json'], {}],
-    ['Copilot', ['.config', 'VSCodium', 'User', 'globalStorage', 'emptyWindowChatSessions', 'c.json'], {}],
+    ['Copilot', ['.copilot', 'session-state', 'id', 'events.jsonl'], {}],
+    ['Copilot', ['cp', 'session-state', 'id', 'events.jsonl'], home => ({ COPILOT_HOME: join(home, 'cp') })],
+    ['Cline', ['portable', 'user-data', 'User', 'globalStorage', 'saoudrizwan.claude-dev', 'tasks', 'id', 'ui_messages.json'], home => ({ VSCODE_PORTABLE: join(home, 'portable') })],
+    ['Kiro', ['AppData', 'Local', 'kiro-cli', 'data.sqlite3'], {}],
+    ['Kiro', ['la', 'kiro-cli', 'data.sqlite3'], home => ({ LOCALAPPDATA: join(home, 'la') })],
+    ['Kiro', ['Library', 'Application Support', 'kiro-cli', 'data.sqlite3'], {}],
+    ['Kiro', ['.local', 'share', 'kiro-cli', 'data.sqlite3'], {}],
     ['Grok', ['g', 'sessions', 'f', 'id', 'updates.jsonl'], home => ({ GROK_HOME: join(home, 'g') })],
     ['Cline', ['c', 'data', 'sessions', 'id', 'id.messages.json'], home => ({ CLINE_DIR: join(home, 'c') })],
     ['Cline', ['cs', 'id', 'id.messages.json'], home => ({ CLINE_SESSION_DATA_DIR: join(home, 'cs') })],
@@ -1302,15 +1276,224 @@ test('Paths: each agent is found in its Windows, macOS and Linux folders and thr
     try {
       const file = join(b.home, ...layout);
       if (file.endsWith('state.vscdb')) cursorIdeStore(file, [{ id: 'c', rules: 'x', created: day }]);
+      else if (file.endsWith('data.sqlite3')) kiroStore(file, [{ cwd: '/work/app', turns: [['Hi.', 5]] }]);
+      else if (file.endsWith('events.jsonl')) b.write(layout, [{ type: 'session.start', data: { sessionId: 'id', startTime: at(), context: { cwd: '/work/app' } }, timestamp: at() }]);
       else if (file.endsWith('opencode.db')) openCodeStore(file, [{ id: 's', instructions: 'h-off', prompts: 1, words: 5 }]);
       else if (file.endsWith('ui_messages.json')) b.write(layout, [[{ ts: day, type: 'say', say: 'task', text: 'x' }]]);
       else if (file.endsWith('messages.json')) b.write(layout, [{ version: 1, agent: 'lead', messages: [] }]);
       else if (file.endsWith('updates.jsonl')) b.write(layout, [kUser('x', 0)]);
       else if (file.endsWith('transcript_full.jsonl')) b.write(layout, [{ type: 'USER_INPUT', content: 'x', created_at: at() }]);
-      else if (layout.includes('chatSessions') || layout.includes('emptyWindowChatSessions')) b.write(layout, [{ version: 3, sessionId: 'c', requests: [] }]);
       else b.write(layout, [{ sessionId: 's', projectHash: 'h', startTime: at(), messages: [] }]);
       const found = await collect({ home: b.home, env: typeof env === 'function' ? env(b.home) : env, now: day + 864e5 * 30, temp: [] });
       assert.ok(found.read.includes(name), `${name} at ${layout.join('/')}`);
     } finally { b.done(); }
   }
+});
+
+// Kiro CLI: data.sqlite3, table conversations (key: the folder, value: the chat state as JSON).
+function kiroStore(file, conversations, { wal = false, keep = false } = {}) {
+  mkdirSync(join(file, '..'), { recursive: true });
+  const db = new Database(file);
+  if (wal) db.exec('pragma journal_mode = wal');
+  db.exec('create table if not exists conversations (key text primary key, value text)');
+  for (const chat of conversations) {
+    const history = chat.turns.map(([text, replyWords, extra = {}]) => ({ user: { content: { Prompt: { prompt: text } }, timestamp: extra.at ?? at() },
+      assistant: extra.tool ? { ToolUse: { message_id: `k${uid++}`, content: words(replyWords), tool_uses: [{ id: 't', name: 'shell' }] } } : { Response: { message_id: `k${uid++}`, content: words(replyWords) } } }));
+    db.prepare('insert into conversations values (?, ?)').run(chat.cwd, JSON.stringify({ conversation_id: chat.id ?? `c${uid++}`, model: chat.model ?? 'claude-sonnet-5-5', history }));
+  }
+  if (keep) return db;
+  db.close();
+}
+const listing = folder => readdirSync(folder).sort();
+
+test('Review 4, item 1 and 7: clients of one agent, and recorded and estimated turns, are never matched; a total with estimated turns says so', () => {
+  const cli = many(20, i => turn('Cursor', true, 50, { session: `c${i % 5}`, client: 'Cursor|cli|recorded' }));
+  const ide = many(30, () => turn('Cursor', false, 100, { client: 'Cursor|ide|recorded' }));
+  assert.equal(summarize([...cli, ...ide]).overall, null);
+  const guessed = many(30, () => turn('Cursor', false, 100, { client: 'Cursor|cli|estimated', estimated: true }));
+  assert.equal(summarize([...cli, ...guessed]).overall, null);
+  // Claude Code recorded, Gemini CLI estimated: two groups, so the total holds an estimate.
+  const claude = [...many(20, i => turn('Claude Code', true, 50, { session: `a${i % 5}` })), ...many(30, () => turn('Claude Code', false, 100))];
+  const gemini = [...many(20, i => turn('Gemini CLI', true, 50, { session: `g${i % 5}`, client: 'Gemini CLI||estimated', estimated: true })),
+    ...many(30, () => turn('Gemini CLI', false, 100, { client: 'Gemini CLI||estimated', estimated: true }))];
+  const summary = summarize([...claude, ...gemini]);
+  assert.equal(summary.overall.estimated, true);
+  const text = render({ read: ['Claude Code', 'Gemini CLI'], unsupported: [], days: undefined }, summary, { unicode: true });
+  assert.match(text, /All agents: .*\(estimated\)/);
+  assert.equal(summarize(claude).overall.estimated, undefined);
+});
+
+test('Review 4, item 2 and 3: recorded "off" counts only after the first recorded "on"; the exact instructions path counts, a longer one does not', () => {
+  const b = box();
+  try {
+    const exact = join(b.home, '.copilot', 'instructions', 'simplysay.instructions.md');
+    copilotChat(b, 'early', { system: 'Be brief.' });
+    copilotChat(b, 'path', { system: `<custom_instruction path="${exact}">\nShort text.\n</custom_instruction>` });
+    copilotChat(b, 'bak', { system: `<custom_instruction path="${exact}.bak">x</custom_instruction>` });
+    copilotChat(b, 'late', { system: 'Be brief.' });
+    const found = readCopilot({ home: join(b.home, '.copilot'), since: -Infinity, list: [MARK], roots: [] });
+    const decided = Object.fromEntries(found.chats.map(chat => [chat.session, chat.decision]));
+    assert.deepEqual(decided, { 'copilot:path': { on: true }, 'copilot:bak': { on: false }, 'copilot:late': { on: false } }); // "early" is unknown
+    assert.equal(found.notSplit, true);
+    // A fresh install time before it decides the early chat, as an estimate.
+    const timed = readCopilot({ home: join(b.home, '.copilot'), since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 365 * 864e5, to: null }], fresh: true } });
+    assert.deepEqual(timed.chats.find(chat => chat.session === 'copilot:early').decision, { on: false, estimated: true });
+  } finally { b.done(); }
+});
+
+test('Review 4, item 4: a marker the person typed in a prompt does not show on (Cursor CLI)', { skip: !Database && 'needs Node 22.13 or later' }, () => {
+  const b = box();
+  try {
+    cursorChat(b, 'typed', { prompts: [`What does this mean: ${MARK}`] });
+    const found = readCursorCli({ home: b.home, Database, since: -Infinity, list: [MARK], roots: [] });
+    assert.equal(found.found, true);
+    assert.deepEqual(found.chats, []); // recorded rules without SimplySay and no chat with it: unknown
+    assert.equal(found.notSplit, true);
+  } finally { b.done(); }
+});
+
+test('Review 4, item 5: the receipt counts only while its file holds SimplySay; a bad shape gives nothing; periods are sorted before "fresh" is read', () => {
+  const b = box();
+  try {
+    const rule = b.write(['.grok', 'rules', 'simplysay.md'], ['<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']);
+    const receipt = installs => b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, files: [{ path: rule, hosts: ['grok'], done: true }, { path: rule, hosts: ['cline'], done: false }], installs }]);
+    const file = receipt({ grok: [{ enabled: '2026-12-05T00:00:00Z', removed: null }, { enabled: '2026-12-01T00:00:00Z', removed: '2026-12-02T00:00:00Z', fresh: true }],
+      cline: [{ enabled: '2026-12-01T00:00:00Z', removed: null }] });
+    const found = installWindows({ file, list: [MARK] });
+    assert.deepEqual(found.get('grok'), { periods: [{ from: Date.parse('2026-12-01T00:00:00Z'), to: Date.parse('2026-12-02T00:00:00Z') }, { from: Date.parse('2026-12-05T00:00:00Z'), to: null }], fresh: true });
+    assert.equal(found.has('cline'), false); // its file entry is not done
+    writeFileSync(rule, 'Someone replaced the file.\n');
+    assert.equal(installWindows({ file, list: [MARK] }).has('grok'), false);
+    for (const bad of [null, [], 'x', { grok: null }, { grok: [null] }, { grok: [{ enabled: 5 }] }]) assert.equal(installWindows({ file: receipt(bad), list: [MARK] }).size, 0);
+    writeFileSync(file, '{ not json');
+    assert.equal(installWindows({ file, list: [MARK] }).size, 0);
+  } finally { b.done(); }
+});
+
+test('Review 4, item 6: an estimated chat in a folder whose project file holds SimplySay is unknown', async () => {
+  const b = box();
+  try {
+    const project = join(b.home, 'work', 'app');
+    const install = day + 10 * 864e5;
+    b.write(['.gemini', 'projects.json'], [{ projects: { [project]: 'app' } }]);
+    for (let i = 0; i < 4; i++) {
+      const start = install + (i < 2 ? -1 : 1) * (i + 1) * 36e5;
+      b.write(['.gemini', 'tmp', 'app', 'chats', `session-${i}.jsonl`], [{ sessionId: `s${i}`, projectHash: 'h', startTime: new Date(start).toISOString(), kind: 'main' },
+        { id: `u${i}`, timestamp: new Date(start).toISOString(), type: 'user', content: [{ text: `Question ${i}?` }] },
+        { id: `r${i}`, timestamp: new Date(start + 1000).toISOString(), type: 'gemini', content: words(50), model: 'gemini-3.5-pro' }]);
+    }
+    const rule = b.write(['.gemini', 'GEMINI.md'], ['<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']);
+    b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, files: [{ path: rule, hosts: ['gemini'], done: true }], installs: { gemini: [{ enabled: new Date(install).toISOString(), removed: null, fresh: true }] } }]);
+    const plain = await collect({ home: b.home, env: {}, now: install + 30 * 864e5, temp: [] });
+    assert.equal(plain.turns.filter(turn => turn.host === 'Gemini CLI').length, 4);
+    b.write(['work', 'AGENTS.md'], ['# Rules', '<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']); // a parent folder of the project
+    const held = await collect({ home: b.home, env: {}, now: install + 30 * 864e5, temp: [] });
+    assert.equal(held.turns.filter(turn => turn.host === 'Gemini CLI').length, 0);
+    assert.deepEqual(held.notSplit, ['Gemini CLI']);
+  } finally { b.done(); }
+});
+
+test('Review 4, item 8: copies and context are not prompts (Copilot copies, chat copies, Cline tool results and other versions)', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    // Copilot CLI: the same events written twice count once.
+    const file = copilotChat(b, 'dup', { system: MARK, prompts: 2 });
+    const lines = readFileSync(file, 'utf8').trim().split('\n');
+    writeFileSync(file, [...lines, ...lines.filter(line => !line.includes('session.start'))].join('\n') + '\n');
+    const copilot = readCopilot({ home: join(b.home, '.copilot'), since: -Infinity, list: [MARK], roots: [] });
+    assert.equal(copilot.chats[0].events.filter(e => e.k === 'prompt').length, 2);
+    // A chat copied into another session (a fork) repeats its turns with the same time and text: counted once.
+    const t = new Date(day + 5000).toISOString();
+    kiroStore(join(b.home, '.local', 'share', 'kiro-cli', 'data.sqlite3'), [{ cwd: '/work/a', turns: [['Same start.', 10, { at: t }], ['Then this.', 10]] }, { cwd: '/work/b', turns: [['Same start.', 10, { at: t }], ['Other.', 10]] }]);
+    b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, files: [], installs: { kiro: [{ enabled: '2026-01-01T00:00:00Z', removed: '2026-01-02T00:00:00Z', fresh: true }] } }]);
+    const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
+    assert.deepEqual(found.turns.filter(turn => turn.host === 'Kiro').map(turn => turn.read).length, 3);
+    // Cline: a user message with a tool result and text is not a prompt; another file version is not read.
+    const contract = (id, version, messages) => b.write(['.cline', 'data', 'sessions', id, `${id}.messages.json`], [{ version, agent: 'lead', sessionId: id, system_prompt: MARK, messages }]);
+    contract('mixed', 1, [{ role: 'user', content: [{ type: 'text', text: 'Fix it.' }] }, { role: 'assistant', ts: day, content: [{ type: 'tool_use', id: 't', name: 'run', input: {} }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'done' }, { type: 'text', text: 'Context the tool returned.' }] }, { role: 'assistant', ts: day + 1, content: [{ type: 'text', text: words(9) }] }]);
+    contract('future', 99, [{ role: 'user', content: [{ type: 'text', text: 'x' }] }]);
+    const cline = readCline({ sessionsDir: join(b.home, '.cline', 'data', 'sessions'), legacyDirs: [], since: -Infinity, list: [MARK] });
+    assert.equal(cline.failed, true);
+    assert.deepEqual(cline.chats.map(chat => chat.session), ['cline:mixed']);
+    assert.deepEqual(cline.chats[0].events.filter(e => e.k === 'prompt').map(e => e.text), ['Fix it.']);
+  } finally { b.done(); }
+});
+
+test('Review 4, item 10 and 11: SQLite stores are read without creating files; a broken one is named', { skip: !Database && 'needs Node 22.13 or later' }, () => {
+  const b = box();
+  try {
+    const folder = join(b.home, 'k');
+    const file = join(folder, 'data.sqlite3');
+    kiroStore(file, [{ cwd: '/work/a', turns: [['One.', 10]] }], { wal: true });
+    const before = listing(folder);
+    assert.deepEqual(before, ['data.sqlite3']);
+    const windows = { periods: [{ from: 0, to: null }] };
+    assert.equal(readKiro({ file, Database, since: -Infinity, roots: [], windows }).chats.length, 1);
+    assert.deepEqual(listing(folder), before);
+    // While the agent runs: its -wal and -shm files exist, and rows only in the -wal file are seen.
+    const live = kiroStore(file, [{ cwd: '/work/b', turns: [['Two.', 10]] }], { wal: true, keep: true });
+    try {
+      const running = listing(folder);
+      assert.deepEqual(running, ['data.sqlite3', 'data.sqlite3-shm', 'data.sqlite3-wal']);
+      assert.equal(readKiro({ file, Database, since: -Infinity, roots: [], windows }).chats.length, 2);
+      assert.deepEqual(listing(folder), running);
+    } finally { live.close(); }
+    writeFileSync(file, 'not a database');
+    const broken = readKiro({ file, Database, since: -Infinity, roots: [], windows });
+    assert.equal(broken.unreadable, true);
+    const text = render({ read: [], unsupported: [], unreadable: ['Kiro'], late: ['Cursor'] }, summarize([]), { unicode: true });
+    assert.match(text, /- Kiro chats not read: database locked or unreadable/);
+    assert.match(text, /- Cursor chats not read: took too long/);
+  } finally { b.done(); }
+});
+
+test('Review 4, item 9, 12, 13 and 14: Grok takes no model from the summary; Antigravity skips old copies; every Claude profile and Kiro are read', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    // Grok: current_model_id is the model now, not the model of each turn.
+    const group = ['.grok', 'sessions', encodeURIComponent('/work/app'), 'g1'];
+    b.write([...group, 'summary.json'], [{ created_at: '2026-12-01T10:00:00Z', current_model_id: 'grok-5' }]);
+    b.write([...group, 'system_prompt.txt'], [MARK]);
+    b.write([...group, 'updates.jsonl'], [kUser('Hi.', 0), kText(words(5))]);
+    const grok = readGrok({ home: join(b.home, '.grok'), since: -Infinity, list: [MARK], roots: [] });
+    assert.equal(grok.chats[0].events.some(e => e.k === 'model'), false);
+    // Antigravity: a longer copy changed before the period does not hide the copy changed inside it.
+    const row = (type, extra) => ({ type, source: type === 'USER_INPUT' ? 'USER_EXPLICIT' : 'MODEL', step_index: uid++, created_at: at(), ...extra });
+    const old = b.write(['.gemini', 'antigravity', 'brain', 'c1', '.system_generated', 'logs', 'transcript_full.jsonl'], [row('USER_INPUT', { content: 'Old long copy.' }), row('PLANNER_RESPONSE', { content: words(500) })]);
+    utimesSync(old, new Date(day - 90 * 864e5), new Date(day - 90 * 864e5));
+    b.write(['.gemini', 'antigravity-ide', 'brain', 'c1', '.system_generated', 'logs', 'transcript_full.jsonl'], [row('USER_INPUT', { content: 'New.' })]);
+    const anti = readAntigravity({ home: b.home, since: day - 864e5, windows: { periods: [{ from: 0, to: null }] } });
+    assert.deepEqual(anti.chats[0].events.filter(e => e.k === 'prompt').map(e => e.text), ['New.']);
+    // A second Claude Code profile (~/.claude_api, as T3 Code uses) is read too.
+    b.write(['.claude_api', 'projects', 'p', 'x.jsonl'], claudeSession(false, 3, 100));
+    // Kiro CLI: prompts, tool use and replies; folders under temp roots are automated.
+    kiroStore(join(b.home, 'AppData', 'Local', 'kiro-cli', 'data.sqlite3'), [{ cwd: '/work/app', turns: [['Build it.', 20, { tool: true }], ['Test it.', 30]] }, { cwd: '/tmp/job', turns: [['Job.', 5]] }]);
+    const kiro = readKiro({ file: join(b.home, 'AppData', 'Local', 'kiro-cli', 'data.sqlite3'), Database, since: -Infinity, roots: ['/tmp'], windows: { periods: [{ from: 0, to: null }] } });
+    assert.equal(kiro.chats.filter(chat => chat.automated).length, 1);
+    const events = kiro.chats.find(chat => !chat.automated).events;
+    assert.deepEqual(events.filter(e => e.k === 'prompt').map(e => e.text), ['Build it.', 'Test it.']);
+    assert.deepEqual(events.filter(e => e.k === 'reply').map(e => e.words.words), [20, 30]);
+    assert.ok(events.some(e => e.k === 'model' && e.model === 'claude-sonnet-5-5'));
+    const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
+    assert.ok(found.read.includes('Claude Code'));
+    assert.equal(found.turns.filter(turn => turn.host === 'Claude Code').length, 3);
+    assert.ok(found.read.includes('Kiro'));
+  } finally { b.done(); }
+});
+
+test('Review 4, item 15: other agents not read by the deadline are named, and the rest of the result still comes', async () => {
+  const b = box();
+  try {
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-1.jsonl'], [{ sessionId: 's', projectHash: 'h', startTime: at(), kind: 'main' }]);
+    claudeChats(b, false, 1, 3, 100);
+    const late = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [], othersDeadline: 0 });
+    assert.deepEqual(late.late, ['Gemini CLI']);
+    assert.ok(!late.unsupported.includes('Gemini CLI'));
+    assert.equal(late.turns.length, 3);
+    assert.match(render(late, summarize(late.turns)), /- Gemini CLI chats not read: took too long/);
+    const normal = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
+    assert.deepEqual(normal.late, []);
+    assert.ok(normal.read.includes('Gemini CLI'));
+  } finally { b.done(); }
 });

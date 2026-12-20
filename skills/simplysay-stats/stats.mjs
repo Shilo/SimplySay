@@ -4,7 +4,7 @@
 import { closeSync, createReadStream, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { availableParallelism, cpus, homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import * as zlib from 'node:zlib';
 
@@ -503,12 +503,15 @@ export const insideAny = (path, roots) => {
   return roots.some(root => target === root || target.startsWith(root + '/'));
 };
 
-// Other agents. Each reader turns one agent's stored chats into the same events as above, and decides per chat
-// whether SimplySay was on, in this order:
-//  a. The agent recorded the instruction text the chat used: the marker means on, recorded text without it means off.
-//  b. Otherwise the setup receipt's install and removal times for that agent: a chat that started between an install
-//     and its removal was on, any other chat off. These turns are "estimated".
+// Other agents. Each reader lists one agent's stored chats as candidates: { session, client, at (start), cwd,
+// recorded, mayMiss, events }. settle() then decides per chat whether SimplySay was on, in this order:
+//  a. Recorded: the agent stored the instructions or system prompt the chat used. SimplySay there (its marker sentence,
+//     its block, its signature line, or the exact file setup writes) means on. Recorded without it means off, but only
+//     from the agent's first recorded chat with SimplySay on: before that, SimplySay may have come by a route the agent
+//     does not record (an old plugin), so it is unknown. A reader sets mayMiss while such a route may still be in use.
+//  b. Otherwise the setup receipt's install and removal times for that agent. These turns are "estimated".
 //  c. Otherwise unknown (null): the chat is left out of both sides, and the agent is named as "Not split".
+// Only text the agent loaded as instructions counts; text the person typed or attached never does.
 // A chat whose status is unknown is not read at all, which keeps the run fast.
 export function decideOn({ recorded, windows, at, recordedMayMiss = false }) {
   if (recorded === true) return { on: true };
@@ -521,30 +524,61 @@ export function decideOn({ recorded, windows, at, recordedMayMiss = false }) {
   if (at < periods[0].from && !windows.fresh) return { on: null };
   return { on: false, estimated: true };
 }
-// Install and removal times per agent, from the setup receipt (installs: { host: [{ enabled, removed }] }, local ISO
-// times with the zone). An agent whose last period is still open counts only while a file setup wrote for it still
-// holds SimplySay: a person may have taken SimplySay out by hand, and the receipt would not know.
-export function installWindows({ file, hasMark }) {
-  const out = new Map();
-  let receipt;
-  try { receipt = JSON.parse(readFileSync(file, 'utf8')); } catch { return out; }
-  if (!receipt || typeof receipt.installs !== 'object' || Array.isArray(receipt.installs)) return out;
-  const holds = path => { try { const text = readFileSync(path, 'utf8'); return text.includes('simplysay:begin') || hasMark(text) || /simplysay/i.test(basename(path)); } catch { return false; } };
-  for (const [host, list] of Object.entries(receipt.installs)) {
-    if (!Array.isArray(list) || !list.length) continue;
-    const periods = list.map(period => ({ from: Date.parse(period?.enabled), to: period?.removed == null ? null : Date.parse(period.removed) }));
-    if (periods.some(period => !Number.isFinite(period.from) || (period.to !== null && !(period.to >= period.from)))) continue;
-    periods.sort((a, b) => a.from - b.from);
-    if (periods.at(-1).to === null) {
-      const files = (Array.isArray(receipt.files) ? receipt.files : []).filter(item => Array.isArray(item?.hosts) && item.hosts.includes(host)).map(item => item.path);
-      if (!files.some(holds)) continue;
-    }
-    out.set(host, { periods, fresh: list[0]?.fresh === true });
+const newResult = () => ({ chats: [], notSplit: false, failed: false, found: false, unreadable: false });
+function settle(out, candidates, windows) {
+  const firstOn = candidates.reduce((low, chat) => chat.recorded === true ? Math.min(low, chat.at) : low, Infinity);
+  for (const chat of candidates) {
+    if (chat.automated) { out.chats.push({ automated: true }); continue; }
+    const decision = decideOn({ recorded: chat.recorded, windows, at: chat.at, recordedMayMiss: !!chat.mayMiss || !(chat.at >= firstOn) });
+    if (decision.on === null) { out.notSplit = true; continue; }
+    let events = null;
+    try { events = typeof chat.events === 'function' ? chat.events() : chat.events; } catch { /* unreadable */ }
+    if (!Array.isArray(events)) { out.failed = true; continue; }
+    out.chats.push({ session: chat.session, client: chat.client, cwd: chat.cwd ?? null, events, decision });
   }
   return out;
 }
-export function replayEvents(host, events, since, turns, session, decision) {
+// SimplySay in a file or an instruction text: setup's block, setup's signature line, or a released marker sentence.
+export const holdsSimplySay = (text, list) => typeof text === 'string' && (text.includes('<!-- simplysay:begin') || /simplysay:[0-9a-f]{64}/.test(text) || list.some(marker => text.includes(marker)));
+const samePath = (a, b) => typeof a === 'string' && typeof b === 'string' && a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase();
+// The exact file path in a text, not a longer path that contains it (simplysay.md.bak, /x/notopencode/...).
+const mentionsPath = (text, target) => {
+  const flat = text.replace(/\\\\/g, '/').replace(/\\/g, '/').toLowerCase();
+  const want = target.replace(/\\/g, '/').toLowerCase();
+  for (let i = flat.indexOf(want); i >= 0; i = flat.indexOf(want, i + 1)) {
+    if (!/[\w.\/~-]/.test(flat[i - 1] ?? '') && !/^([\w\/-]|\.\w)/.test(flat.slice(i + want.length, i + want.length + 2))) return true;
+  }
+  return false;
+};
+const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
+const subfolders = folder => { try { return readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(folder, entry.name)); } catch { return []; } };
+const fileFolder = uri => { try { return typeof uri === 'string' && uri.startsWith('file:') ? decodeURIComponent(new URL(uri).pathname).replace(/^\/([a-z]:)/i, '$1') : null; } catch { return null; } };
+
+// Install and removal times per agent, from the setup receipt (installs: { host: [{ enabled, removed, fresh }] }, local ISO
+// times with the zone). A receipt of another shape gives nothing. An agent whose last period is still open counts only
+// while a file setup finished writing for it (files: { path, hosts, done }) still holds SimplySay: a person may have
+// taken SimplySay out by hand, and the receipt would not know.
+export function installWindows({ file, list }) {
+  const out = new Map();
+  const receipt = readJson(file);
+  if (!receipt || typeof receipt !== 'object' || !receipt.installs || typeof receipt.installs !== 'object' || Array.isArray(receipt.installs)) return out;
+  const files = (Array.isArray(receipt.files) ? receipt.files : []).filter(item => item && item.done === true && typeof item.path === 'string' && Array.isArray(item.hosts));
+  const holds = path => { try { return holdsSimplySay(readFileSync(path, 'utf8'), list); } catch { return false; } };
+  for (const [host, entries] of Object.entries(receipt.installs)) {
+    if (!Array.isArray(entries) || !entries.length) continue;
+    if (!entries.every(period => period && typeof period === 'object' && typeof period.enabled === 'string' && (period.removed == null || typeof period.removed === 'string'))) continue;
+    const periods = entries.map(period => ({ from: Date.parse(period.enabled), to: period.removed == null ? null : Date.parse(period.removed), fresh: period.fresh === true }));
+    if (periods.some(period => !Number.isFinite(period.from) || (period.to !== null && !(period.to >= period.from)))) continue;
+    periods.sort((a, b) => a.from - b.from);
+    if (periods.slice(0, -1).some(period => period.to === null)) continue; // only the newest period can be open
+    if (periods.at(-1).to === null && !files.some(item => item.hosts.includes(host) && holds(item.path))) continue;
+    out.set(host, { periods: periods.map(({ from, to }) => ({ from, to })), fresh: periods[0].fresh });
+  }
+  return out;
+}
+export function replayEvents(host, events, since, turns, session, decision, client) {
   const chat = new Chat(host, turns, since, session);
+  const first = turns.length;
   chat.on = decision.on;
   chat.estimated = !!decision.estimated;
   for (const event of events) {
@@ -552,10 +586,14 @@ export function replayEvents(host, events, since, turns, session, decision) {
     else if (event.k === 'tool') { if (chat.turn) chat.turn.tools += event.count ?? 1; }
     else if (event.k === 'prompt') chat.prompt(event.text, event.at, event.sig);
     else if (event.k === 'reply') chat.say(event.id, event.words);
-    else if (event.k === 'end') chat.close(); // host text in the person's place: the open turn ends
+    else if (event.k === 'end') chat.close(); // host text or host work in the person's place: the open turn ends
   }
   chat.close();
+  // Turns are matched per client (a CLI and an editor of one agent differ), and recorded turns never with estimated ones.
+  for (let i = first; i < turns.length; i++) turns[i].client = `${host}|${client ?? ''}|${decision.estimated ? 'estimated' : 'recorded'}`;
 }
+const prompt = (text, at) => ({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at });
+
 // node:sqlite, for agents that keep chats in SQLite. Node 22.13 and later load it without a flag. Its "experimental"
 // warning is not shown, because the person cannot act on it.
 let sqliteModule;
@@ -566,81 +604,98 @@ export async function loadSqlite() {
   try { sqliteModule = (await import('node:sqlite')).DatabaseSync ?? null; } catch { sqliteModule = null; } finally { process.emitWarning = emit; }
   return sqliteModule;
 }
-const openSqlite = (Database, file) => { try { return new Database(file, { readOnly: true }); } catch { return null; } };
+// Reads only and never creates a file. A read-only connection to a database in WAL mode creates its -wal and -shm files
+// when they are missing, so: while both exist (the agent is running, or left them), a read-only connection sees every
+// change and creates nothing. Otherwise the database is opened "immutable": SQLite creates nothing and takes no lock, but
+// does not see changes still in a -wal file that has no -shm beside it.
+function openSqlite(Database, file) {
+  if (existsSync(`${file}-wal`) && existsSync(`${file}-shm`)) {
+    try { const db = new Database(file, { readOnly: true }); db.exec('pragma busy_timeout = 1000'); return db; } catch { /* try immutable */ }
+  }
+  try { const url = pathToFileURL(file); url.search = '?immutable=1'; return new Database(url, { readOnly: true }); } catch { return null; }
+}
 const tableColumns = (db, table) => { try { return new Set(db.prepare(`select name from pragma_table_info('${table}')`).all().map(row => row.name)); } catch { return new Set(); } };
 
 // OpenCode keeps chats in SQLite. Newer versions (session_v2, session_message) record the instruction texts each chat
-// loaded (instruction_state maps sources such as core/instructions to texts in instruction_blob). A plugin's system
-// text is not recorded, so while a SimplySay plugin may have been installed, recorded texts without the marker do not
-// prove "off". Child sessions (subagents) are left out; a fork is the same chat as its source.
-// Since version 2.4, an assistant step's content parts can live in session_part (one row per part, by ordinal) and the
-// step's own data then has none; both places are read. Chats that exist only in the older tables (session, message,
-// part) record no instructions, so they count only by install times; synthetic and ignored text parts are not read.
-export function readOpenCode({ file, Database, since, list, roots, windows, pluginFile }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false };
-  if (!Database || !existsSync(file)) return out;
+// loaded: instruction_state maps keys such as core/instructions to hashes of values in instruction_blob. The
+// core/instructions value is a JSON array of { path, content }; setup 0.2.12 and later adds SimplySay as
+// <OpenCode config folder>/simplysay.md, so that exact path, or SimplySay in any recorded text, means on. The older
+// SimplySay plugin adds its text without a record, so while its file exists a recorded chat without SimplySay is unknown.
+// Child sessions (subagents) are left out; a fork is the same chat as its source, and its copied turns are counted once.
+// Since version 2.4 an assistant step's content parts can live in session_part. Chats only in the older tables
+// (session, message, part) record no instructions; synthetic and ignored text parts are not read.
+export function readOpenCode({ file, Database, since, list, roots, windows, configHome }) {
+  const out = newResult();
+  if (!file || !existsSync(file)) return out;
+  if (!Database) { out.sqliteMissing = true; return out; }
   const db = openSqlite(Database, file);
-  if (!db) { out.failed = true; return out; }
+  if (!db) { out.unreadable = true; return out; }
   try {
     const sessionCols = tableColumns(db, 'session_v2'), messageCols = tableColumns(db, 'session_message');
     const stateCols = tableColumns(db, 'instruction_state'), blobCols = tableColumns(db, 'instruction_blob');
-    const v2 = ['id', 'parent_id', 'directory', 'time_created', 'time_updated'].every(col => sessionCols.has(col)) && ['session_id', 'type', 'seq', 'time_created', 'data'].every(col => messageCols.has(col));
+    const v2 = ['id', 'parent_id', 'directory', 'time_created', 'time_updated'].every(col => sessionCols.has(col)) && ['id', 'session_id', 'type', 'seq', 'time_created', 'data'].every(col => messageCols.has(col));
     const oldCols = [tableColumns(db, 'session'), tableColumns(db, 'message'), tableColumns(db, 'part')];
     const v1 = ['id', 'parent_id', 'directory', 'time_created', 'time_updated'].every(col => oldCols[0].has(col)) &&
       ['id', 'session_id', 'time_created', 'data'].every(col => oldCols[1].has(col)) && ['message_id', 'data'].every(col => oldCols[2].has(col));
-    if (!v2 && !v1) return out;
+    if (!v2 && !v1) { out.unreadable = true; return out; }
     out.found = true;
+    const target = join(configHome, 'opencode', 'simplysay.md');
+    const mayMiss = existsSync(join(configHome, 'opencode', 'plugins', 'simplysay.js'));
+    const states = new Map(); // session id -> SimplySay recorded (true or false)
+    if (v2 && ['session_id', 'initial_values', 'current_values'].every(col => stateCols.has(col)) && ['hash', 'value'].every(col => blobCols.has(col))) {
+      const blob = db.prepare('select value from instruction_blob where hash = ?');
+      const evidence = new Map();
+      const shows = hash => {
+        if (!evidence.has(hash)) {
+          const value = blob.get(hash)?.value;
+          let items;
+          try { items = JSON.parse(String(value)); } catch { items = null; }
+          evidence.set(hash, Array.isArray(items) ? items.some(item => samePath(item?.path, target) || holdsSimplySay(item?.content, list)) : holdsSimplySay(String(value ?? ''), list));
+        }
+        return evidence.get(hash);
+      };
+      for (const row of db.prepare('select session_id, initial_values, current_values from instruction_state').iterate()) {
+        let hashes = [];
+        try { hashes = [...Object.values(JSON.parse(row.initial_values) ?? {}), ...Object.values(JSON.parse(row.current_values) ?? {})]; } catch { continue; }
+        states.set(row.session_id, hashes.some(hash => typeof hash === 'string' && shows(hash)));
+      }
+    }
+    const candidates = [];
     const seen = new Set();
     if (v2) {
-    const recordable = ['session_id', 'initial_values', 'current_values'].every(col => stateCols.has(col)) && ['hash', 'value'].every(col => blobCols.has(col));
-    const marked = new Set();
-    if (recordable) for (const marker of list) for (const row of db.prepare('select hash from instruction_blob where instr(value, ?) > 0').all(marker)) marked.add(row.hash);
-    // core/instructions is a JSON array of { path, content }. Setup 0.2.12 and later adds SimplySay as
-    // <OpenCode config folder>/simplysay.md, so that path also shows it, even for a text newer than this script.
-    if (recordable) for (const row of db.prepare(`select hash from instruction_blob where lower(value) like '%opencode/simplysay.md"%' or lower(value) like '%opencode\\\\simplysay.md"%'`).all()) marked.add(row.hash);
-    const states = new Map();
-    if (recordable) for (const row of db.prepare('select session_id, initial_values, current_values from instruction_state').iterate()) {
-      let hashes = [];
-      try { hashes = [...Object.values(JSON.parse(row.initial_values) ?? {}), ...Object.values(JSON.parse(row.current_values) ?? {})]; } catch {}
-      states.set(row.session_id, hashes.some(hash => marked.has(hash)));
-    }
-    // Setup now adds SimplySay through opencode.json "instructions", which is recorded. A chat may still come from the
-    // plugin: while the plugin file exists, or before the first install the receipt recorded (older setup used the plugin).
-    const plugin = existsSync(pluginFile);
-    const firstInstall = windows?.periods?.length && !windows.fresh ? windows.periods[0].from : -Infinity;
-    const forkOf = sessionCols.has('fork_session_id');
-    const sessions = db.prepare(`select id, parent_id, directory, time_created, time_updated${forkOf ? ', fork_session_id' : ''} from session_v2`).all();
-    const rootOf = new Map(sessions.map(row => [row.id, row.fork_session_id ?? null]));
-    const root = id => { const seen = new Set(); while (rootOf.get(id) && !seen.has(id)) { seen.add(id); id = rootOf.get(id); } return id; };
-    const parts = ['message_id', 'ordinal', 'type', 'data'].every(col => tableColumns(db, 'session_part').has(col));
-    const inline = kind => kind === 'text'
-      ? `(select group_concat(json_extract(c.value, '$.text'), char(10)) from json_each(m.data, '$.content') c where json_extract(c.value, '$.type') = 'text')`
-      : `(select count(*) from json_each(m.data, '$.content') c where json_extract(c.value, '$.type') = 'tool')`;
-    const stored = kind => kind === 'text'
-      ? `(select group_concat(t, char(10)) from (select json_extract(p.data, '$.text') t from session_part p where p.message_id = m.id and p.type = 'text' order by p.ordinal))`
-      : `(select count(*) from session_part p where p.message_id = m.id and p.type = 'tool')`;
-    const either = kind => parts ? `case when exists (select 1 from session_part p where p.message_id = m.id) then ${stored(kind)} else ${inline(kind)} end` : inline(kind);
-    const rows = db.prepare(`select m.type, m.seq, m.time_created at, case when m.type = 'user' then json_extract(m.data, '$.text') else ${either('text')} end txt,
-      case when m.type = 'assistant' then ${either('tool')} end tools,
-      json_extract(m.data, '$.model.id') model from session_message m where m.session_id = ? and m.type in ('user', 'assistant') order by m.seq`);
-    for (const session of sessions) {
-      seen.add(session.id);
-      if (session.parent_id || !(session.time_updated >= since)) continue;
-      if (session.directory && insideAny(session.directory, roots)) { out.chats.push({ automated: true }); continue; }
-      const recorded = states.has(session.id) ? states.get(session.id) : undefined;
-      const decision = decideOn({ recorded, windows, at: session.time_created, recordedMayMiss: plugin || session.time_created < firstInstall });
-      if (decision.on === null) { out.notSplit = true; continue; }
-      const events = [];
-      for (const row of rows.iterate(session.id)) {
-        if (row.type === 'user') { const text = String(row.txt ?? ''); events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: row.at }); }
-        else {
-          if (row.model) events.push({ k: 'model', model: row.model });
-          if (row.tools) events.push({ k: 'tool', count: row.tools });
-          events.push({ k: 'reply', id: `${session.id}:${row.seq}`, words: row.txt ? wordsOf(row.txt) : null });
-        }
+      const forkOf = sessionCols.has('fork_session_id');
+      const sessions = db.prepare(`select id, parent_id, directory, time_created, time_updated${forkOf ? ', fork_session_id' : ''} from session_v2`).all();
+      const rootOf = new Map(sessions.map(row => [row.id, row.fork_session_id ?? null]));
+      const root = id => { const visited = new Set(); while (rootOf.get(id) && !visited.has(id)) { visited.add(id); id = rootOf.get(id); } return id; };
+      const parts = ['message_id', 'ordinal', 'type', 'data'].every(col => tableColumns(db, 'session_part').has(col));
+      const inline = kind => kind === 'text'
+        ? `(select group_concat(json_extract(c.value, '$.text'), char(10)) from json_each(m.data, '$.content') c where json_extract(c.value, '$.type') = 'text')`
+        : `(select count(*) from json_each(m.data, '$.content') c where json_extract(c.value, '$.type') = 'tool')`;
+      const stored = kind => kind === 'text'
+        ? `(select group_concat(t, char(10)) from (select json_extract(p.data, '$.text') t from session_part p where p.message_id = m.id and p.type = 'text' order by p.ordinal))`
+        : `(select count(*) from session_part p where p.message_id = m.id and p.type = 'tool')`;
+      const either = kind => parts ? `case when exists (select 1 from session_part p where p.message_id = m.id) then ${stored(kind)} else ${inline(kind)} end` : inline(kind);
+      const rows = db.prepare(`select m.id, m.type, m.seq, m.time_created at, case when m.type = 'user' then json_extract(m.data, '$.text') else ${either('text')} end txt,
+        case when m.type = 'assistant' then ${either('tool')} end tools,
+        json_extract(m.data, '$.model.id') model from session_message m where m.session_id = ? and m.type in ('user', 'assistant') order by m.seq`);
+      for (const session of sessions) {
+        seen.add(session.id);
+        if (session.parent_id || !(session.time_updated >= since)) continue;
+        if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
+        candidates.push({ session: `opencode:${root(session.id)}`, client: 'v2', at: session.time_created, cwd: session.directory, recorded: states.get(session.id), mayMiss,
+          events: () => {
+            const events = [];
+            for (const row of rows.iterate(session.id)) {
+              if (row.type === 'user') events.push(prompt(String(row.txt ?? ''), row.at));
+              else {
+                if (row.model) events.push({ k: 'model', model: row.model });
+                if (row.tools) events.push({ k: 'tool', count: row.tools });
+                events.push({ k: 'reply', id: row.id, words: row.txt ? wordsOf(row.txt) : null });
+              }
+            }
+            return events;
+          } });
       }
-      out.chats.push({ session: `opencode:${root(session.id)}`, events, decision });
-    }
     }
     if (v1) {
       const rows = db.prepare(`select m.id, m.time_created at, json_extract(m.data, '$.role') role,
@@ -651,22 +706,24 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
         from message m where m.session_id = ? order by m.time_created, m.id`);
       for (const session of db.prepare('select id, parent_id, directory, time_created, time_updated from session').all()) {
         if (seen.has(session.id) || session.parent_id || !(session.time_updated >= since)) continue;
-        if (session.directory && insideAny(session.directory, roots)) { out.chats.push({ automated: true }); continue; }
-        const decision = decideOn({ recorded: undefined, windows, at: session.time_created });
-        if (decision.on === null) { out.notSplit = true; continue; }
-        const events = [];
-        for (const row of rows.iterate(session.id)) {
-          if (row.role === 'user') { const text = String(row.txt ?? ''); events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: row.at }); }
-          else if (row.role === 'assistant') {
-            if (row.model) events.push({ k: 'model', model: row.model });
-            if (row.tools) events.push({ k: 'tool', count: row.tools });
-            events.push({ k: 'reply', id: row.id, words: row.txt ? wordsOf(row.txt) : null });
-          }
-        }
-        out.chats.push({ session: `opencode:${session.id}`, events, decision });
+        if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
+        candidates.push({ session: `opencode:${session.id}`, client: 'v1', at: session.time_created, cwd: session.directory, recorded: undefined,
+          events: () => {
+            const events = [];
+            for (const row of rows.iterate(session.id)) {
+              if (row.role === 'user') events.push(prompt(String(row.txt ?? ''), row.at));
+              else if (row.role === 'assistant') {
+                if (row.model) events.push({ k: 'model', model: row.model });
+                if (row.tools) events.push({ k: 'tool', count: row.tools });
+                events.push({ k: 'reply', id: row.id, words: row.txt ? wordsOf(row.txt) : null });
+              }
+            }
+            return events;
+          } });
       }
     }
-  } catch { out.failed = true; } finally { db.close(); }
+    settle(out, candidates, windows);
+  } catch { out.unreadable = true; } finally { db.close(); }
   return out;
 }
 
@@ -675,8 +732,8 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
 // lines (a message written again with the same id replaces it in place), "$set" updates (an old "$set.messages" holds
 // the whole chat), "$rewindTo" cuts (that message and all after it go), and "$patch" edits (since 0.64). This follows
 // Gemini CLI's own loader. A subagent's chat sits in a folder named after its parent and has kind "subagent".
-// The global GEMINI.md, where setup adds SimplySay, goes into the system prompt, which is not recorded. A recorded
-// <session_context> with the marker shows "on", but recorded text without it never shows "off".
+// The global GEMINI.md, where setup adds SimplySay, goes into the system prompt, which is never recorded, so Gemini CLI
+// chats split only by install times.
 function parseGemini(file) {
   try {
     const text = readFileSync(file, 'utf8');
@@ -714,90 +771,76 @@ function parseGemini(file) {
   } catch { return null; }
 }
 const partsText = parts => typeof parts === 'string' ? parts : Array.isArray(parts) ? parts.map(part => typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '').join('') : '';
-export function readGemini({ home, since, list, roots, windows }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false };
+export function readGemini({ home, since, roots, windows }) {
+  const out = newResult();
   const chats = new Map(); // one copy per chat id: the copy with the most messages
   for (const base of [join(home, '.gemini'), join(home, '.cache', '.gemini')]) {
-  let projects;
-  try { projects = readdirSync(join(base, 'tmp'), { withFileTypes: true }).filter(entry => entry.isDirectory()); } catch { continue; }
-  // projects.json maps each project folder to its short name in tmp.
-  let named = {};
-  try { named = JSON.parse(readFileSync(join(base, 'projects.json'), 'utf8'))?.projects ?? {}; } catch {}
-  const folderOf = new Map(Object.entries(named).map(([folder, short]) => [short, folder]));
-  for (const project of projects) {
-    const folder = join(base, 'tmp', project.name, 'chats');
-    let files;
-    try { files = readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isFile() && /^session-.*\.jsonl?$/.test(entry.name)).map(entry => join(folder, entry.name)); } catch { continue; }
-    if (files.length) out.found = true;
-    for (const file of files) {
-      if (!(fileTime(file).mtime >= since)) continue;
-      const chat = parseGemini(file);
-      if (!chat) { out.failed = true; continue; }
-      if (chat.kind === 'subagent') continue;
-      const where = [folderOf.get(project.name), ...(Array.isArray(chat.directories) ? chat.directories : [])].filter(Boolean);
-      const known = chats.get(chat.sessionId);
-      if (!known || chat.messages.length > known.chat.messages.length) chats.set(chat.sessionId, { chat, automated: where.some(path => insideAny(path, roots)) });
-    }
-  }
-  }
-  for (const [id, { chat, automated }] of chats) {
-    if (automated) { out.chats.push({ automated: true }); continue; }
-    let recorded;
-    for (const message of chat.messages) {
-      if (message?.type !== 'user') continue;
-      const text = partsText(message.content);
-      if (/^\s*<(session_context|loaded_context)>/.test(text) && list.some(marker => text.includes(marker))) recorded = true;
-    }
-    const start = Date.parse(chat.startTime ?? chat.messages[0]?.timestamp);
-    const decision = decideOn({ recorded, windows, at: start, recordedMayMiss: true });
-    if (decision.on === null) { out.notSplit = true; continue; }
-    const events = [];
-    for (const message of chat.messages) {
-      const at = Date.parse(message?.timestamp);
-      if (message?.type === 'user') {
-        // Tool results come back as user messages with a functionResponse part.
-        if (Array.isArray(message.content) && message.content.some(part => part?.functionResponse)) continue;
-        const text = partsText(message.displayContent ?? message.content);
-        // Gemini CLI itself leaves out commands (/ and ?) when it rebuilds a chat.
-        if (/^\s*[/?]/.test(text)) continue;
-        events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at });
-      } else if (message?.type === 'gemini') {
-        if (typeof message.model === 'string') events.push({ k: 'model', model: message.model });
-        if (Array.isArray(message.toolCalls) && message.toolCalls.length) events.push({ k: 'tool', count: message.toolCalls.length });
-        events.push({ k: 'reply', id: message.id, words: typeof message.content === 'string' ? wordsOf(message.content) : wordsOf(partsText(message.content)) });
+    const named = readJson(join(base, 'projects.json'))?.projects ?? {};
+    const folderOf = new Map(Object.entries(named).map(([folder, short]) => [short, folder]));
+    for (const project of subfolders(join(base, 'tmp'))) {
+      const folder = join(project, 'chats');
+      let files;
+      try { files = readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isFile() && /^session-.*\.jsonl?$/.test(entry.name)).map(entry => join(folder, entry.name)); } catch { continue; }
+      if (files.length) out.found = true;
+      for (const file of files) {
+        if (!(fileTime(file).mtime >= since)) continue;
+        const chat = parseGemini(file);
+        if (!chat) { out.failed = true; continue; }
+        if (chat.kind === 'subagent') continue;
+        const cwd = folderOf.get(basename(project)) ?? (Array.isArray(chat.directories) ? chat.directories[0] : null) ?? null;
+        const known = chats.get(chat.sessionId);
+        if (!known || chat.messages.length > known.chat.messages.length) chats.set(chat.sessionId, { chat, cwd });
       }
     }
-    out.chats.push({ session: `gemini:${id}`, events, decision });
   }
-  return out;
+  const candidates = [...chats].map(([id, { chat, cwd }]) => cwd && insideAny(cwd, roots) ? { automated: true } : {
+    session: `gemini:${id}`, at: Date.parse(chat.startTime ?? chat.messages[0]?.timestamp), cwd, recorded: undefined,
+    events: () => {
+      const events = [];
+      for (const message of chat.messages) {
+        if (message?.type === 'user') {
+          // Tool results come back as user messages with a functionResponse part.
+          if (Array.isArray(message.content) && message.content.some(part => part?.functionResponse)) { events.push({ k: 'end' }); continue; }
+          const text = partsText(message.displayContent ?? message.content);
+          // Gemini CLI's own filter: commands (/ and ?) and injected context are not the person's prompts.
+          if (/^\s*([/?]|<session_context>|<hook_context>)/.test(text)) { events.push({ k: 'end' }); continue; }
+          events.push(prompt(text, Date.parse(message.timestamp)));
+        } else if (message?.type === 'gemini') {
+          if (typeof message.model === 'string') events.push({ k: 'model', model: message.model });
+          if (Array.isArray(message.toolCalls) && message.toolCalls.length) events.push({ k: 'tool', count: message.toolCalls.length });
+          events.push({ k: 'reply', id: message.id, words: wordsOf(partsText(message.content)) });
+        }
+      }
+      return events;
+    } });
+  return settle(out, candidates, windows);
 }
 
 // Copilot CLI keeps each chat in <COPILOT_HOME or ~/.copilot>/session-state/<id>/events.jsonl: one event a line,
-// { type, data, id, timestamp }. session.start has the start time, the model ("auto" until
-// session.auto_mode_resolved names it) and the folder. system.message holds the full system prompt, with the
-// personal and repository instructions inlined in <custom_instruction> blocks, so a recorded prompt without the
-// marker means off. user.message data.content is the typed prompt (transformedContent adds hook text);
-// assistant.message has content, toolRequests and model. Messages with parentToolCallId belong to a subagent.
+// { type, data, id, timestamp }. session.start has the start time, the model ("auto" until session.auto_mode_resolved
+// names it) and the folder. system.message holds the system prompt with the personal and repository instructions; the
+// exact file setup writes (<COPILOT_HOME>/instructions/simplysay.instructions.md) or SimplySay's text there means on.
+// user.message data.content is the typed prompt (transformedContent adds hook text); assistant.message has content,
+// toolRequests and model. Messages with parentToolCallId belong to a subagent. A message id seen before is a copy.
 export function readCopilot({ home, since, list, roots, windows }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false, ids: new Set() };
-  const state = join(home, 'session-state');
-  let folders;
-  try { folders = readdirSync(state, { withFileTypes: true }).filter(entry => entry.isDirectory()); } catch { return out; }
-  for (const folder of folders) {
-    const file = join(state, folder.name, 'events.jsonl');
+  const out = newResult();
+  const target = join(home, 'instructions', 'simplysay.instructions.md');
+  const candidates = [];
+  for (const folder of subfolders(join(home, 'session-state'))) {
+    const file = join(folder, 'events.jsonl');
     if (!existsSync(file)) continue;
     out.found = true;
     if (!(fileTime(file).mtime >= since)) continue;
     let text;
     try { text = readFileSync(file, 'utf8'); } catch { out.failed = true; continue; }
-    let start, cwd, recorded, sessionId = folder.name, known = false;
+    let start, cwd, recorded, sessionId = basename(folder), known = false;
     const events = [];
+    const seen = new Set();
     for (const line of text.split('\n')) {
       if (!line.trim()) continue;
       let event;
       try { event = JSON.parse(line); } catch { continue; }
       const data = event?.data ?? {};
-      const at = Date.parse(event?.timestamp);
       if (event?.type === 'session.start') {
         known = true;
         start = Date.parse(data.startTime ?? event.timestamp);
@@ -805,35 +848,36 @@ export function readCopilot({ home, since, list, roots, windows }) {
         if (typeof data.sessionId === 'string') sessionId = data.sessionId;
         if (typeof data.selectedModel === 'string' && data.selectedModel !== 'auto') events.push({ k: 'model', model: data.selectedModel });
       } else if (event?.type === 'session.auto_mode_resolved' && typeof data.chosenModel === 'string') events.push({ k: 'model', model: data.chosenModel });
-      else if (event?.type === 'system.message' && typeof data.content === 'string') recorded = recorded === true || list.some(marker => data.content.includes(marker));
-      else if (event?.type === 'user.message' && typeof data.content === 'string' && !data.parentToolCallId) {
-        events.push({ k: 'prompt', text: data.content.slice(0, PROMPT_CHARS), sig: fingerprint(data.content), at });
+      else if (event?.type === 'system.message' && typeof data.content === 'string') {
+        recorded = recorded === true || holdsSimplySay(data.content, list) || mentionsPath(data.content, target);
+      } else if (event?.type === 'user.message' && typeof data.content === 'string' && !data.parentToolCallId) {
+        const id = `u:${data.messageId ?? event.id}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        events.push(prompt(data.content, Date.parse(event.timestamp)));
       } else if (event?.type === 'assistant.message' && !data.parentToolCallId) {
+        const id = `a:${data.messageId ?? event.id}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
         if (typeof data.model === 'string') events.push({ k: 'model', model: data.model });
         if (Array.isArray(data.toolRequests) && data.toolRequests.length) events.push({ k: 'tool', count: data.toolRequests.length });
-        events.push({ k: 'reply', id: data.messageId ?? event.id, words: typeof data.content === 'string' ? wordsOf(data.content) : null });
+        events.push({ k: 'reply', id, words: typeof data.content === 'string' ? wordsOf(data.content) : null });
       }
     }
     if (!known) { out.failed = true; continue; }
-    out.ids.add(sessionId);
-    if (cwd && insideAny(cwd, roots)) { out.chats.push({ automated: true }); continue; }
-    const decision = decideOn({ recorded, windows, at: start });
-    if (decision.on === null) { out.notSplit = true; continue; }
-    out.chats.push({ session: `copilot:${sessionId}`, events, decision });
+    candidates.push(cwd && insideAny(cwd, roots) ? { automated: true } : { session: `copilot:${sessionId}`, at: start, cwd, recorded, events });
   }
-  return out;
+  return settle(out, candidates, windows);
 }
 
 // The Cursor CLI (cursor-agent) keeps each chat in ~/.cursor/chats/<folder hash>/<chat id>/store.db (ACP chats in
 // ~/.cursor/acp-sessions/<id>/store.db), with meta.json beside it (createdAtMs, updatedAtMs, cwd). Undocumented; this
-// follows the files as found. store.db has meta (key "0": hex of JSON with latestRootBlobId, createdAt and, for a
-// subagent, subagentInfo) and blobs (id, data). The root blob is protobuf: its repeated field 1 lists the ids of the
-// chat's message blobs in order. A message blob is JSON { role, content }: system, user, assistant (text, reasoning
-// and tool-call parts) or tool. The first user message holds the rules (<rules>, <user_rules>,
-// <always_applied_workspace_rules>); a prompt is the text inside <user_query>. Messages carry no times or model, so
-// every turn takes the chat's start time and the model is unknown. Rules come from Cursor's settings and rule files;
-// whether rules from a Cursor plugin, which setup installs, are inlined there is not known, so while that plugin
-// exists, or the receipt lists Cursor, recorded rules without the marker do not prove "off".
+// follows the files as found. store.db has meta (key "0": hex of JSON with agentId, latestRootBlobId, createdAt and, for
+// a subagent, subagentInfo) and blobs (id, data). The root blob is protobuf: its repeated field 1 lists the ids of the
+// chat's message blobs in order. A message blob is JSON { role, content }. The rules come in a context message (no
+// <user_query>) inside <rules>; only SimplySay inside <rules> counts. A prompt is the text inside <user_query>. Messages
+// carry no times or model. Whether the SimplySay Cursor plugin's rules appear in <rules> is not known, so while that
+// plugin exists, a recorded chat without SimplySay is unknown. The CLI and the IDE (below) count as "Cursor".
 function protobufIds(bytes) {
   const ids = [];
   let i = 0;
@@ -851,83 +895,89 @@ function protobufIds(bytes) {
   return i === bytes.length ? ids : null;
 }
 const cursorText = content => typeof content === 'string' ? content : Array.isArray(content) ? content.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('\n') : '';
-export function readCursorCli({ home, Database, since, list, roots, windows, pluginDir }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false };
+// SimplySay in the rules of a chat's context messages (user messages without <user_query>), or undefined when none has rules.
+function cursorRules(messages, list) {
+  let recorded;
+  for (const message of messages) {
+    if (message?.role !== 'user') continue;
+    const text = cursorText(message.content);
+    if (/<user_query>/.test(text)) continue;
+    for (const [, rules] of text.matchAll(/<rules>([\s\S]*?)<\/rules>/g)) recorded = recorded === true || holdsSimplySay(rules, list);
+  }
+  return recorded;
+}
+function cursorEvents(messages, start) {
+  const events = [];
+  let n = 0;
+  const seen = new Set();
+  for (const message of messages) {
+    if (seen.has(message.id)) continue; // the same blob listed twice is one message
+    seen.add(message.id);
+    if (message.role === 'user') {
+      const text = cursorText(message.content);
+      const query = text.match(/<user_query>([\s\S]*?)<\/user_query>/);
+      if (!query) { if (/^\s*</.test(text)) continue; events.push(prompt(text.trim(), start + n++)); continue; } // context only: rules, user info
+      events.push(prompt(query[1].trim(), start + n++));
+    } else if (message.role === 'assistant') {
+      const tools = Array.isArray(message.content) ? message.content.filter(part => part?.type === 'tool-call').length : 0;
+      if (tools) events.push({ k: 'tool', count: tools });
+      events.push({ k: 'reply', id: message.id, words: wordsOf(cursorText(message.content)) });
+    }
+  }
+  return events;
+}
+export function readCursorCli({ home, Database, since, list, roots, windows }) {
+  const out = newResult();
   const stores = [];
   for (const [base, depth] of [[join(home, '.cursor', 'chats'), 2], [join(home, '.cursor', 'acp-sessions'), 1]]) {
     let level = [base];
-    for (let d = 0; d < depth; d++) level = level.flatMap(folder => { try { return readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(folder, entry.name)); } catch { return []; } });
+    for (let d = 0; d < depth; d++) level = level.flatMap(subfolders);
     for (const folder of level) if (existsSync(join(folder, 'store.db'))) stores.push(folder);
   }
   if (!stores.length) return out;
   if (!Database) { out.sqliteMissing = true; return out; }
   out.found = true;
-  const pluginMayHide = !!windows?.periods?.length || existsSync(pluginDir);
+  const mayMiss = existsSync(join(home, '.cursor', 'plugins', 'local', 'simplysay'));
+  const chats = new Map(); // one copy per chat id: the copy with the most messages
   for (const folder of stores) {
-    let info = {};
-    try { info = JSON.parse(readFileSync(join(folder, 'meta.json'), 'utf8')) ?? {}; } catch {}
+    const info = readJson(join(folder, 'meta.json')) ?? {};
     const updated = Number.isFinite(info.updatedAtMs) ? info.updatedAtMs : fileTime(join(folder, 'store.db')).mtime;
     if (!(updated >= since)) continue;
     const db = openSqlite(Database, join(folder, 'store.db'));
-    if (!db) { out.failed = true; continue; }
+    if (!db) { out.unreadable = true; continue; }
     try {
-      const metaRow = db.prepare("select value from meta where key = '0'").get();
-      const meta = JSON.parse(Buffer.from(String(metaRow?.value ?? ''), 'hex').toString('utf8'));
+      const meta = JSON.parse(Buffer.from(String(db.prepare("select value from meta where key = '0'").get()?.value ?? ''), 'hex').toString('utf8'));
       if (meta?.subagentInfo) continue;
       const blob = db.prepare('select data from blobs where id = ?');
       const rootBlob = blob.get(String(meta?.latestRootBlobId ?? ''))?.data;
       const ids = rootBlob ? protobufIds(new Uint8Array(rootBlob)) : null;
       if (!ids) { out.failed = true; continue; }
-      if (info.cwd && insideAny(info.cwd, roots)) { out.chats.push({ automated: true }); continue; }
-      const start = Number.isFinite(info.createdAtMs) ? info.createdAtMs : Number(meta.createdAt);
-      const messages = ids.map(id => { try { return { id, ...JSON.parse(Buffer.from(blob.get(id)?.data ?? []).toString('utf8')) }; } catch { return null; } }).filter(Boolean);
-      let recorded;
-      for (const message of messages) {
-        if (message.role !== 'user') continue;
-        const text = cursorText(message.content);
-        if (/<(rules|user_rules|always_applied_workspace_rules)>/.test(text)) recorded = recorded === true || list.some(marker => text.includes(marker));
-      }
-      const decision = decideOn({ recorded, windows, at: start, recordedMayMiss: pluginMayHide });
-      if (decision.on === null) { out.notSplit = true; continue; }
-      const events = [];
-      let n = 0;
-      for (const message of messages) {
-        if (message.role === 'user') {
-          const text = cursorText(message.content);
-          const query = text.match(/<user_query>([\s\S]*?)<\/user_query>/);
-          if (!query && /^\s*</.test(text)) continue; // context only: rules, user info, skills
-          const prompt = (query ? query[1] : text).trim();
-          events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at: start + n++ });
-        } else if (message.role === 'assistant') {
-          const tools = Array.isArray(message.content) ? message.content.filter(part => part?.type === 'tool-call').length : 0;
-          if (tools) events.push({ k: 'tool', count: tools });
-          events.push({ k: 'reply', id: message.id, words: wordsOf(cursorText(message.content)) });
-        }
-      }
-      out.chats.push({ session: `cursor:${meta.agentId ?? folder}`, events, decision });
-    } catch { out.failed = true; } finally { db.close(); }
+      const messages = ids.map(id => { try { return { ...JSON.parse(Buffer.from(blob.get(id)?.data ?? []).toString('utf8')), id }; } catch { return null; } }).filter(Boolean);
+      const id = meta.agentId ?? basename(folder);
+      if (!chats.has(id) || messages.length > chats.get(id).messages.length) chats.set(id, { messages, cwd: info.cwd ?? null, at: Number.isFinite(info.createdAtMs) ? info.createdAtMs : Number(meta.createdAt) });
+    } catch { out.unreadable = true; } finally { db.close(); }
   }
-  return out;
+  const candidates = [...chats].map(([id, chat]) => chat.cwd && insideAny(chat.cwd, roots) ? { automated: true }
+    : { session: `cursor:${id}`, client: 'cli', at: chat.at, cwd: chat.cwd, recorded: cursorRules(chat.messages, list), mayMiss, events: () => cursorEvents(chat.messages, chat.at) });
+  return settle(out, candidates, windows);
 }
 
 // The Cursor IDE keeps chats in <Cursor user folder>/globalStorage/state.vscdb, table cursorDiskKV. Undocumented; this
-// follows the store as found. composerData:<id> is one chat: createdAt (ms), fullConversationHeadersOnly (its
-// bubbles in order), subagentComposerIds and subComposerIds (child chats, left out), and conversationState: "~" and
-// base64 of protobuf whose repeated field 1 lists blobs (agentKv:blob:<id>) in the same JSON form as the Cursor CLI,
-// so the first user message's <rules> are recorded evidence. bubbleId:<chat>:<bubble> holds the visible turns:
-// type 1 is the person (text, modelInfo.modelName), type 2 the agent (text; toolFormerData marks a tool call),
-// createdAt an ISO time. Only key ranges are read: a full scan of a large store takes seconds.
-// A file URI as a path: file:///c%3A/work gives c:/work, file:///tmp/job gives /tmp/job, on any system.
-const fileFolder = uri => { try { return typeof uri === 'string' && uri.startsWith('file:') ? decodeURIComponent(new URL(uri).pathname).replace(/^\/([a-z]:)/i, '$1') : null; } catch { return null; } };
-export function readCursorIde({ file, Database, since, list, roots, windows, pluginDir }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false };
-  if (!existsSync(file)) return out;
+// follows the store as found. composerData:<id> is one chat: createdAt (ms), fullConversationHeadersOnly (its bubbles in
+// order), subagentComposerIds and subComposerIds (child chats, left out), createdFromBackgroundAgent (automated), and
+// conversationState: "~" and base64 of the same protobuf list as the Cursor CLI root, pointing to agentKv:blob:<id>
+// messages in the CLI's JSON form, so the rules are read the same way. bubbleId:<chat>:<bubble> holds the visible turns:
+// type 1 is the person (text, modelInfo.modelName, workspaceUris), type 2 the agent (text; toolFormerData marks a tool
+// call), createdAt an ISO time. Only key ranges are read: a full scan of a large store takes seconds.
+export function readCursorIde({ file, Database, since, list, roots, windows, mayMiss }) {
+  const out = newResult();
+  if (!file || !existsSync(file)) return out;
   if (!Database) { out.sqliteMissing = true; return out; }
   const db = openSqlite(Database, file);
-  if (!db) { out.failed = true; return out; }
+  if (!db) { out.unreadable = true; return out; }
   try {
     const cols = tableColumns(db, 'cursorDiskKV');
-    if (!cols.has('key') || !cols.has('value')) return out;
+    if (!cols.has('key') || !cols.has('value')) { out.unreadable = true; return out; }
     const text = value => value == null ? '' : typeof value === 'string' ? value : Buffer.from(value).toString('utf8');
     const parse = value => { try { return JSON.parse(text(value)); } catch { return null; } };
     const composers = db.prepare("select value from cursorDiskKV where key >= 'composerData:' and key < 'composerData;'").all().map(row => parse(row.value)).filter(chat => chat?.composerId);
@@ -936,44 +986,40 @@ export function readCursorIde({ file, Database, since, list, roots, windows, plu
     const children = new Set(composers.flatMap(chat => [...(chat.subagentComposerIds ?? []), ...(chat.subComposerIds ?? [])]));
     const blob = db.prepare('select value from cursorDiskKV where key = ?');
     const bubbles = db.prepare('select key, value from cursorDiskKV where key >= ? and key < ?');
-    const pluginMayHide = !!windows?.periods?.length || existsSync(pluginDir);
+    const candidates = [];
     for (const chat of composers) {
       if (children.has(chat.composerId) || chat.isBestOfNSubcomposer) continue;
       const headers = Array.isArray(chat.fullConversationHeadersOnly) ? chat.fullConversationHeadersOnly : [];
-      const updated = Number(chat.lastUpdatedAt ?? chat.createdAt);
-      if (!headers.length || !(updated >= since)) continue;
-      if (chat.createdFromBackgroundAgent) { out.chats.push({ automated: true }); continue; }
-      let recorded;
+      if (!headers.length || !(Number(chat.lastUpdatedAt ?? chat.createdAt) >= since)) continue;
+      if (chat.createdFromBackgroundAgent) { candidates.push({ automated: true }); continue; }
       const state = typeof chat.conversationState === 'string' ? protobufIds(new Uint8Array(Buffer.from(chat.conversationState.replace(/^~/, ''), 'base64'))) : null;
-      for (const id of state ?? []) {
-        const message = parse(blob.get(`agentKv:blob:${id}`)?.value);
-        if (message?.role !== 'user') continue;
-        const body = cursorText(message.content);
-        if (/<(rules|user_rules|always_applied_workspace_rules)>/.test(body)) recorded = recorded === true || list.some(marker => body.includes(marker));
-      }
-      const decision = decideOn({ recorded, windows, at: Number(chat.createdAt), recordedMayMiss: pluginMayHide });
-      if (decision.on === null) { out.notSplit = true; continue; }
+      const recorded = cursorRules((state ?? []).map(id => parse(blob.get(`agentKv:blob:${id}`)?.value)).filter(Boolean), list);
       const prefix = `bubbleId:${chat.composerId}:`;
       const byId = new Map(bubbles.all(prefix, `bubbleId:${chat.composerId};`).map(row => [row.key.slice(prefix.length), parse(row.value)]));
-      const events = [];
-      let folder = null;
-      for (const header of headers) {
-        const bubble = byId.get(header?.bubbleId);
-        if (!bubble || bubble.isSimulatedMsg) continue;
-        if (bubble.type === 1) {
-          folder ??= fileFolder(bubble.workspaceUris?.[0]);
-          if (typeof bubble.modelInfo?.modelName === 'string') events.push({ k: 'model', model: bubble.modelInfo.modelName });
-          const prompt = String(bubble.text ?? '');
-          events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at: Date.parse(bubble.createdAt) || Number(chat.createdAt) });
-        } else if (bubble.type === 2) {
-          if (bubble.toolFormerData) events.push({ k: 'tool', count: 1 });
-          if (typeof bubble.text === 'string' && bubble.text.trim() && !bubble.toolFormerData) events.push({ k: 'reply', id: header.bubbleId, words: wordsOf(bubble.text) });
-        }
-      }
-      if (folder && insideAny(folder, roots)) { out.chats.push({ automated: true }); continue; }
-      out.chats.push({ session: `cursor:${chat.composerId}`, events, decision });
+      const firstUser = headers.map(header => byId.get(header?.bubbleId)).find(bubble => bubble?.type === 1);
+      const cwd = fileFolder(firstUser?.workspaceUris?.[0]);
+      if (cwd && insideAny(cwd, roots)) { candidates.push({ automated: true }); continue; }
+      candidates.push({ session: `cursor:${chat.composerId}`, client: 'ide', at: Number(chat.createdAt), cwd, recorded, mayMiss,
+        events: () => {
+          const events = [];
+          const seen = new Set();
+          for (const header of headers) {
+            const bubble = byId.get(header?.bubbleId);
+            if (!bubble || bubble.isSimulatedMsg || seen.has(header.bubbleId)) continue;
+            seen.add(header.bubbleId);
+            if (bubble.type === 1) {
+              if (typeof bubble.modelInfo?.modelName === 'string') events.push({ k: 'model', model: bubble.modelInfo.modelName });
+              events.push(prompt(String(bubble.text ?? ''), Date.parse(bubble.createdAt) || Number(chat.createdAt)));
+            } else if (bubble.type === 2) {
+              if (bubble.toolFormerData) events.push({ k: 'tool', count: 1 });
+              else if (typeof bubble.text === 'string' && bubble.text.trim()) events.push({ k: 'reply', id: header.bubbleId, words: wordsOf(bubble.text) });
+            }
+          }
+          return events;
+        } });
     }
-  } catch { out.failed = true; } finally { db.close(); }
+    settle(out, candidates, windows);
+  } catch { out.unreadable = true; } finally { db.close(); }
   return out;
 }
 // Where VS Code-based editors keep their user folder on Windows, macOS and Linux.
@@ -981,91 +1027,9 @@ const editorUserFolders = (home, env, name) => [
   join(env.APPDATA || join(home, 'AppData', 'Roaming'), name, 'User'),
   join(home, 'Library', 'Application Support', name, 'User'),
   join(env.XDG_CONFIG_HOME || join(home, '.config'), name, 'User'),
+  // A portable VS Code (or VSCodium) keeps its data beside the program, named by VSCODE_PORTABLE.
+  ...(env.VSCODE_PORTABLE && ['Code', 'Code - Insiders', 'VSCodium'].includes(name) ? [join(env.VSCODE_PORTABLE, 'user-data', 'User')] : []),
 ];
-
-// Copilot Chat in VS Code (also Insiders and VSCodium) keeps each chat in <user folder>/workspaceStorage/<hash>/chatSessions
-// and globalStorage/emptyWindowChatSessions: <id>.json (the whole chat) or <id>.jsonl, a log VS Code replays the same way
-// as here: kind 0 is the first state, 1 sets the value at path k, 2 cuts the array at k to length i (when given) and
-// adds v, 3 removes the value at k. A chat is { sessionId, requests[] }; a request has message.text (the prompt),
-// timestamp (ms), modelId and response[] (parts without a kind whose value is text are visible Markdown;
-// toolInvocationSerialized parts are tool calls). The instruction text is not recorded, only the files applied:
-// variableData.variables[] with kind "promptFile". A SimplySay instructions file there shows "on"; its absence does not
-// show "off" (most requests list no files at all), and whether VS Code loads the file setup writes for the Copilot CLI
-// is not known, so install times are not used either. Chats with the same id as a Copilot CLI chat are read there.
-function replayVsCode(text) {
-  let state;
-  const parent = (path, make) => { let node = state; for (const key of path.slice(0, -1)) { if (node[key] == null) { if (!make) return null; node[key] = typeof key === 'number' ? [] : {}; } node = node[key]; } return node; };
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
-    const entry = JSON.parse(line);
-    if (entry.kind === 0) { state = entry.v; continue; }
-    if (state === undefined || !Array.isArray(entry.k) || !entry.k.length) continue;
-    const last = entry.k.at(-1);
-    if (entry.kind === 1) parent(entry.k, true)[last] = entry.v;
-    else if (entry.kind === 3) { const node = parent(entry.k, false); if (node) node[last] = undefined; }
-    else if (entry.kind === 2) {
-      const node = parent(entry.k, true);
-      const list = Array.isArray(node[last]) ? node[last] : [];
-      if (entry.i !== undefined) list.length = entry.i;
-      if (Array.isArray(entry.v) && entry.v.length) list.push(...entry.v);
-      node[last] = list;
-    }
-  }
-  return state;
-}
-export function readVsCodeCopilot({ folders, since, roots, skip = new Set() }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false };
-  const files = [];
-  for (const user of folders) {
-    let spaces = [];
-    try { spaces = readdirSync(join(user, 'workspaceStorage'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(user, 'workspaceStorage', entry.name)); } catch {}
-    for (const folder of [...spaces.map(space => join(space, 'chatSessions')), join(user, 'globalStorage', 'emptyWindowChatSessions')]) {
-      let names = [];
-      try { names = readdirSync(folder).filter(name => /\.jsonl?$/.test(name)); } catch { continue; }
-      const space = basename(dirname(folder)) === 'globalStorage' ? null : dirname(folder);
-      for (const name of names) files.push({ file: join(folder, name), space });
-    }
-  }
-  if (!files.length) return out;
-  out.found = true;
-  const chats = new Map(); // one copy per chat id: the copy with the most requests
-  const folderOf = new Map();
-  for (const { file, space } of files) {
-    if (!(fileTime(file).mtime >= since)) continue;
-    let chat;
-    try { const text = readFileSync(file, 'utf8'); chat = file.endsWith('.jsonl') ? replayVsCode(text) : JSON.parse(text); } catch { out.failed = true; continue; }
-    if (typeof chat?.sessionId !== 'string' || !Array.isArray(chat.requests)) { out.failed = true; continue; }
-    const known = chats.get(chat.sessionId);
-    if (!known || chat.requests.length > known.requests.length) chats.set(chat.sessionId, chat);
-    if (space && !folderOf.has(space)) { try { folderOf.set(space, JSON.parse(readFileSync(join(space, 'workspace.json'), 'utf8'))?.folder ?? null); } catch { folderOf.set(space, null); } }
-    if (space) chat.space = chat.space ?? space;
-  }
-  for (const [id, chat] of chats) {
-    if (skip.has(id) || !chat.requests.length) continue;
-    const where = chat.space ? (() => { const uri = folderOf.get(chat.space); try { return typeof uri === 'string' && uri.startsWith('file:') ? decodeURIComponent(new URL(uri).pathname).replace(/^\/([a-z]:)/i, '$1') : null; } catch { return null; } })() : null;
-    if (where && insideAny(where, roots)) { out.chats.push({ automated: true }); continue; }
-    const variables = request => { const list = request?.variableData?.variables; return Array.isArray(list) ? list : list && typeof list === 'object' ? Object.values(list) : []; };
-    const recorded = chat.requests.some(request => variables(request).some(item => item?.kind === 'promptFile' && /simplysay/i.test(String(item.id ?? item.name ?? '')))) || undefined;
-    const decision = decideOn({ recorded, windows: null, at: Number(chat.creationDate ?? chat.requests[0]?.timestamp), recordedMayMiss: true });
-    if (decision.on === null) { out.notSplit = true; continue; }
-    const events = [];
-    chat.requests.forEach((request, index) => {
-      const prompt = String(request?.message?.text ?? '');
-      if (typeof request?.modelId === 'string') events.push({ k: 'model', model: request.modelId.replace(/^copilot\//, '') });
-      events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at: Number(request?.timestamp) });
-      const parts = Array.isArray(request?.response) ? request.response : [];
-      const tools = parts.filter(part => part?.kind === 'toolInvocationSerialized').length;
-      if (tools) events.push({ k: 'tool', count: tools });
-      const visible = parts.map(part => !part?.kind ? (typeof part?.value === 'string' ? part.value : typeof part?.value?.value === 'string' ? part.value.value : '') : part.kind === 'markdownContent' && typeof part.content?.value === 'string' ? part.content.value : '').join('');
-      events.push({ k: 'reply', id: `${id}:${index}`, words: wordsOf(visible) });
-    });
-    out.chats.push({ session: `copilot:${id}`, events, decision });
-  }
-  return out;
-}
-
-const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
-const subfolders = folder => { try { return readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(folder, entry.name)); } catch { return []; } };
 
 // Grok Build keeps each chat in <GROK_HOME or ~/.grok>/sessions/<URL-encoded folder>/<id>/ (a long folder name is a
 // slug plus a hash, with the real path in .cwd). summary.json has created_at and parent_session_id (a fork or restore);
@@ -1073,151 +1037,146 @@ const subfolders = folder => { try { return readdirSync(folder, { withFileTypes:
 // SimplySay), so it is recorded evidence. updates.jsonl is the conversation, read the way Grok's own session search
 // reads it: each line is { method, params } or bare params; params.update.sessionUpdate is user_message_chunk (one
 // prompt can come in several chunks: a new _meta.promptIndex, or a chunk after other updates, starts a new prompt;
-// _meta.hostTurn or content._meta.bashCommand is not the person), agent_message_chunk (visible text), tool_call, or
-// others. A "_x.ai/session/update" line with rewind_marker drops every prompt from target_prompt_index on. Lines have
-// no times, so turns take the chat's start time. Child sessions listed in a chat's subagents/ folder are left out.
+// _meta.hostTurn or content._meta.bashCommand is not the person and ends the open turn), agent_message_chunk (visible
+// text), tool_call, or others. A "_x.ai/session/update" line with rewind_marker drops every prompt from
+// target_prompt_index on. Lines have no times and no model (summary.json has only the latest model), so turns take the
+// chat's start time and the model is unknown. Child sessions listed in a chat's subagents/ folder are left out.
+function grokEvents(lines, id, start) {
+  const items = [];
+  const starts = [];
+  let lastIndex, afterOther = true;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    let value;
+    try { value = JSON.parse(line); } catch { continue; }
+    const xai = value?.method === '_x.ai/session/update';
+    const update = (value?.method !== undefined ? value.params : value)?.update;
+    const tag = update?.sessionUpdate;
+    if (xai && tag === 'rewind_marker' && Number.isInteger(update.target_prompt_index)) {
+      items.length = Math.min(items.length, starts[update.target_prompt_index] ?? items.length);
+      starts.length = Math.min(starts.length, update.target_prompt_index);
+      afterOther = true;
+      continue;
+    }
+    if (!xai && tag === 'user_message_chunk') {
+      if (update._meta?.hostTurn || update.content?._meta?.bashCommand) { items.push({ kind: 'host' }); afterOther = true; continue; }
+      const index = update._meta?.promptIndex;
+      const opens = index != null ? index !== lastIndex || afterOther : afterOther;
+      lastIndex = index;
+      afterOther = false;
+      if (opens) starts.push(items.length);
+      items.push({ kind: 'user', opens, text: update.content?.type === 'text' ? String(update.content.text ?? '') : '' });
+      continue;
+    }
+    afterOther = true;
+    if (xai) continue;
+    if (tag === 'agent_message_chunk') items.push({ kind: 'text', text: update.content?.type === 'text' ? String(update.content.text ?? '') : '' });
+    else if (tag === 'tool_call') items.push({ kind: 'tool' });
+    else items.push({ kind: 'other' });
+  }
+  const events = [];
+  let n = 0, reply = '', replies = 0, open = null;
+  const flushReply = () => { if (reply.trim()) events.push({ k: 'reply', id: `${id}:${replies++}`, words: wordsOf(reply) }); reply = ''; };
+  const flushPrompt = () => { if (open !== null) { events.push(open.trim() ? prompt(open, start + n++) : { k: 'end' }); open = null; } };
+  for (const item of items) {
+    if (item.kind === 'user') { flushReply(); if (item.opens) { flushPrompt(); open = ''; } if (open !== null) open += item.text; continue; }
+    flushPrompt();
+    if (item.kind === 'text') reply += item.text;
+    else { flushReply(); if (item.kind === 'tool') events.push({ k: 'tool', count: 1 }); else if (item.kind === 'host') events.push({ k: 'end' }); }
+  }
+  flushPrompt();
+  flushReply();
+  return events;
+}
 export function readGrok({ home, since, list, roots, windows }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const out = newResult();
   const sessions = subfolders(join(home, 'sessions')).flatMap(group => subfolders(group).map(folder => ({ group, folder })));
-  if (!sessions.length) return out;
   const children = new Set(sessions.flatMap(({ folder }) => subfolders(join(folder, 'subagents')).map(child => basename(child))));
   const parentOf = new Map();
   const found = [];
   for (const { group, folder } of sessions) {
-    const id = basename(folder);
     const updates = join(folder, 'updates.jsonl');
     if (!existsSync(updates)) continue;
     out.found = true;
     const summary = readJson(join(folder, 'summary.json')) ?? {};
-    if (typeof summary.parent_session_id === 'string') parentOf.set(id, summary.parent_session_id);
-    found.push({ group, folder, id, updates, summary });
+    if (typeof summary.parent_session_id === 'string') parentOf.set(basename(folder), summary.parent_session_id);
+    found.push({ group, folder, id: basename(folder), updates, summary });
   }
-  const root = id => { const seen = new Set(); while (parentOf.get(id) && !seen.has(id)) { seen.add(id); id = parentOf.get(id); } return id; };
+  const root = id => { const visited = new Set(); while (parentOf.get(id) && !visited.has(id)) { visited.add(id); id = parentOf.get(id); } return id; };
+  const candidates = [];
   for (const { group, folder, id, updates, summary } of found) {
     if (children.has(id) || !(fileTime(updates).mtime >= since)) continue;
     let cwd = null;
     try { cwd = existsSync(join(group, '.cwd')) ? readFileSync(join(group, '.cwd'), 'utf8').trim() : decodeURIComponent(basename(group)); } catch {}
-    if (cwd && insideAny(cwd, roots)) { out.chats.push({ automated: true }); continue; }
-    let prompt;
-    try { prompt = readFileSync(join(folder, 'system_prompt.txt'), 'utf8'); } catch {}
-    const recorded = prompt === undefined ? undefined : list.some(marker => prompt.includes(marker));
+    if (cwd && insideAny(cwd, roots)) { candidates.push({ automated: true }); continue; }
+    let system;
+    try { system = readFileSync(join(folder, 'system_prompt.txt'), 'utf8'); } catch {}
     const start = Date.parse(summary.created_at);
-    const decision = decideOn({ recorded, windows, at: start });
-    if (decision.on === null) { out.notSplit = true; continue; }
-    let lines;
-    try { lines = readFileSync(updates, 'utf8').split('\n'); } catch { out.failed = true; continue; }
-    // Classify each line, then drop rewound prompts.
-    const items = [];
-    const starts = [];
-    let lastIndex, afterOther = true;
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      let value;
-      try { value = JSON.parse(line); } catch { continue; }
-      const xai = value?.method === '_x.ai/session/update';
-      const update = (value?.method !== undefined ? value.params : value)?.update;
-      const tag = update?.sessionUpdate;
-      if (xai && tag === 'rewind_marker' && Number.isInteger(update.target_prompt_index)) {
-        const cut = starts[update.target_prompt_index] ?? items.length;
-        items.length = Math.min(items.length, cut);
-        starts.length = Math.min(starts.length, update.target_prompt_index);
-        afterOther = true;
-        continue;
-      }
-      if (!xai && tag === 'user_message_chunk' && !update._meta?.hostTurn) {
-        const index = update._meta?.promptIndex;
-        const opens = index != null ? index !== lastIndex || afterOther : afterOther;
-        lastIndex = index;
-        afterOther = false;
-        if (opens) starts.push(items.length);
-        items.push({ kind: 'user', opens, text: update.content?.type === 'text' && !update.content?._meta?.bashCommand ? String(update.content.text ?? '') : null });
-        continue;
-      }
-      afterOther = true;
-      if (xai) continue;
-      if (tag === 'agent_message_chunk') items.push({ kind: 'text', text: update.content?.type === 'text' ? String(update.content.text ?? '') : '' });
-      else if (tag === 'tool_call') items.push({ kind: 'tool' });
-      else items.push({ kind: 'other' });
-    }
-    const events = [];
-    let n = 0, reply = '', replies = 0, prompt_ = null;
-    const flushReply = () => { if (reply.trim()) events.push({ k: 'reply', id: `${id}:${replies++}`, words: wordsOf(reply) }); reply = ''; };
-    const flushPrompt = () => { if (prompt_ !== null) { if (prompt_.trim()) events.push({ k: 'prompt', text: prompt_.slice(0, PROMPT_CHARS), sig: fingerprint(prompt_), at: start + n++ }); else events.push({ k: 'end' }); prompt_ = null; } };
-    for (const item of items) {
-      if (item.kind === 'user') {
-        flushReply();
-        if (item.opens) { flushPrompt(); prompt_ = ''; }
-        if (item.text !== null && prompt_ !== null) prompt_ += item.text;
-        continue;
-      }
-      flushPrompt();
-      if (item.kind === 'text') reply += item.text;
-      else { flushReply(); if (item.kind === 'tool') events.push({ k: 'tool', count: 1 }); }
-    }
-    flushPrompt();
-    flushReply();
-    if (typeof summary.current_model_id === 'string') events.unshift({ k: 'model', model: summary.current_model_id });
-    out.chats.push({ session: `grok:${root(id)}`, events, decision });
+    candidates.push({ session: `grok:${root(id)}`, at: start, cwd, recorded: system === undefined ? undefined : holdsSimplySay(system, list),
+      events: () => grokEvents(readFileSync(updates, 'utf8').split('\n'), id, start) });
   }
-  return out;
+  return settle(out, candidates, windows);
 }
 
 // Antigravity keeps chats in ~/.gemini/antigravity, antigravity-cli and antigravity-ide (and a backup copy). The
 // conversation files are encrypted (.pb) or undocumented protobuf in SQLite (.db); the readable copy is
 // brain/<id>/.system_generated/logs/transcript_full.jsonl: { type, source, created_at, content, tool_calls }.
 // A prompt is type USER_INPUT, the text inside <USER_REQUEST>; replies are PLANNER_RESPONSE content; tool_calls are tool
-// calls. The same chat id in two folders is read once. The applied rules (GEMINI.md, where setup adds SimplySay) are not
-// in the transcript and no model is recorded, so chats split only by install times.
+// calls. The same chat id in several folders is read once, from the copy changed last. The applied rules (GEMINI.md,
+// where setup adds SimplySay) are not in the transcript and no model is recorded, so chats split only by install times.
 export function readAntigravity({ home, since, windows }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false };
-  const best = new Map();
+  const out = newResult();
+  const newest = new Map();
   for (const name of ['antigravity', 'antigravity-cli', 'antigravity-ide', 'antigravity-backup']) {
     for (const folder of subfolders(join(home, '.gemini', name, 'brain'))) {
       const file = join(folder, '.system_generated', 'logs', 'transcript_full.jsonl');
       const time = fileTime(file);
       if (!time.size) continue;
       out.found = true;
-      const known = best.get(basename(folder));
-      if (!known || time.size > known.size) best.set(basename(folder), { file, ...time });
+      if (!(time.mtime >= since)) continue;
+      const known = newest.get(basename(folder));
+      // Copies changed inside the period count; of those, the longest copy holds the most of the chat.
+      if (!known || time.size > known.size) newest.set(basename(folder), { file, ...time });
     }
   }
-  for (const [id, { file, mtime }] of best) {
-    if (!(mtime >= since)) continue;
+  const candidates = [];
+  for (const [id, { file }] of newest) {
     let rows;
     try { rows = readFileSync(file, 'utf8').split('\n').filter(line => line.trim()).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean); } catch { out.failed = true; continue; }
     const first = rows.find(row => row.type === 'USER_INPUT');
-    const decision = decideOn({ recorded: undefined, windows, at: Date.parse(first?.created_at ?? rows[0]?.created_at) });
-    if (decision.on === null) { out.notSplit = true; continue; }
-    const events = [];
-    for (const row of rows) {
-      if (row.type === 'USER_INPUT') {
-        const text = String(row.content ?? '');
-        const request = text.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/);
-        const prompt = (request ? request[1] : text).trim();
-        events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at: Date.parse(row.created_at) });
-      } else if (row.type === 'PLANNER_RESPONSE' && row.source === 'MODEL') {
-        if (Array.isArray(row.tool_calls) && row.tool_calls.length) events.push({ k: 'tool', count: row.tool_calls.length });
-        events.push({ k: 'reply', id: `${id}:${row.step_index}`, words: typeof row.content === 'string' ? wordsOf(row.content) : null });
-      }
-    }
-    out.chats.push({ session: `antigravity:${id}`, events, decision });
+    candidates.push({ session: `antigravity:${id}`, at: Date.parse(first?.created_at ?? rows[0]?.created_at), recorded: undefined,
+      events: () => {
+        const events = [];
+        for (const row of rows) {
+          if (row.type === 'USER_INPUT') {
+            const text = String(row.content ?? '');
+            const request = text.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/);
+            events.push(prompt((request ? request[1] : text).trim(), Date.parse(row.created_at)));
+          } else if (row.type === 'PLANNER_RESPONSE' && row.source === 'MODEL') {
+            if (Array.isArray(row.tool_calls) && row.tool_calls.length) events.push({ k: 'tool', count: row.tool_calls.length });
+            events.push({ k: 'reply', id: `${id}:${row.step_index}`, words: typeof row.content === 'string' ? wordsOf(row.content) : null });
+          }
+        }
+        return events;
+      } });
   }
-  return out;
+  return settle(out, candidates, windows);
 }
 
 // Cline 4 and later keeps each chat in <CLINE_SESSION_DATA_DIR, or CLINE_DATA_DIR/sessions, or CLINE_DIR/data/sessions,
-// or ~/.cline/data/sessions>/<id>/<id>.messages.json (Cline's "messages.json contract v1"): { version, agent (lead,
-// subagent or teammate), messages[] (role, content blocks text, thinking, tool_use, tool_result; assistant ts and
-// modelInfo.id), system_prompt (optional) }. Only "lead" chats are read. A prompt is a user message's text (inside
-// <user_input> when present); a user message with only tool results is not a prompt. Older Cline (before 4) kept
-// <editor>/User/globalStorage/saoudrizwan.claude-dev/tasks/<id>/ui_messages.json: say "task" and "user_feedback" are the
-// person, say "text" and "completion_result" the agent's visible text, "tool" and "command" tool calls, "subagent"
-// rows a subagent. A chat in both is read once, from the newer file. Rule files are added when Cline sends a request,
-// so the saved system prompt may not hold them: the marker there means on, its absence proves nothing.
+// or ~/.cline/data/sessions>/<id>/<id>.messages.json (Cline's "messages.json contract", version 1 only): { version, agent
+// (lead, subagent or teammate), messages[] (role, content blocks text, thinking, tool_use, tool_result; assistant ts and
+// modelInfo.id), system_prompt (optional) }. Only "lead" chats are read. A prompt is a user message's text inside
+// <user_input>, or plain text; a user message with a tool result, or with only tagged context, is not a prompt. Older Cline
+// (before 4) kept <editor>/User/globalStorage/saoudrizwan.claude-dev/tasks/<id>/ui_messages.json: say "task" and
+// "user_feedback" are the person, say "text" and "completion_result" the agent's visible text, "tool" and "command" tool
+// calls. A chat in both is read once, from the newer file. Rule files are added when Cline sends a request, so the saved
+// system prompt may not hold them: SimplySay there means on, but its absence proves nothing.
 export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const out = newResult();
   const seen = new Set();
   const textOf = content => typeof content === 'string' ? content : Array.isArray(content) ? content.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n') : '';
+  const candidates = [];
   for (const folder of subfolders(sessionsDir)) {
     const file = join(folder, `${basename(folder)}.messages.json`);
     if (!existsSync(file)) continue;
@@ -1225,29 +1184,31 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
     seen.add(basename(folder));
     if (!(fileTime(file).mtime >= since)) continue;
     const chat = readJson(file);
-    if (!chat || !Array.isArray(chat.messages)) { out.failed = true; continue; }
+    if (!chat || chat.version !== 1 || !Array.isArray(chat.messages)) { out.failed = true; continue; }
     if (chat.agent && chat.agent !== 'lead') continue;
     const times = chat.messages.map(message => Number(message?.ts)).filter(Number.isFinite);
-    const recorded = typeof chat.system_prompt === 'string' && list.some(marker => chat.system_prompt.includes(marker)) ? true : undefined;
-    const decision = decideOn({ recorded, windows, at: times[0] ?? fileTime(file).mtime, recordedMayMiss: true });
-    if (decision.on === null) { out.notSplit = true; continue; }
-    const events = [];
-    chat.messages.forEach((message, index) => {
-      if (message?.role === 'user') {
-        const text = textOf(message.content);
-        if (!text.trim()) return;
-        const input = text.match(/<user_input\b[^>]*>([\s\S]*?)<\/user_input>/);
-        const prompt = (input ? input[1] : text).trim();
-        const at = chat.messages.slice(index).map(next => Number(next?.ts)).find(Number.isFinite) ?? times.at(-1);
-        events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at });
-      } else if (message?.role === 'assistant') {
-        if (typeof message.modelInfo?.id === 'string') events.push({ k: 'model', model: message.modelInfo.id });
-        const tools = Array.isArray(message.content) ? message.content.filter(block => block?.type === 'tool_use').length : 0;
-        if (tools) events.push({ k: 'tool', count: tools });
-        events.push({ k: 'reply', id: message.id ?? `${basename(folder)}:${index}`, words: wordsOf(textOf(message.content)) });
-      }
-    });
-    out.chats.push({ session: `cline:${basename(folder)}`, events, decision });
+    candidates.push({ session: `cline:${basename(folder)}`, client: 'v4', at: times[0] ?? fileTime(file).mtime,
+      recorded: holdsSimplySay(chat.system_prompt, list) ? true : undefined, mayMiss: true,
+      events: () => {
+        const events = [];
+        chat.messages.forEach((message, index) => {
+          if (message?.role === 'user') {
+            if (Array.isArray(message.content) && message.content.some(block => block?.type === 'tool_result')) { events.push({ k: 'end' }); return; }
+            const text = textOf(message.content);
+            const input = text.match(/<user_input\b[^>]*>([\s\S]*?)<\/user_input>/);
+            if (!input && /^\s*</.test(text)) { events.push({ k: 'end' }); return; }
+            if (!(input ? input[1] : text).trim()) return;
+            const at = chat.messages.slice(index).map(next => Number(next?.ts)).find(Number.isFinite) ?? times.at(-1);
+            events.push(prompt((input ? input[1] : text).trim(), at));
+          } else if (message?.role === 'assistant') {
+            if (typeof message.modelInfo?.id === 'string') events.push({ k: 'model', model: message.modelInfo.id });
+            const tools = Array.isArray(message.content) ? message.content.filter(block => block?.type === 'tool_use').length : 0;
+            if (tools) events.push({ k: 'tool', count: tools });
+            events.push({ k: 'reply', id: message.id ?? `${basename(folder)}:${index}`, words: wordsOf(textOf(message.content)) });
+          }
+        });
+        return events;
+      } });
   }
   for (const tasks of legacyDirs) {
     for (const folder of subfolders(tasks)) {
@@ -1258,35 +1219,149 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
       if (!(fileTime(file).mtime >= since)) continue;
       const rows = readJson(file);
       if (!Array.isArray(rows)) { out.failed = true; continue; }
-      const decision = decideOn({ recorded: undefined, windows, at: Number(rows[0]?.ts) });
-      if (decision.on === null) { out.notSplit = true; continue; }
-      const events = [];
-      rows.forEach((row, index) => {
-        const kind = row?.type === 'say' ? row.say : row?.ask;
-        if (row?.say === 'task' || row?.say === 'user_feedback') {
-          const text = String(row.text ?? '');
-          events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: Number(row.ts) });
-        } else if (row?.say === 'text' || row?.say === 'completion_result') {
-          if (typeof row.modelInfo?.modelId === 'string') events.push({ k: 'model', model: row.modelInfo.modelId });
-          events.push({ k: 'reply', id: `${basename(folder)}:${index}`, words: wordsOf(String(row.text ?? '')) });
-        } else if (kind === 'tool' || kind === 'command') events.push({ k: 'tool', count: 1 });
-      });
-      out.chats.push({ session: `cline:${basename(folder)}`, events, decision });
+      candidates.push({ session: `cline:${basename(folder)}`, client: 'legacy', at: Number(rows[0]?.ts), recorded: undefined,
+        events: () => {
+          const events = [];
+          rows.forEach((row, index) => {
+            const kind = row?.type === 'say' ? row.say : row?.ask;
+            if (row?.say === 'task' || row?.say === 'user_feedback') events.push(prompt(String(row.text ?? ''), Number(row.ts)));
+            else if (row?.say === 'text' || row?.say === 'completion_result') {
+              if (typeof row.modelInfo?.modelId === 'string') events.push({ k: 'model', model: row.modelInfo.modelId });
+              events.push({ k: 'reply', id: `${basename(folder)}:${index}`, words: wordsOf(String(row.text ?? '')) });
+            } else if (kind === 'tool' || kind === 'command') events.push({ k: 'tool', count: 1 });
+          });
+          return events;
+        } });
     }
   }
+  return settle(out, candidates, windows);
+}
+
+// Kiro CLI keeps chats in <local data folder>/kiro-cli/data.sqlite3 (Windows %LOCALAPPDATA%, macOS ~/Library/Application
+// Support, Linux XDG_DATA_HOME or ~/.local/share), as the Amazon Q Developer CLI it replaced does (its source:
+// chat-cli/src/database and cli/chat/conversation.rs, message.rs): table conversations (key: the folder, value: JSON
+// ConversationState). Only the latest chat of each folder is kept. history[] holds { user: { content: { Prompt: { prompt } }
+// or { ToolUseResults } or { CancelledToolUses }, timestamp }, assistant: { Response: { message_id, content } } or
+// { ToolUse: { message_id, content, tool_uses } } }; model is the chat's selected model. Steering files are not recorded,
+// so chats split only by install times. Not checked on real data.
+export function readKiro({ file, Database, since, roots, windows }) {
+  const out = newResult();
+  if (!file || !existsSync(file)) return out;
+  if (!Database) { out.sqliteMissing = true; return out; }
+  const db = openSqlite(Database, file);
+  if (!db) { out.unreadable = true; return out; }
+  try {
+    const cols = tableColumns(db, 'conversations');
+    if (!cols.has('key') || !cols.has('value')) { out.unreadable = true; return out; }
+    out.found = true;
+    const candidates = [];
+    for (const row of db.prepare('select key, value from conversations').all()) {
+      let state;
+      try { state = JSON.parse(String(row.value)); } catch { out.failed = true; continue; }
+      const history = Array.isArray(state?.history) ? state.history : null;
+      if (!history) { out.failed = true; continue; }
+      const times = history.map(entry => Date.parse(entry?.user?.timestamp)).filter(Number.isFinite);
+      if (!(Math.max(...times) >= since)) continue;
+      if (insideAny(String(row.key), roots)) { candidates.push({ automated: true }); continue; }
+      candidates.push({ session: `kiro:${row.key}:${state.conversation_id ?? ''}`, at: times[0], cwd: String(row.key), recorded: undefined,
+        events: () => {
+          const events = [];
+          if (typeof state.model === 'string') events.push({ k: 'model', model: state.model });
+          history.forEach((entry, index) => {
+            const content = entry?.user?.content;
+            if (typeof content?.Prompt?.prompt === 'string') events.push(prompt(content.Prompt.prompt, Date.parse(entry.user.timestamp)));
+            const answer = entry?.assistant?.Response ?? entry?.assistant?.ToolUse;
+            if (!answer) return;
+            if (Array.isArray(answer.tool_uses) && answer.tool_uses.length) events.push({ k: 'tool', count: answer.tool_uses.length });
+            events.push({ k: 'reply', id: answer.message_id ?? `${row.key}:${index}`, words: typeof answer.content === 'string' ? wordsOf(answer.content) : null });
+          });
+          return events;
+        } });
+    }
+    settle(out, candidates, windows);
+  } catch { out.unreadable = true; } finally { db.close(); }
   return out;
 }
 
-export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp } = {}) {
+// Every other agent, read in one call: in a worker thread during the run (see collect), or here as a fallback.
+// Each agent's reader, by the name shown. One agent with two stores (a CLI and an editor) gives one result.
+async function otherReaders(options) {
+  const { home, env, since, list, roots, windows: windowEntries, paths } = options;
+  const windows = new Map(windowEntries);
+  const Database = paths.needsSqlite ? await loadSqlite() : null;
+  const join2 = (a, b) => ({ chats: [...a.chats, ...b.chats], notSplit: a.notSplit || b.notSplit, failed: a.failed || b.failed, found: a.found || b.found,
+    unreadable: a.unreadable || b.unreadable, sqliteMissing: a.sqliteMissing || b.sqliteMissing });
+  return [
+    ['OpenCode', () => readOpenCode({ file: paths.openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), configHome: paths.configHome })],
+    ['Copilot', () => readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') })],
+    ['Cursor', () => {
+      const cli = readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor') });
+      if (!paths.cursorIde) return cli;
+      return join2(cli, readCursorIde({ file: paths.cursorIde, Database, since, list, roots, windows: windows.get('cursor'), mayMiss: existsSync(join(home, '.cursor', 'plugins', 'local', 'simplysay')) }));
+    }],
+    ['Grok', () => readGrok({ home: env.GROK_HOME || join(home, '.grok'), since, list, roots, windows: windows.get('grok') })],
+    ['Antigravity', () => readAntigravity({ home, since, windows: windows.get('antigravity') })],
+    ['Cline', () => readCline({ sessionsDir: paths.clineSessions, legacyDirs: paths.clineLegacy, since, list, windows: windows.get('cline') })],
+    ['Kiro', () => readKiro({ file: paths.kiroDb, Database, since, roots, windows: windows.get('kiro') })],
+    ['Gemini CLI', () => readGemini({ home: env.GEMINI_CLI_HOME || home, since, roots, windows: windows.get('gemini') })],
+  ];
+}
+// Every agent in this thread. An agent whose reader throws counts as failed.
+export async function readOthers(options, each = () => {}) {
+  const out = {};
+  for (const [name, read] of await otherReaders(options)) {
+    try { out[name] = read(); } catch { out[name] = { ...newResult(), failed: true }; }
+    each(name, out[name]);
+  }
+  return out;
+}
+// In a worker, each agent's result is sent when it is ready, so a slow agent does not hold back the others.
+const OTHERS_FLAG = 'simplysay-stats-others';
+if (!isMainThread && workerData?.flag === OTHERS_FLAG) {
+  readOthers(workerData.options, (name, result) => parentPort.postMessage({ name, result })).then(() => parentPort.postMessage({ done: true }), () => parentPort.postMessage({ done: true }));
+}
+// The other agents' stores are read in their own thread while the workers read Claude Code and Codex. wait() gives
+// what has come by the deadline, counted from the start, or at once if Claude Code and Codex took longer: an agent not
+// read by then is named "took too long" rather than making the run slow. If the thread cannot start, they are read here.
+export const OTHERS_DEADLINE = 4000;
+function readOthersAside(options, deadline = OTHERS_DEADLINE) {
+  const end = Date.now() + deadline;
+  let worker;
+  try { worker = new Worker(new URL(import.meta.url), { workerData: { flag: OTHERS_FLAG, options } }); } catch { return { wait: () => readOthers(options).then(results => ({ results, late: false })) }; }
+  const results = {};
+  let finished = null; // set when the thread is done: { late }
+  let release = () => {};
+  const stop = state => { if (finished) return; finished = state; worker.terminate().catch(() => {}); release(); };
+  worker.on('message', message => { if (message.done) stop({ late: false }); else results[message.name] = message.result; });
+  worker.on('error', () => stop({ late: false, broken: true }));
+  worker.on('exit', () => stop({ late: false }));
+  return {
+    wait: async () => {
+      if (!finished) await new Promise(resolve => { release = resolve; const timer = setTimeout(() => stop({ late: true }), Math.max(0, end - Date.now())); timer.unref?.(); });
+      // A thread that failed: what it did not send is read here.
+      if (finished.broken) return { results: { ...(await readOthers(options)), ...results }, late: false };
+      return { results, late: finished.late };
+    },
+  };
+}
+
+export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE } = {}) {
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
   const list = (markers ?? [...releasedMarkers, packageMarker()]).filter(Boolean);
   const hasMark = text => list.some(marker => text.includes(marker));
   const claudeHome = env.CLAUDE_CONFIG_DIR || join(home, '.claude');
+  // Every Claude Code profile with chats: CLAUDE_CONFIG_DIR or ~/.claude, and other ~/.claude* folders (a second account,
+  // as T3 Code's ~/.claude_api).
+  let homeNames = [];
+  try { homeNames = readdirSync(home); } catch { /* no home folder */ }
+  const claudeHomes = [...new Set([claudeHome, ...homeNames.filter(name => /^\.claude[\w.-]*$/.test(name)).map(name => join(home, name))])]
+    .filter(folder => existsSync(join(folder, 'projects')));
   const codexHome = env.CODEX_HOME || join(home, '.codex');
   // Projects where a CLAUDE.md holds SimplySay now. Claude Code does not log that file.
-  const holds = path => { try { const text = readFileSync(path, 'utf8'); return text.includes('<!-- simplysay:begin') || hasMark(text); } catch { return false; } };
-  const global = holds(join(claudeHome, 'CLAUDE.md'));
+  const holds = path => { try { return holdsSimplySay(readFileSync(path, 'utf8'), list); } catch { return false; } };
+  // A chat's profile is not kept with its turns, so a global CLAUDE.md with SimplySay in any profile hides every chat.
+  const global = [claudeHome, ...claudeHomes].some(folder => holds(join(folder, 'CLAUDE.md')));
   const checked = new Map();
   const hiddenIn = cwd => {
     if (global) return true;
@@ -1304,31 +1379,26 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   // OPENCODE_DB names another database: a file name in OpenCode's data folder, or a full path.
   const openCodeDb = env.OPENCODE_DB ? (isAbsolute(env.OPENCODE_DB) ? env.OPENCODE_DB : join(dataHome, 'opencode', env.OPENCODE_DB)) : join(dataHome, 'opencode', 'opencode.db');
   const cursorIde = editorUserFolders(home, env, 'Cursor').map(folder => join(folder, 'globalStorage', 'state.vscdb')).find(file => existsSync(file));
-  const cursorChats = !!cursorIde || [join(home, '.cursor', 'chats'), join(home, '.cursor', 'acp-sessions')].some(folder => existsSync(folder));
-  const Database = existsSync(openCodeDb) || cursorChats ? await loadSqlite() : null;
-  const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), hasMark });
-  // One agent with two stores (an editor and a CLI) gives one result.
-  const joinResults = (...results) => results.filter(Boolean).reduce((all, result) => ({ chats: [...all.chats, ...result.chats], notSplit: all.notSplit || result.notSplit,
-    failed: all.failed || result.failed, found: all.found || result.found, sqliteMissing: all.sqliteMissing || result.sqliteMissing }));
-  const readOthers = () => ({
-    OpenCode: readOpenCode({ file: openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), pluginFile: join(configHome, 'opencode', 'plugins', 'simplysay.js') }),
-    Copilot: (() => {
-      const cli = readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') });
-      const editors = ['Code', 'Code - Insiders', 'VSCodium'].flatMap(name => editorUserFolders(home, env, name));
-      return joinResults(cli, readVsCodeCopilot({ folders: editors, since, roots, skip: cli.ids }));
-    })(),
-    Cursor: joinResults(readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }),
-      cursorIde ? readCursorIde({ file: cursorIde, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }) : null),
-    Grok: readGrok({ home: env.GROK_HOME || join(home, '.grok'), since, list, roots, windows: windows.get('grok') }),
-    Antigravity: readAntigravity({ home, since, windows: windows.get('antigravity') }),
-    Cline: readCline({
-      sessionsDir: env.CLINE_SESSION_DATA_DIR || join(env.CLINE_DATA_DIR || join(env.CLINE_DIR || join(home, '.cline'), 'data'), 'sessions'),
-      legacyDirs: ['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf'].flatMap(name => editorUserFolders(home, env, name)).map(folder => join(folder, 'globalStorage', 'saoudrizwan.claude-dev', 'tasks')),
-      since, list, windows: windows.get('cline') }),
-    'Gemini CLI': readGemini({ home: env.GEMINI_CLI_HOME || home, since, list, roots, windows: windows.get('gemini') }),
-  });
+  // Kiro CLI keeps its database in the local data folder: Windows, macOS, then Linux.
+  const kiroDb = [env.LOCALAPPDATA && join(env.LOCALAPPDATA, 'kiro-cli'), join(home, 'AppData', 'Local', 'kiro-cli'), join(home, 'Library', 'Application Support', 'kiro-cli'), join(dataHome, 'kiro-cli')]
+    .filter(Boolean).map(folder => join(folder, 'data.sqlite3')).find(file => existsSync(file));
+  const needsSqlite = [openCodeDb, cursorIde, kiroDb].some(file => file && existsSync(file)) || [join(home, '.cursor', 'chats'), join(home, '.cursor', 'acp-sessions')].some(folder => existsSync(folder));
+  const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), list });
+  const othersOptions = { home, env: { ...env }, since, list, roots, windows: [...windows], paths: { needsSqlite, openCodeDb, configHome, cursorIde, kiroDb,
+    clineSessions: env.CLINE_SESSION_DATA_DIR || join(env.CLINE_DATA_DIR || join(env.CLINE_DIR || join(home, '.cline'), 'data'), 'sessions'),
+    clineLegacy: [...new Set(['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf'].flatMap(name => editorUserFolders(home, env, name)))].map(folder => join(folder, 'globalStorage', 'saoudrizwan.claude-dev', 'tasks')) } };
+  // Project instruction files the other agents load but do not record. An estimated chat in a folder (or under a folder)
+  // whose file holds SimplySay may have had it on outside the receipt's times, so it is unknown.
+  const projectChecked = new Map();
+  const projectHolds = cwd => {
+    if (!projectChecked.has(cwd)) {
+      const parent = dirname(cwd);
+      projectChecked.set(cwd, ['AGENTS.md', 'AGENTS.override.md', 'GEMINI.md', join('.github', 'copilot-instructions.md')].some(name => holds(join(cwd, name))) || (parent !== cwd && projectHolds(parent)));
+    }
+    return projectChecked.get(cwd);
+  };
 
-  const claudeFiles = walk(join(claudeHome, 'projects'));
+  const claudeFiles = claudeHomes.flatMap(folder => walk(join(folder, 'projects')));
   const codexAll = [join(codexHome, 'sessions'), join(codexHome, 'archived_sessions')].flatMap(folder => walk(folder, true));
   // A compressed copy next to its plain file is read once, from the plain file.
   const plain = new Set(codexAll.filter(file => !isZst(file)));
@@ -1345,14 +1415,16 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   let results;
   let build;
   let others = {};
+  let othersLate = false;
   try {
     // Pass 1: every plain file in full, and only the start of each compressed Codex chat. That start shows a subagent,
     // a script, a chat another agent started, or SimplySay; such chats are done. A compressed chat without SimplySay
     // waits as "deferred".
     // The other agents are read here, while the workers read the Claude Code and Codex files.
+    const aside = readOthersAside(othersOptions, othersDeadline);
     const pass1 = pool.run(jobs);
-    others = readOthers();
     results = await pass1;
+    ({ results: others, late: othersLate } = await aside.wait());
     build = () => replayAll(jobs, results);
     const deferred = () => jobs.map((job, index) => index).filter(index => results[index].deferred);
     const readFull = async indexes => {
@@ -1461,26 +1533,43 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     ['Devin', join(env.APPDATA || join(home, 'AppData', 'Roaming'), 'devin', 'cli', 'sessions.db')],
     ['Devin', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'devin', 'cli', 'sessions.db')],
     ['Devin', join(home, 'Library', 'Application Support', 'devin', 'cli', 'sessions.db')],
+    ['Kiro', othersOptions.paths.kiroDb ?? ''],
+    ['Antigravity', join(home, '.gemini', 'antigravity')],
   ].filter(([, path]) => existsSync(path)).map(([name]) => name).filter((name, index, all) => all.indexOf(name) === index);
 
   // The other agents' chats, replayed after Claude Code and Codex.
   const otherTurns = [];
-  const notSplit = [];
+  const notSplit = [], unreadable = [], late = [], sqliteMissing = [];
   let otherAutomated = 0, otherFailed = 0;
+  const present = ['OpenCode', 'Copilot', 'Cursor', 'Grok', 'Antigravity', 'Cline', 'Kiro', 'Gemini CLI'];
+  if (othersLate) for (const name of present) if (!others[name] && unsupported.includes(name)) late.push(name); // only agents with a store
   for (const [name, result] of Object.entries(others)) {
     if (result.found && !read.includes(name)) read.push(name);
-    if (result.notSplit) notSplit.push(name);
+    if (result.unreadable) unreadable.push(name);
+    if (result.sqliteMissing && !result.found) sqliteMissing.push(name);
     if (result.failed) otherFailed++;
+    let split = !result.notSplit;
     for (const chat of result.chats) {
       if (chat.automated) { otherAutomated++; continue; }
-      replayEvents(name, chat.events, since, otherTurns, chat.session, chat.decision);
+      if (chat.decision.estimated && chat.cwd && projectHolds(chat.cwd)) { split = false; continue; }
+      replayEvents(name, chat.events, since, otherTurns, chat.session, chat.decision, chat.client);
     }
+    if (!split) notSplit.push(name);
   }
-  const sqliteMissing = [...(existsSync(openCodeDb) && !Database ? ['OpenCode'] : []), ...(others.Cursor?.sqliteMissing ? ['Cursor'] : [])];
-  const notRead = unsupported.filter(name => !read.includes(name) && !sqliteMissing.includes(name));
-  const all = [...kept, ...otherTurns.map(({ text, sig, ...turn }) => turn)];
+  // A forked or copied chat repeats its source's turns, with the same time and text, in another session: each is
+  // counted once. The same prompt twice in one chat counts twice (some agents give every turn the chat's start time).
+  const firstSession = new Map();
+  const uniqueOthers = otherTurns.filter(turn => {
+    if (turn.sig == null || !Number.isFinite(turn.at)) return true;
+    const key = `${turn.host}|${turn.at}|${turn.sig}`;
+    if (!firstSession.has(key)) firstSession.set(key, turn.session);
+    return firstSession.get(key) === turn.session;
+  });
+  const notRead = unsupported.filter(name => !read.includes(name) && !sqliteMissing.includes(name) && !unreadable.includes(name) && !late.includes(name));
+  const all = [...kept, ...uniqueOthers.map(({ text, sig, ...turn }) => turn)];
   const hidden = kept.filter(turn => turn.on === null).length;
-  return { turns: all.filter(turn => turn.on !== null), read, unsupported: notRead, notSplit, sqliteMissing, hidden, days, automated: automated + otherAutomated, failed: failed + otherFailed, zstSkipped };
+  return { turns: all.filter(turn => turn.on !== null), read, unsupported: notRead, notSplit, sqliteMissing, unreadable, late, hidden, days,
+    automated: automated + otherAutomated, failed: failed + otherFailed, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -1506,7 +1595,7 @@ function needsOlder(turns, boundary) {
 function matchGroups(turns) {
   const groups = new Map();
   for (const turn of turns) {
-    const key = [turn.host, turn.model, workKind(turn.tools)].join('|');
+    const key = [turn.client ?? turn.host, turn.model, workKind(turn.tools)].join('|');
     if (!groups.has(key)) groups.set(key, { host: turn.host, on: [], off: [] });
     groups.get(key)[turn.on ? 'on' : 'off'].push(turn);
   }
@@ -1575,7 +1664,12 @@ export function summarize(turns) {
   const matched = matchGroups(turns);
   const on = turns.filter(turn => turn.on);
   const overall = side(matched);
-  if (overall) { overall.percent = percentLess(overall); Object.assign(overall, range(matched) ?? {}); }
+  if (overall) {
+    overall.percent = percentLess(overall);
+    Object.assign(overall, range(matched) ?? {});
+    // Recorded and estimated turns are never matched with each other, but the total mixes their groups: it is an estimate too.
+    if (matched.some(group => [...group.on, ...group.off].some(turn => turn.estimated))) overall.estimated = true;
+  }
   // One row per agent that had prompts with SimplySay. An agent with too few matched prompts still gets a row.
   // Each agent gets its own range from the same session bootstrap, over its own groups.
   const hosts = [...new Set(on.map(turn => turn.host))].map(host => {
@@ -1590,7 +1684,7 @@ export function summarize(turns) {
   const fake = [];
   for (const group of matched) {
     const cut = group.first - WINDOW_DAYS * DAY;
-    const before = turns.filter(turn => !turn.on && turn.at < group.first && turn.host === group.host && turn.model === group.on[0].model && workKind(turn.tools) === workKind(group.on[0].tools));
+    const before = turns.filter(turn => !turn.on && turn.at < group.first && (turn.client ?? turn.host) === (group.on[0].client ?? group.host) && turn.model === group.on[0].model && workKind(turn.tools) === workKind(group.on[0].tools));
     for (const turn of before) fake.push({ ...turn, on: turn.at >= cut });
   }
   const placeboGroups = matchGroups(fake);
@@ -1649,7 +1743,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported, notSplit = [], sqliteMissing = [], hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported, notSplit = [], sqliteMissing = [], unreadable = [], late = [], hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const dash = unicode ? '–' : '-';
@@ -1707,7 +1801,7 @@ export function render({ read, unsupported, notSplit = [], sqliteMissing = [], h
     // first, at most 5 (the rest merge into "Other agents", which shows no range).
     if (summary.hosts.length === 1) reading.push(`${shown(summary.hosts[0].host)}: ${withRange(overall)}${summary.hosts[0].estimated ? ' (estimated)' : ''}`);
     else if (summary.hosts.length > 1) {
-      reading.push(`All agents: ${withRange(overall)}`);
+      reading.push(`All agents: ${withRange(overall)}${overall.estimated ? ' (estimated)' : ''}`);
       const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
       const rows = hosts.slice(0, 5);
       if (hosts.length > 5) {
@@ -1730,6 +1824,8 @@ export function render({ read, unsupported, notSplit = [], sqliteMissing = [], h
   if (notSplit.length) details.push(`Not split: ${notSplit.join(', ')}`);
   if (unsupported.length) details.push(`No data yet: ${unsupported.join(', ')}`);
   if (sqliteMissing.length) details.push(`${sqliteMissing.join(' and ')} chats not read: needs Node 22.13 or later`);
+  if (unreadable.length) details.push(`${list(unreadable)} chats not read: database locked or unreadable`);
+  if (late.length) details.push(`${list(late)} chats not read: took too long`);
   if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later');
 
   // Plain text wraps at 72 characters, with wrapped list lines indented. Markdown is not wrapped: the reader wraps it.
