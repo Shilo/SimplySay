@@ -160,7 +160,7 @@ Testing stopped after `n7`, a round aimed at the one clear gap (dated consequenc
 
 ## Next steps
 
-0. Done: `n6s` shipped. Next is Phase 2: cut the instruction text of both skills to the fewest words that keep these results ([mvp.md](mvp.md)).
+0. Done: `n6s` shipped. Phase 2 (smallest instruction text) found no cut that holds on Sol, so both texts stay as they are ([mvp.md](mvp.md)).
 
 1. Done: `g5` on fresh cases ([results](j2.md#third-try-the-earlier-short-text-g5)). `sv8` shipped as `/shorter` ([skill](../skills/shorter/SKILL.md)).
 2. Test `n1` (tune on `held6`, confirm on `held4` and `held5`) and a compact `/shorter` (tune on the practice cases, confirm on the fresh ones).
