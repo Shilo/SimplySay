@@ -2233,7 +2233,7 @@ test('Chats without SimplySay are read only when they can be a baseline', () => 
   const read = new Set();
   // One prompt and one reply a chat, at its start; the chat's last change is a minute later.
   const chat = (id, at, recorded, extra = {}) => ({ session: id, client: 'c', at, end: at + 60e3, recorded, ...extra,
-    events: () => { read.add(id); return [{ k: 'prompt', text: 'Do it.', sig: 'x' + id, at }, { k: 'reply', id: 'r' + id, words: { words: 10, code: 0, cjk: 0 } }]; } });
+    events: () => { read.add(id); return [{ k: 'prompt', text: 'Do it.', sig: 'x' + (extra.copyOf ?? id), at }, { k: 'reply', id: 'r' + id, words: { words: 10, code: 0, cjk: 0 } }]; } });
   // Install times decide: SimplySay is on from `on`, and the period is fresh (off before it).
   const on = day + 100 * 864e5;
   const run = candidates => { read.clear(); return settle({ chats: [], notSplit: false, skipped: 0 }, candidates, { periods: [{ from: on - 1000, to: null }], fresh: true }); };
@@ -2249,6 +2249,9 @@ test('Chats without SimplySay are read only when they can be a baseline', () => 
   // A long chat (an old prompt, a recent last change) is read first, but its old turn does not end the search early.
   run([chat('long', day - 60 * 864e5, undefined, { end: day + 3600e3 }), ...old, chat('new', on - 5 * 864e5), chat('on', on)]);
   assert.ok(read.has('long') && read.has('old28') && !read.has('old29'));
+  // A copy of a chat (the same time and text in another chat) counts once, so one more older chat is read.
+  run([...old.slice(0, 1), chat('copy', day, undefined, { copyOf: 'old0' }), ...old.slice(1), chat('new', on - 5 * 864e5), chat('on', on)]);
+  assert.ok(read.has('copy') && read.has('old28') && !read.has('old29'));
   // A forked family, or a chat without a last-change time, is always read.
   run([...old, chat('fork', day - 90 * 864e5, undefined, { session: 'old39', source: 'f' }), chat('noEnd', day - 80 * 864e5, undefined, { end: undefined }), chat('on', on)]);
   assert.ok(read.has('old39') && read.has('fork') && read.has('noEnd'));

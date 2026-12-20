@@ -678,12 +678,16 @@ export function settle(out, candidates, windows) {
     const from = Math.min(...[...groups.values()].map(group => group.from));
     const family = new Map();
     for (const item of decided) if (item.chat) family.set(item.chat.session, (family.get(item.chat.session) ?? 0) + 1);
+    const counted = new Set();
     const count = item => {
       // An estimated chat in a project folder may be dropped later (a project file holds SimplySay), so it does not count.
       if (item.decision.estimated && item.result.cwd) return;
       for (const turn of replay(item)) {
         const group = groups.get(key(turn));
         if (!group || !Number.isFinite(turn.at)) continue;
+        // A copied turn (the same time and text in another chat) is counted once later, so here too.
+        const copy = `${turn.at}|${turn.sig}`;
+        if (turn.sig != null) { if (counted.has(copy)) continue; counted.add(copy); }
         if (turn.at >= group.from) group.newer++; else group.older.push(turn.at);
       }
     };
