@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BUDGET, DEFAULT_DAYS, windowShort, settle, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { BUDGET, settle, probeCodex, extractCodex, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -2270,6 +2270,11 @@ test('Chats without SimplySay are read only when they can be a baseline', () => 
   assert.equal(read.size, 1 + 1 + 29);
   assert.ok(read.has('old28') && !read.has('old29'), 'the newest older chats first');
   assert.deepEqual(result.chats.map(item => item.session), [...old.slice(0, 29).map(item => item.session), 'new', 'on']); // the reader's order
+  // With 5 turns in the 30-day window, the "already changing" check treats them as "with" and needs the 30 newest
+  // turns from before that window as its baseline, so one more older chat is read.
+  const recent = Array.from({ length: 5 }, (_, i) => chat('recent' + i, on - (5 + i) * 864e5));
+  run([...old, ...recent, chat('on', on)]);
+  assert.ok(read.has('old29') && !read.has('old30'));
   // A long chat (an old prompt, a recent last change) is read first, but its old turn does not end the search early.
   run([chat('long', day - 60 * 864e5, undefined, { end: day + 3600e3 }), ...old, chat('new', on - 5 * 864e5), chat('on', on)]);
   assert.ok(read.has('long') && read.has('old28') && !read.has('old29'));
@@ -2296,33 +2301,7 @@ test('A byte budget reads the newest files only and names the agent', async () =
     assert.equal(some.turns.length, 4);
     assert.ok(some.turns.every(turn => turn.at >= Math.min(...all.turns.map(turn => turn.at))));
     assert.match(render({ ...some, budget: BUDGET }, summarize(some.turns), { format: 'md' }), /- \*Read the newest 30 GB of Claude chats\. Run with --all to read everything\.\*$/);
-    assert.equal(DEFAULT_DAYS, 45);
-    // A window that leaves older files out says so; one that leaves none out does not.
-    assert.equal((await collect({ ...options, days: 27.5 })).windowCut, true);
-    assert.equal((await collect({ ...options, days: 40 })).windowCut, false);
-    assert.equal(all.windowCut, false);
-    assert.match(render({ ...all, windowDays: 45 }, summarize(all.turns), { format: 'md' }), /- \*Covers the last 45 days\. Run with --all for every chat\.\*$/);
-    assert.doesNotMatch(render(all, summarize(all.turns), { format: 'md' }), /Covers the last/);
   } finally { b.done(); }
-});
-
-test('The default window falls back to a full read when a baseline could reach past it', () => {
-  const now = day + 100 * 864e5, since = now - 45 * 864e5;
-  const result = { overall: { count: 20, sessions: 5 } };
-  const turn = (on, at, model = 'm') => ({ host: 'Codex', model, tools: 0, on, at });
-  const offs = (n, at, model) => Array.from({ length: n }, (_, i) => turn(false, at - i * 60e3, model));
-  const ons = (n, at, model) => Array.from({ length: n }, (_, i) => turn(true, at + i * 60e3, model));
-  // SimplySay from 10 days ago, 30 baseline prompts in the window: the window is enough.
-  assert.equal(windowShort([...offs(30, now - 12 * 864e5), ...ons(20, now - 10 * 864e5)], result, since), false);
-  // No result: read everything.
-  assert.equal(windowShort([...offs(30, now - 12 * 864e5), ...ons(20, now - 10 * 864e5)], { overall: null }, since), true);
-  // SimplySay from 20 days ago: its baseline window starts 50 days ago, before the window.
-  assert.equal(windowShort([...offs(30, now - 22 * 864e5), ...ons(20, now - 20 * 864e5)], result, since), true);
-  // Only 29 baseline prompts: older ones could fill it.
-  assert.equal(windowShort([...offs(29, now - 12 * 864e5), ...ons(20, now - 10 * 864e5)], result, since), true);
-  // A group with fewer than 5 prompts with SimplySay needs no more baseline, but its first prompt still counts.
-  assert.equal(windowShort([...offs(30, now - 12 * 864e5), ...ons(20, now - 10 * 864e5), ...ons(4, now - 5 * 864e5, 'n')], result, since), false);
-  assert.equal(windowShort([...offs(30, now - 12 * 864e5), ...ons(20, now - 10 * 864e5), ...ons(4, now - 20 * 864e5, 'n')], result, since), true);
 });
 
 test('A home with only the folders setup writes lists no agents', async () => {
@@ -2385,4 +2364,60 @@ test('The "not shorter" note shows only when the shown reading time is 100% or m
   assert.doesNotMatch(md({ withWords: 112, withoutWords: 100, percent: -12, low: -21, high: -4, count: 10 }), any); // not enough data
   // Text mode keeps the "> " prefix; the wrapped line starts with "> " again.
   assert.match(render(found, summary({ withWords: 112, withoutWords: 100, percent: -12, low: -21, high: -4 })), /^> Replies were not shorter with SimplySay\. This often improves with\n> more chats\.\n\n\[/);
+});
+
+test('Review 9: a kept shared file keeps an install period; forks inherit only SimplySay that came before them; files over the budget are probed, not read; future times decide nothing', async () => {
+  const b = box();
+  try {
+    // W1: after "remove gemini", setup keeps GEMINI.md for Antigravity and lists Gemini under "kept".
+    const rule = b.write(['.gemini', 'GEMINI.md'], ['<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']);
+    const receipt = b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, dirs: [], users: {}, claude: {},
+      files: [{ path: rule, hosts: ['antigravity'], kept: ['gemini'], done: true }],
+      installs: { gemini: [{ enabled: '2026-12-01T10:00:00.000Z', removed: null }], antigravity: [{ enabled: '2026-12-01T10:00:00.000Z', removed: null }] } }]);
+    const found = installWindows({ file: receipt, list: [MARK] });
+    assert.deepEqual(found.get('gemini')?.periods, [{ from: Date.parse('2026-12-01T10:00:00Z'), to: null }]);
+    assert.ok(found.has('antigravity'));
+  } finally { b.done(); }
+
+  const c = box();
+  try {
+    // W4: the base thread turns SimplySay on 5 hours in. A fork from 1 hour in stays off; a fork from 6 hours in is on.
+    const stamp = (row, ms) => ({ ...row, timestamp: new Date(ms).toISOString() });
+    const file = (time, id) => ['.codex', 'sessions', '2026', '12', '01', `rollout-2026-12-01T${time}-${id}.jsonl`];
+    const hour = 3600e3;
+    c.write(file('00-00-00', ids[0]), [stamp(xMeta(), day), stamp(xContext('gpt-6.2-sol'), day), stamp(xAgents(false), day + 60e3), stamp(xMessage('user', 'base'), day + 120e3), stamp(xMessage('assistant', 'a'), day + 180e3),
+      stamp(xAgents(true), day + 5 * hour), stamp(xMessage('user', 'base on'), day + 5 * hour + 60e3), stamp(xMessage('assistant', 'b'), day + 5 * hour + 120e3)]);
+    const fork = (time, id, ms) => c.write(file(time, id), [stamp(xMeta({ history_base: { thread_id: ids[0], end_ordinal_exclusive: 3 } }), ms), stamp(xContext('gpt-6.2-sol'), ms), stamp(xMessage('user', 'fork'), ms + 60e3), stamp(xMessage('assistant', 'c'), ms + 120e3)]);
+    fork('01-00-00', ids[1], day + hour);
+    fork('06-00-00', ids[2], day + 6 * hour);
+    const turns = (await run(c.home)).turns.sort((x, y) => x.at - y.at);
+    assert.deepEqual(turns.map(turn => turn.on), [false, false, true, true]); // base, early fork, base on, late fork
+  } finally { c.done(); }
+
+  const d = box();
+  try {
+    // W5: a base thread over the budget is probed up to its first prompt only, so SimplySay that it turns on later is
+    // not seen: its fork counts as without. (Read in full, the fork would count as with.)
+    const base = d.write(codexPath(ids[0]), [xMeta(), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', 'first'), xMessage('assistant', 'a'), ...codexSession(true, 40, 200).slice(2)]);
+    const forked = d.write(codexPath(ids[1], '02'), [xMeta({ history_base: { thread_id: ids[0], end_ordinal_exclusive: 3 } }), xContext('gpt-6.2-sol'), xMessage('user', 'fork'), xMessage('assistant', 'ok')]);
+    utimesSync(base, new Date(day), new Date(day));
+    assert.deepEqual(probeCodex(base, [MARK], []), { base: null, marked: false, markedAt: null, startAt: Date.parse(JSON.parse(readFileSync(base, 'utf8').split('\n')[0]).timestamp) });
+    assert.equal(extractCodex(base, [MARK], []).marked, true);
+    const some = await collect({ home: d.home, env: {}, now: day + 864e5 * 30, temp: [], budget: statSync(forked).size * 2 });
+    assert.deepEqual(some.capped, ['Codex']);
+    assert.deepEqual(some.turns.map(turn => turn.on), [false]);
+  } finally { d.done(); }
+
+  // W3: a future time never counts toward the baseline, so the older chats are still read.
+  const read = new Set();
+  const on = day + 100 * 864e5;
+  const chat = (id, at) => ({ session: id, client: 'c', at, end: at + 60e3, events: () => { read.add(id); return [{ k: 'prompt', text: 'Do it.', sig: 'x' + id, at }, { k: 'reply', id: 'r' + id, words: { words: 10, code: 0, cjk: 0 } }]; } });
+  const future = Array.from({ length: 40 }, (_, i) => chat('future' + i, on + (10 + i) * 864e5));
+  const old = Array.from({ length: 40 }, (_, i) => chat('old' + i, day - i * 864e5));
+  settle({ chats: [], notSplit: false, skipped: 0 }, [...future, ...old, chat('on', on)], { periods: [{ from: on - 1000, to: on + 864e5 }], fresh: true }, on + 864e5);
+  assert.ok(read.has('old29') && !read.has('old30'));
+  // Without the time limit, the future chats fill the baseline and no older chat is read.
+  read.clear();
+  settle({ chats: [], notSplit: false, skipped: 0 }, [...future, ...old, chat('on', on)], { periods: [{ from: on - 1000, to: on + 864e5 }], fresh: true });
+  assert.ok(!read.has('old0'));
 });

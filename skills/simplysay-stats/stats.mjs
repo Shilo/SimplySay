@@ -441,10 +441,13 @@ function codexExtractor(markers, roots, head = false) {
   const events = [];
   let base = null;
   let marked = false; // the file's own AGENTS.md message holds SimplySay, for threads that continue it
+  let markedAt = null; // the time of that message, so a fork that began before it does not inherit it
+  let startAt = null; // the time of the session_meta row: where a fork or continuation begins
   let first = true;
   return {
     row({ type, payload, timestamp }) {
       if (type === 'session_meta') {
+        if (startAt === null) { const at = Date.parse(timestamp); if (Number.isFinite(at)) startAt = at; }
         // Subagents are left out quietly. codex exec runs and temp folders are automated.
         if (payload?.source && typeof payload.source === 'object' && 'subagent' in payload.source) return { subagent: true };
         if (payload?.source === 'exec' || payload?.originator === 'codex_exec' || (payload?.cwd && insideAny(payload.cwd, roots))) return { automated: true };
@@ -456,7 +459,7 @@ function codexExtractor(markers, roots, head = false) {
       if (payload.type !== 'message') return;
       const text = textOf(payload.content);
       if (payload.role === 'user') {
-        if (agentsMessage(payload)) { if (hasMark(text)) { marked = true; events.push({ k: 'on' }); } return; } // a later instructions message without the text must not undo it
+        if (agentsMessage(payload)) { if (hasMark(text)) { if (!marked) { const at = Date.parse(timestamp); markedAt = Number.isFinite(at) ? at : null; } marked = true; events.push({ k: 'on' }); } return; } // a later instructions message without the text must not undo it
         if (/^\s*<skill\b/.test(text)) { if (hasMark(text)) events.push({ k: 'skill' }); return; } // $simplysay
         const kinds = payload.internal_chat_message_metadata_passthrough?.content_item_kinds;
         if (kinds && !kinds.includes('user.text')) { events.push({ k: 'end' }); return; } // an image only: the person's turn, no text
@@ -464,14 +467,15 @@ function codexExtractor(markers, roots, head = false) {
           const own = text.replace(leadingContext, '');
           if (own.trim() && !notPrompt.test(own)) {
             first = false;
-            if (fromAgent.test(own)) return { base, marked, agentChat: true };
+            if (head === 'probe') return { base, marked, markedAt, startAt }; // only what a continuing thread inherits
+            if (fromAgent.test(own)) return { base, marked, markedAt, startAt, agentChat: true };
             if (head && !marked && base === null) return { deferred: true, base, marked };
           }
         }
         events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: Date.parse(timestamp) });
       } else if (payload.role === 'assistant') events.push({ k: 'reply', id: payload.id ?? timestamp, words: wordsOf(text) });
     },
-    result: () => ({ base, marked, events }),
+    result: () => ({ base, marked, markedAt, startAt, events }),
   };
 }
 export function extractCodex(file, markers, roots) {
@@ -486,7 +490,7 @@ export function extractCodex(file, markers, roots) {
 }
 // The start of a compressed chat: zstd can decompress the first bytes of a file on their own, so this reads a
 // growing start (16 KB, then 4 times more) until the first prompt decides, without a stream or the thread pool.
-export function extractCodexZstHead(file, markers, roots) {
+export function extractCodexZstHead(file, markers, roots, mode = true) {
   regularFile(file);
   const fd = openSync(file, 'r');
   try {
@@ -498,7 +502,7 @@ export function extractCodexZstHead(file, markers, roots) {
       let data;
       try { data = zlib.zstdDecompressSync(bytes, { finishFlush: zlib.constants.ZSTD_e_flush, maxOutputLength: limits.zstHead }); }
       catch (error) { if (error?.code === 'ERR_BUFFER_TOO_LARGE') return { whole: true }; throw error; } // too much for a probe: read it as a stream
-      const reader = codexExtractor(markers, roots, true);
+      const reader = codexExtractor(markers, roots, mode);
       const watch = recordWatch(codexLine);
       const split = new LineReader(watch.decide);
       const whole = length === size;
@@ -548,6 +552,21 @@ function replayCodex({ events }, since, turns, inheritedOn, session) {
 // A file that cannot be read gives { failed: true } in both ways. If a worker fails, the rest is read here.
 // The pool is kept for the whole run, because collect reads in up to three passes.
 const WORKER_FLAG = 'simplysay-stats-worker';
+// The start of a Codex file up to its first prompt: whether its own AGENTS.md message holds SimplySay, and its base
+// thread. A SimplySay message later in such a file is not seen, so that file's continuations count it as off.
+export function probeCodex(file, markers, roots) {
+  try {
+    if (isZst(file)) { const head = extractCodexZstHead(file, markers, roots, 'probe'); return head.whole ? { base: null, marked: false } : head; }
+    const reader = codexExtractor(markers, roots, 'probe');
+    const watch = recordWatch(codexLine);
+    for (const line of lines(file, watch.decide)) {
+      const row = codexRow(line);
+      const stop = row && reader.row(row);
+      if (stop) return stop;
+    }
+    return reader.result();
+  } catch (error) { debug(file, error); return { failed: true }; }
+}
 const extractOneSync = (host, file, markers, roots) => { try { return (host === 'claude' ? extractClaude : extractCodex)(file, markers, roots); } catch (error) { debug(file, error); return { failed: true }; } };
 const extractOne = async ({ host, file, head }, markers, roots) => {
   if (host !== 'codex' || !isZst(file)) return extractOneSync(host, file, markers, roots);
@@ -573,7 +592,9 @@ function workerPool(markers, roots, fault) {
       try { cores = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length; } catch { /* one */ }
       const count = Math.min(cores - 1, 8, Math.floor(jobs.length / 8));
       if (count >= 2) {
-        try { workers = Array.from({ length: count }, () => new Worker(new URL(import.meta.url), { workerData: { flag: WORKER_FLAG, markers, roots, fault } })); }
+        // Each worker keeps one error listener of its own: another one can still fail after a run ends, and an error
+        // event without a listener would stop the whole program.
+        try { workers = Array.from({ length: count }, () => new Worker(new URL(import.meta.url), { workerData: { flag: WORKER_FLAG, markers, roots, fault } }).on('error', () => {})); }
         catch (error) { debug('worker threads', error); broken = true; close(); }
       }
     }
@@ -586,9 +607,7 @@ function workerPool(markers, roots, fault) {
       try {
         await new Promise((resolve, reject) => {
           const listeners = [];
-          // Each worker keeps an error listener: another one can still fail after the first error, and an error event
-          // without a listener would stop the whole program.
-          const finish = error => { for (const [worker, onMessage, onError, onExit] of listeners) { worker.off('message', onMessage); worker.off('error', onError); worker.off('exit', onExit); worker.on('error', () => {}); } error ? reject(error) : resolve(); };
+          const finish = error => { for (const [worker, onMessage, onError, onExit] of listeners) { worker.off('message', onMessage); worker.off('error', onError); worker.off('exit', onExit); } error ? reject(error) : resolve(); };
           const send = worker => {
             if (next >= order.length) { idle.add(worker); if (!busy) finish(); return; }
             idle.delete(worker);
@@ -670,7 +689,7 @@ export function decideOn({ recorded, windows, at, recordedMayMiss = false }) {
 // skipped: chats or files of this agent that could not be read; problem: why the whole store could not be read.
 const newResult = () => ({ chats: [], notSplit: false, skipped: 0, found: false, problem: null });
 const dbProblem = error => /locked|busy/i.test(String(error?.message ?? error)) ? 'database locked' : 'database unreadable';
-export function settle(out, candidates, windows) {
+export function settle(out, candidates, windows, latest = Infinity) {
   const firstOn = candidates.reduce((low, chat) => chat.recorded === true ? Math.min(low, chat.at) : low, Infinity);
   const decided = [];
   for (const chat of candidates) {
@@ -704,17 +723,20 @@ export function settle(out, candidates, windows) {
   for (const item of decided) {
     if (item.automated || !item.decision.on || !load(item)) continue;
     for (const turn of replay(item)) {
-      const group = groups.get(key(turn)) ?? { first: Infinity, newer: 0, older: [] };
-      group.first = Math.min(group.first, Number.isFinite(turn.at) ? turn.at : Infinity);
+      const group = groups.get(key(turn)) ?? { first: Infinity, newer: 0, window: 0, older: [] };
+      group.first = Math.min(group.first, Number.isFinite(turn.at) && turn.at <= latest ? turn.at : Infinity);
       groups.set(key(turn), group);
     }
   }
-  // Chats without SimplySay: every chat that may hold a turn inside a group's 30-day window is read. Older ones are read
-  // newest last change first, only while a group still lacks 30 baseline turns that are newer than every unread chat.
+  // Chats without SimplySay: every chat that may hold a turn inside a group's 30-day baseline window, or the 30 days
+  // before it that the "already changing" check compares with, is read. Older ones are read newest last change first,
+  // only while a group still lacks, among turns newer than every unread chat: 30 baseline turns (the baseline tops up
+  // from older ones), or, when it has 5 or more turns in its baseline window (the check treats those as "with" and
+  // leaves the group out with fewer), 30 turns from before that window (the check's own baseline).
   // A chat of a forked family, or without a last-change time, is always read (a copied turn could otherwise change sides).
   if (groups.size) {
     for (const group of groups.values()) group.from = Number.isFinite(group.first) ? group.first - WINDOW_DAYS * DAY : -Infinity;
-    const from = Math.min(...[...groups.values()].map(group => group.from));
+    const from = Math.min(...[...groups.values()].map(group => group.from)) - WINDOW_DAYS * DAY;
     const family = new Map();
     for (const item of decided) if (item.chat) family.set(item.chat.session, (family.get(item.chat.session) ?? 0) + 1);
     const counted = new Set();
@@ -723,11 +745,11 @@ export function settle(out, candidates, windows) {
       if (item.decision.estimated && item.result.cwd) return;
       for (const turn of replay(item)) {
         const group = groups.get(key(turn));
-        if (!group || !Number.isFinite(turn.at)) continue;
+        if (!group || !Number.isFinite(turn.at) || turn.at > latest) continue; // a later time is left out of the result
         // A copied turn (the same time and text in another chat) is counted once later, so here too.
         const copy = `${turn.at}|${turn.sig}`;
         if (turn.sig != null) { if (counted.has(copy)) continue; counted.add(copy); }
-        if (turn.at >= group.from) group.newer++; else group.older.push(turn.at);
+        if (turn.at >= group.from) { group.newer++; if (turn.at < group.first) group.window++; } else group.older.push(turn.at);
       }
     };
     const older = [];
@@ -738,12 +760,8 @@ export function settle(out, candidates, windows) {
       else older.push(item);
     }
     older.sort((x, y) => y.chat.end - x.chat.end);
-    const enough = edge => [...groups.values()].every(group => {
-      const need = BASE_TARGET - group.newer;
-      if (need <= 0) return true;
-      if (group.older.length < need) return false;
-      return group.older.sort((x, y) => y - x)[need - 1] > edge;
-    });
+    const has = (group, need, edge) => need <= 0 || (group.older.length >= need && group.older.sort((x, y) => y - x)[need - 1] > edge);
+    const enough = edge => [...groups.values()].every(group => has(group, BASE_TARGET - group.newer, edge) && (group.window < MIN_GROUP_WITH || has(group, BASE_TARGET, edge)));
     for (const item of older) {
       if (enough(item.chat.end)) break;
       if (load(item)) count(item);
@@ -794,7 +812,7 @@ export function installWindows({ file, list }) {
     if (periods.some(period => !Number.isFinite(period.from) || (period.to !== null && !(period.to >= period.from)))) { out.badHosts.push(host); continue; }
     periods.sort((a, b) => a.from - b.from);
     if (periods.slice(0, -1).some(period => period.to === null)) { out.badHosts.push(host); continue; } // only the newest period can be open
-    if (periods.at(-1).to === null && !files.some(item => item.hosts.includes(host) && holds(item.path))) continue;
+    if (periods.at(-1).to === null && !files.some(item => (item.hosts.includes(host) || (Array.isArray(item.kept) && item.kept.includes(host))) && holds(item.path))) continue; // a shared file setup kept for this agent counts too
     // Gemini CLI and Antigravity share ~/.gemini/GEMINI.md. Removing one keeps the file for the other (setup lists the
     // removed agent under "kept"), and the removed agent still loads SimplySay from it. So after its last closed
     // period, while such a shared file still holds SimplySay, its chats are unknown, not "without".
@@ -871,7 +889,7 @@ const tableColumns = (db, table) => { try { return new Set(db.prepare(`select na
 // Child sessions (subagents) are left out; a fork is the same chat as its source, and its copied turns are counted once.
 // Since version 2.4 an assistant step's content parts can live in session_part. Chats only in the older tables
 // (session, message, part) record no instructions; synthetic and ignored text parts are not read.
-export function readOpenCode({ file, Database, since, list, roots, windows, configHome }) {
+export function readOpenCode({ file, Database, since, list, roots, windows, configHome , latest = Infinity }) {
   const out = newResult();
   if (!file || !existsSync(file)) return out;
   if (!Database) { out.sqliteMissing = true; return out; }
@@ -973,7 +991,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
           } });
       }
     }
-    settle(out, candidates, windows);
+    settle(out, candidates, windows, latest);
   } catch (error) { debug(file, error); out.problem = dbProblem(error); } finally { db.close(); }
   return out;
 }
@@ -1022,7 +1040,7 @@ function parseGemini(file) {
   } catch { return null; }
 }
 const partsText = parts => typeof parts === 'string' ? parts : Array.isArray(parts) ? parts.map(part => typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '').join('') : '';
-export function readGemini({ home, since, roots, windows }) {
+export function readGemini({ home, since, roots, windows , latest = Infinity }) {
   const out = newResult();
   const chats = new Map(); // one copy per chat id: the copy with the most messages
   for (const base of [join(home, '.gemini'), join(home, '.cache', '.gemini')]) {
@@ -1065,7 +1083,7 @@ export function readGemini({ home, since, roots, windows }) {
       }
       return events;
     } });
-  return settle(out, candidates, windows);
+  return settle(out, candidates, windows, latest);
 }
 
 // Copilot CLI keeps each chat in <COPILOT_HOME or ~/.copilot>/session-state/<id>/events.jsonl: one event a line,
@@ -1074,7 +1092,7 @@ export function readGemini({ home, since, roots, windows }) {
 // exact file setup writes (<COPILOT_HOME>/instructions/simplysay.instructions.md) or SimplySay's text there means on.
 // user.message data.content is the typed prompt (transformedContent adds hook text); assistant.message has content,
 // toolRequests and model. Messages with parentToolCallId belong to a subagent. A message id seen before is a copy.
-export function readCopilot({ home, since, list, roots, windows }) {
+export function readCopilot({ home, since, list, roots, windows , latest = Infinity }) {
   const out = newResult();
   const target = join(home, 'instructions', 'simplysay.instructions.md');
   const candidates = [];
@@ -1122,7 +1140,7 @@ export function readCopilot({ home, since, list, roots, windows }) {
     try { host = readText(join(folder, 'workspace.yaml')).match(/^client_name:\s*["']?([\w.-]+)/m)?.[1] ?? ''; } catch { /* no workspace file: the CLI */ }
     candidates.push(cwd && insideAny(cwd, roots) ? { automated: true } : { session: `copilot:${sessionId}`, client: host === 'vscode-agent-host' ? 'vscode' : 'cli', at: start, cwd, recorded, events });
   }
-  return settle(out, candidates, windows);
+  return settle(out, candidates, windows, latest);
 }
 
 // The Cursor CLI (cursor-agent) keeps each chat in ~/.cursor/chats/<folder hash>/<chat id>/store.db (ACP chats in
@@ -1181,7 +1199,7 @@ function cursorEvents(messages, start) {
   }
   return events;
 }
-export function readCursorCli({ home, Database, since, list, roots, windows }) {
+export function readCursorCli({ home, Database, since, list, roots, windows , latest = Infinity }) {
   const out = newResult();
   const stores = [];
   for (const [base, depth] of [[join(home, '.cursor', 'chats'), 2], [join(home, '.cursor', 'acp-sessions'), 1]]) {
@@ -1215,7 +1233,7 @@ export function readCursorCli({ home, Database, since, list, roots, windows }) {
   }
   const candidates = [...chats].map(([id, chat]) => chat.cwd && insideAny(chat.cwd, roots) ? { automated: true }
     : { session: `cursor:${id}`, client: 'cli', at: chat.at, end: chat.end, cwd: chat.cwd, recorded: cursorRules(chat.messages, list), mayMiss, events: () => cursorEvents(chat.messages, chat.at) });
-  return settle(out, candidates, windows);
+  return settle(out, candidates, windows, latest);
 }
 
 // The Cursor IDE keeps chats in <Cursor user folder>/globalStorage/state.vscdb, table cursorDiskKV. Undocumented; this
@@ -1225,7 +1243,7 @@ export function readCursorCli({ home, Database, since, list, roots, windows }) {
 // messages in the CLI's JSON form, so the rules are read the same way. bubbleId:<chat>:<bubble> holds the visible turns:
 // type 1 is the person (text, modelInfo.modelName, workspaceUris), type 2 the agent (text; toolFormerData marks a tool
 // call), createdAt an ISO time. Only key ranges are read: a full scan of a large store takes seconds.
-export function readCursorIde({ file, Database, since, list, roots, windows, mayMiss }) {
+export function readCursorIde({ file, Database, since, list, roots, windows, mayMiss , latest = Infinity }) {
   const out = newResult();
   if (!file || !existsSync(file)) return out;
   if (!Database) { out.sqliteMissing = true; return out; }
@@ -1277,7 +1295,7 @@ export function readCursorIde({ file, Database, since, list, roots, windows, may
           return events;
         } });
     } catch (error) { debug(`${file} ${chat.composerId}`, error); out.skipped++; } // one chat of another shape
-    settle(out, candidates, windows);
+    settle(out, candidates, windows, latest);
   } catch (error) { debug(file, error); out.problem = dbProblem(error); } finally { db.close(); }
   return out;
 }
@@ -1361,7 +1379,7 @@ export function withoutCopiedStart(events, parentEvents) {
   if (!shared) return events;
   return events.slice(cut);
 }
-export function readGrok({ home, since, list, roots, windows }) {
+export function readGrok({ home, since, list, roots, windows , latest = Infinity }) {
   const out = newResult();
   const sessions = subfolders(join(home, 'sessions')).flatMap(group => subfolders(group).map(folder => ({ group, folder })));
   const children = new Set(sessions.flatMap(({ folder }) => subfolders(join(folder, 'subagents')).map(child => basename(child))));
@@ -1396,7 +1414,7 @@ export function readGrok({ home, since, list, roots, windows }) {
         return withoutCopiedStart(events, parentEvents);
       } });
   }
-  return settle(out, candidates, windows);
+  return settle(out, candidates, windows, latest);
 }
 
 // Antigravity keeps chats in ~/.gemini/antigravity, antigravity-cli and antigravity-ide (and a backup copy). The
@@ -1405,7 +1423,7 @@ export function readGrok({ home, since, list, roots, windows }) {
 // A prompt is type USER_INPUT, the text inside <USER_REQUEST>; replies are PLANNER_RESPONSE content; tool_calls are tool
 // calls. The same chat id in several folders is read once, from the copy changed last. The applied rules (GEMINI.md,
 // where setup adds SimplySay) are not in the transcript and no model is recorded, so chats split only by install times.
-export function readAntigravity({ home, since, windows }) {
+export function readAntigravity({ home, since, windows , latest = Infinity }) {
   const out = newResult();
   const newest = new Map();
   for (const name of ['antigravity', 'antigravity-cli', 'antigravity-ide', 'antigravity-backup']) {
@@ -1441,7 +1459,7 @@ export function readAntigravity({ home, since, windows }) {
         return events;
       } });
   }
-  return settle(out, candidates, windows);
+  return settle(out, candidates, windows, latest);
 }
 
 // Cline 4 and later keeps each chat in <CLINE_SESSION_DATA_DIR, or CLINE_DATA_DIR/sessions, or CLINE_DIR/data/sessions,
@@ -1453,7 +1471,7 @@ export function readAntigravity({ home, since, windows }) {
 // "user_feedback" are the person, say "text" and "completion_result" the agent's visible text, "tool" and "command" tool
 // calls. A chat in both is read once, from the newer file. Rule files are added when Cline sends a request, so the saved
 // system prompt may not hold them: SimplySay there means on, but its absence proves nothing.
-export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
+export function readCline({ sessionsDir, legacyDirs, since, list, windows , latest = Infinity }) {
   const out = newResult();
   const seen = new Set();
   const textOf = content => typeof content === 'string' ? content : Array.isArray(content) ? content.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n') : '';
@@ -1517,7 +1535,7 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
         } });
     }
   }
-  return settle(out, candidates, windows);
+  return settle(out, candidates, windows, latest);
 }
 
 // Kiro CLI keeps chats in <local data folder>/kiro-cli/data.sqlite3 (Windows %LOCALAPPDATA%, macOS ~/Library/Application
@@ -1527,7 +1545,7 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
 // or { ToolUseResults } or { CancelledToolUses }, timestamp }, assistant: { Response: { message_id, content } } or
 // { ToolUse: { message_id, content, tool_uses } } }; model is the chat's selected model. Steering files are not recorded,
 // so chats split only by install times. Not checked on real data.
-export function readKiro({ file, Database, since, roots, windows }) {
+export function readKiro({ file, Database, since, roots, windows , latest = Infinity }) {
   const out = newResult();
   if (!file || !existsSync(file)) return out;
   if (!Database) { out.sqliteMissing = true; return out; }
@@ -1561,7 +1579,7 @@ export function readKiro({ file, Database, since, roots, windows }) {
           return events;
         } });
     }
-    settle(out, candidates, windows);
+    settle(out, candidates, windows, latest);
   } catch (error) { debug(file, error); out.problem = dbProblem(error); } finally { db.close(); }
   return out;
 }
@@ -1569,7 +1587,7 @@ export function readKiro({ file, Database, since, roots, windows }) {
 // Every other agent, read in one call: in a worker thread during the run (see collect), or here as a fallback.
 // Each agent's reader, by the name shown. One agent with two stores (a CLI and an editor) gives one result.
 async function otherReaders(options) {
-  const { home, env, since, list, roots, windows: windowEntries, paths } = options;
+  const { home, env, since, list, roots, windows: windowEntries, paths, latest = Infinity } = options; // latest: a later time is left out
   const windows = new Map(windowEntries);
   const Database = paths.needsSqlite && !options.faults?.noSqlite ? await loadSqlite() : null;
   const join2 = (a, b) => ({ chats: [...a.chats, ...b.chats], notSplit: a.notSplit || b.notSplit, skipped: a.skipped + b.skipped, found: a.found || b.found,
@@ -1577,18 +1595,18 @@ async function otherReaders(options) {
     problem: [a, b].some(part => part.found && !part.problem) ? null : a.problem ?? b.problem,
     partProblem: [a, b].some(part => part.found && !part.problem) ? [a, b].filter(part => part.problem).map(part => part.part) : [], walUnread: a.walUnread || b.walUnread, sqliteMissing: a.sqliteMissing || b.sqliteMissing });
   return [
-    ['OpenCode', () => readOpenCode({ file: paths.openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), configHome: paths.configHome })],
-    ['Copilot', () => readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') })],
+    ['OpenCode', () => readOpenCode({ file: paths.openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), latest, configHome: paths.configHome })],
+    ['Copilot', () => readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot'), latest })],
     ['Cursor', () => {
-      const cli = readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor') });
+      const cli = readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor'), latest });
       if (!paths.cursorIde) return cli;
-      return join2({ ...cli, part: 'Cursor CLI' }, { part: 'Cursor IDE', ...readCursorIde({ file: paths.cursorIde, Database, since, list, roots, windows: windows.get('cursor'), mayMiss: existsSync(join(home, '.cursor', 'plugins', 'local', 'simplysay')) }) });
+      return join2({ ...cli, part: 'Cursor CLI' }, { part: 'Cursor IDE', ...readCursorIde({ file: paths.cursorIde, Database, since, list, roots, windows: windows.get('cursor'), latest, mayMiss: existsSync(join(home, '.cursor', 'plugins', 'local', 'simplysay')) }) });
     }],
-    ['Grok', () => readGrok({ home: env.GROK_HOME || join(home, '.grok'), since, list, roots, windows: windows.get('grok') })],
-    ['Antigravity', () => readAntigravity({ home, since, windows: windows.get('antigravity') })],
-    ['Cline', () => readCline({ sessionsDir: paths.clineSessions, legacyDirs: paths.clineLegacy, since, list, windows: windows.get('cline') })],
-    ['Kiro', () => readKiro({ file: paths.kiroDb, Database, since, roots, windows: windows.get('kiro') })],
-    ['Gemini CLI', () => readGemini({ home: env.GEMINI_CLI_HOME || home, since, roots, windows: windows.get('gemini') })],
+    ['Grok', () => readGrok({ home: env.GROK_HOME || join(home, '.grok'), since, list, roots, windows: windows.get('grok'), latest })],
+    ['Antigravity', () => readAntigravity({ home, since, windows: windows.get('antigravity'), latest })],
+    ['Cline', () => readCline({ sessionsDir: paths.clineSessions, legacyDirs: paths.clineLegacy, since, list, windows: windows.get('cline'), latest })],
+    ['Kiro', () => readKiro({ file: paths.kiroDb, Database, since, roots, windows: windows.get('kiro'), latest })],
+    ['Gemini CLI', () => readGemini({ home: env.GEMINI_CLI_HOME || home, since, roots, windows: windows.get('gemini'), latest })],
   ];
 }
 // Every agent in this thread. An agent whose reader throws (a bug or input no guard expected) is named as not read.
@@ -1672,7 +1690,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
 }
 
 // budget: the most bytes of Claude Code files, and of Codex files, that are read, newest files first (Infinity: all).
-export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE, faults, budget = Infinity, othersAll = false } = {}) {
+export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE, faults, budget = Infinity } = {}) {
   // faults: test-only fault injection ({ worker: 'crash', others: 'crash' or 'crash-one', noSqlite, noZstd, slow: { name, ms }, crashOn, pause }).
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -1714,8 +1732,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     .filter(Boolean).map(folder => join(folder, 'data.sqlite3')).find(file => existsSync(file));
   const needsSqlite = [openCodeDb, cursorIde, kiroDb].some(file => file && existsSync(file)) || [join(home, '.cursor', 'chats'), join(home, '.cursor', 'acp-sessions')].some(folder => existsSync(folder));
   const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), list });
-  // The default window applies to Claude Code and Codex only (othersAll): the other agents' stores are small.
-  const othersOptions = { home, env: { ...env }, since: othersAll ? -Infinity : since, list, roots, windows: [...windows], faults, paths: { needsSqlite, openCodeDb, configHome, cursorIde, kiroDb,
+  const othersOptions = { home, env: { ...env }, since, latest: now + DAY, list, roots, windows: [...windows], faults, paths: { needsSqlite, openCodeDb, configHome, cursorIde, kiroDb,
     clineSessions: env.CLINE_SESSION_DATA_DIR || join(env.CLINE_DATA_DIR || join(env.CLINE_DIR || join(home, '.cline'), 'data'), 'sessions'),
     clineLegacy: [...new Set(['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf'].flatMap(name => editorUserFolders(home, env, name)))].map(folder => join(folder, 'globalStorage', 'saoudrizwan.claude-dev', 'tasks')) } };
   // Project instruction files the other agents load but do not record. An estimated chat in a folder (or under a folder)
@@ -1764,7 +1781,6 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const dated = [...claudeJobs, ...codexFiles.map(file => ({ host: 'codex', file }))]
     .map(job => ({ ...job, ...fileTime(job.file), head: job.host === 'codex' && isZst(job.file) }))
     .filter(job => job.mtime >= since);
-  const windowCut = claudeJobs.length + codexFiles.length > dated.length; // files older than the window were not read
   // A very large history is read only up to the byte budget per agent, newest files first by their modified time, so a
   // run stays bounded on any machine. Older files are never opened; the result names the agent.
   const capped = [];
@@ -1797,6 +1813,8 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     const early = new Map(); // job index -> its full result, read before pass 2 or 3 asked
     const spec = [];
     let plainLeft = jobs.filter(job => !job.head).length, cutoff = null;
+    const latest = now + DAY; // a later time is left out of the result, so it decides nothing here either
+    const firstWith = turns => turns.reduce((low, turn) => turn.on && turn.at <= latest ? Math.min(low, turn.at) : low, Infinity);
     const partial = new Array(jobs.length);
     const ask = index => partial[index]?.deferred && jobs[index].mtime >= cutoff ? (spec.push(index), [{ ...jobs[index], head: false }]) : [];
     const pass1 = await pool.run(jobs, (index, result) => {
@@ -1804,7 +1822,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
       if (cutoff !== null) return jobs[index].head ? ask(index) : [];
       if (jobs[index].head || --plainLeft > 0) return [];
       const seen = jobs.map((job, i) => partial[i] ?? { deferred: true, base: null, marked: false }); // a chat not read yet waits
-      const guess = replayAll(jobs, seen).turns.reduce((low, turn) => turn.on ? Math.min(low, turn.at) : low, Infinity);
+      const guess = firstWith(replayAll(jobs, seen).turns);
       cutoff = Number.isFinite(guess) ? guess - WINDOW_DAYS * DAY : Infinity;
       return jobs.flatMap((job, i) => job.head ? ask(i) : []);
     });
@@ -1822,7 +1840,8 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     };
     // Pass 2: deferred chats whose last change is inside the baseline window (or later) can hold baseline prompts.
     // A file's modified time is at or after every row in it, so an older file holds only older prompts.
-    const firstWith = turns => turns.reduce((low, turn) => turn.on ? Math.min(low, turn.at) : low, Infinity);
+    // The "already changing" check uses only the Codex chats read for the result: reading older compressed chats for it
+    // as well took about 5 s more on a large real history, with the same result.
     let start = firstWith(build().turns);
     // No prompt with SimplySay at all: a waiting chat may turn it on later ($simplysay). Read them newest first until one does.
     if (!Number.isFinite(start)) {
@@ -1841,8 +1860,8 @@ export async function collect({ home = homedir(), env = process.env, days, now =
       const older = deferred().sort((a, b) => jobs[b].mtime - jobs[a].mtime);
       for (let next = 0; next < older.length;) {
         const boundary = jobs[older[next]].mtime;
-        if (!needsOlder(build().turns, boundary)) break;
-        const batch = older.slice(next, next + 64);
+        if (!needsOlder(build().turns, boundary, latest)) break;
+        const batch = older.slice(next, next + Math.max(64, next)); // doubling: each check replays every chat
         next += batch.length;
         await readFull(batch);
       }
@@ -1863,21 +1882,23 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     const threadOn = new Map();
     const threadResults = new Map();
     const resultsOf = id => {
-      if (!threadResults.has(id)) threadResults.set(id, (threadFiles.get(id) ?? []).map(file => extracted.get(file) ?? extractOneSync('codex', file, list, roots)));
+      if (!threadResults.has(id)) threadResults.set(id, (threadFiles.get(id) ?? []).map(file => extracted.get(file) ?? probeCodex(file, list, roots)));
       return threadResults.get(id);
     };
+    // A file marks a continuation only when its AGENTS.md message with SimplySay came no later than the continuation
+    // began (forkAt: the continuing file's session_meta time); without either time, the file start times decide alone.
     // A fork of a fork inherits through every base thread. Cycles count as not marked. Only other files that started no
     // later than the continuing file count (Codex names each file by its start time): the file itself, or a later file
     // of the same thread, that turned SimplySay on says nothing about the prompts before that. A file without a start
     // time in its name still counts.
-    const markedThread = (id, before = null, self = null) => {
+    const markedThread = (id, before = null, self = null, forkAt = null) => {
       if (!id) return false;
-      const key = `${id}|${before}|${self}`;
+      const key = `${id}|${before}|${self}|${forkAt}`;
       if (!threadOn.has(key)) {
         threadOn.set(key, false);
         const files = threadFiles.get(id) ?? [];
         const found = resultsOf(id).map((result, i) => [result, startedAt(files[i]), files[i]]).filter(([, start, file]) => file !== self && (before === null || start === null || start <= before));
-        threadOn.set(key, found.some(([result]) => result.marked) || found.some(([result, start]) => result.base && result.base !== id && markedThread(result.base, start ?? before)));
+        threadOn.set(key, found.some(([result]) => result.marked && !(Number.isFinite(forkAt) && Number.isFinite(result.markedAt) && result.markedAt > forkAt)) || found.some(([result, start]) => result.base && result.base !== id && markedThread(result.base, start ?? before, null, Number.isFinite(result.startAt) ? result.startAt : forkAt)));
       }
       return threadOn.get(key);
     };
@@ -1903,7 +1924,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
           const thread = threadId(job.file);
           const root = rootThread(thread ?? result.base) ?? result.base;
           const start = startedAt(job.file);
-          replayCodex(result, since, turns, () => markedThread(thread, start, job.file) || markedThread(result.base, start, job.file), root ? `codex:${root}` : index);
+          replayCodex(result, since, turns, () => markedThread(thread, start, job.file, result.startAt) || markedThread(result.base, start, job.file, result.startAt), root ? `codex:${root}` : index);
         }
       } catch (error) { debug(job.file, error); turns.length = before; failed++; failedBy[job.host]++; }
     });
@@ -1992,7 +2013,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const counted = all.filter(turn => turn.on !== null);
   return { turns: counted.filter(timed), read, unsupported: notRead, notSplit, sqliteMissing, problems, late, hidden, days,
     automated: automated + otherAutomated, failed: failed + otherFailed, skipped: skipped.filter(([, count]) => count), badTimes: counted.filter(turn => !timed(turn)).length,
-    windowCut, capped: capped.map(host => host === 'claude' ? 'Claude Code' : 'Codex'), receiptDamaged: !!windows.damaged, receiptHosts: (windows.badHosts ?? []).map(host => RECEIPT_NAMES[host] ?? host), partProblems, walUnread, zstSkipped };
+    capped: capped.map(host => host === 'claude' ? 'Claude Code' : 'Codex'), receiptDamaged: !!windows.damaged, receiptHosts: (windows.badHosts ?? []).map(host => RECEIPT_NAMES[host] ?? host), partProblems, walUnread, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -2002,18 +2023,17 @@ export const workKind = tools => !tools ? 'question' : tools <= 5 ? 'tools 1-5' 
 // first prompt with it, and any later ones. If that gives fewer than 30, older prompts are added, newest first.
 // Older history drifts (other models, other projects), and a full scan carries that drift into the result.
 // True while a Codex group with enough prompts with SimplySay has fewer than 30 baseline prompts that are newer than
-// the boundary (the newest unread file), so older files could still change its baseline.
-function needsOlder(turns, boundary) {
+// the boundary (the newest unread file), so older files could still change its baseline. Turns later than latest are
+// left out of the result and count for nothing.
+function needsOlder(turns, boundary, latest = Infinity) {
   const groups = new Map();
+  const group = turn => { const key = [turn.model, workKind(turn.tools)].join('|'); if (!groups.has(key)) groups.set(key, { on: 0, off: [] }); return groups.get(key); };
   for (const turn of turns) {
-    if (turn.host !== 'Codex' || turn.on === null) continue;
-    const key = [turn.model, workKind(turn.tools)].join('|');
-    if (!groups.has(key)) groups.set(key, { on: 0, newer: 0 });
-    const group = groups.get(key);
-    if (turn.on) group.on++;
-    else if (turn.at >= boundary) group.newer++;
+    if (turn.host !== 'Codex' || turn.on === null || !(turn.at <= latest)) continue;
+    const g = group(turn);
+    if (turn.on) g.on++; else if (turn.at >= boundary) g.off.push(turn.at);
   }
-  return [...groups.values()].some(group => group.on >= MIN_GROUP_WITH && group.newer < BASE_TARGET);
+  return [...groups.values()].some(g => g.on >= MIN_GROUP_WITH && g.off.length < BASE_TARGET);
 }
 function matchGroups(turns) {
   const groups = new Map();
@@ -2207,7 +2227,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // the bar and adds the bold and italics; plain text is the same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ windowDays, capped = [], budget = Infinity, read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], partProblems = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ capped = [], budget = Infinity, read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], partProblems = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const note = text => md ? `*${text}*` : text;
@@ -2245,7 +2265,6 @@ export function render({ windowDays, capped = [], budget = Infinity, read, unsup
   if (late.length) notes.push(`${list(late)} ${late.length === 1 ? 'has' : 'have'} too many chats to read in time`);
   if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.15 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
-  if (windowDays) notes.push(`Covers the last ${windowDays} days. Run with --all for every chat.`);
   if (capped.length) notes.push(`Read the newest ${Math.round(budget / 2 ** 30)} GB of ${list(capped.map(shown))} chats. Run with --all to read everything.`);
   walUnread = walUnread.filter(agent => !leftNames.includes(agent));
   if (walUnread.length) notes.push(`Newest ${list(walUnread)} changes are read after the agent closes`);
@@ -2354,42 +2373,20 @@ export async function main(args = process.argv.slice(2)) {
   // Also when run as "simplysay stats": a failure gives one short line, never a raw error.
   if (all && days) throw Object.assign(new Error(usage), { usage: true });
   try {
-    // By default only the last DEFAULT_DAYS days are read, up to BUDGET bytes per agent. Everything is read instead
-    // when that window gives no result, or when a baseline could reach past it (see windowShort).
+    // Every chat is read, up to BUDGET bytes per agent (newest files first); --all lifts the budget. There is no default
+    // date window: the "already changing" check compares the 30 days before each group's baseline window, so a result
+    // needs history from 60 days before the first prompt with SimplySay, and a short window would only read twice.
     const budget = all ? Infinity : BUDGET;
-    const now = Date.now();
-    let found = await collect({ days: all ? undefined : days ?? DEFAULT_DAYS, budget, now, othersAll: !days });
-    let summary = summarize(found.turns);
-    const windowed = !all && !days;
-    if (windowed && windowShort(found.turns, summary, now - DEFAULT_DAYS * DAY)) { found = await collect({ budget, now }); summary = summarize(found.turns); found.windowCut = false; }
-    // Chats with SimplySay older than the window, then a pause of more than 30 days, cannot be seen without reading
-    // the older files, so a windowed result that left files out says so: never a silent partial total.
-    return render({ ...found, days, budget, windowDays: windowed && found.windowCut ? DEFAULT_DAYS : undefined }, summary, { format });
+    const found = await collect({ days, budget });
+    return render({ ...found, days, budget }, summarize(found.turns), { format });
   } catch (error) {
     if (process.env.SIMPLYSAY_STATS_DEBUG === '1') process.stderr.write(`simplysay-stats: ${error?.stack ?? error}\n`);
     process.exitCode = 1;
     return FAILED;
   }
 }
-// The default window and byte budget. On one real history, 45 days gave the same result as reading everything, so 60
-// leaves a margin; --all reads everything.
-export const DEFAULT_DAYS = 45;
+// The byte budget per agent: a safety net that normal heavy users never reach; --all lifts it.
 export const BUDGET = 30 * 2 ** 30;
-// True when the default window may change the result, so everything must be read: no result, or a group with prompts
-// with SimplySay whose baseline window (30 days before its first such prompt) starts before the window, or a group with
-// enough such prompts that has fewer than 30 baseline prompts, which older prompts could fill.
-export function windowShort(turns, summary, since) {
-  if (!enoughData(summary)) return true;
-  const groups = new Map();
-  for (const turn of turns) {
-    const key = [turn.client ?? turn.host, turn.model, workKind(turn.tools)].join('|');
-    if (!groups.has(key)) groups.set(key, { first: Infinity, on: 0, off: 0 });
-    const group = groups.get(key);
-    if (turn.on) { group.on++; group.first = Math.min(group.first, turn.at); } else group.off++;
-  }
-  return [...groups.values()].some(group => group.on && (group.first - WINDOW_DAYS * DAY < since || (group.on >= MIN_GROUP_WITH && group.off < BASE_TARGET)));
-}
-const enoughData = summary => !!summary.overall && summary.overall.count >= MIN_WITH && summary.overall.sessions >= MIN_SESSIONS;
 const FAILED = 'The chat history could not be read. Run the command again with --debug for details.';
 
 // The person sees one short line for a failure; the cause and stack go to stderr only with --debug.
