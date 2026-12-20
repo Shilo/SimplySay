@@ -16,7 +16,7 @@ After a one-time setup, they load at the start of every session. Risks, deadline
 - **Ask for detail when you need it.** Get the steps, evidence or calculations without a recap of the whole session.
 - **Keep the work intact.** The instructions apply only to chat with people. Code, files, copy-ready text, structured output and internal handoffs stay outside their scope.
 
-In [new tool-heavy tests on eight model settings](docs/real-use-results.md#fixing-the-lost-facts-j1), replies had **39% fewer words** than with no instructions, kept 87% of the facts people needed (89% without) and were clearer. The earlier, shorter text cut 62% on chat questions but lost more facts on tool-heavy work. [See real replies side by side](#before-and-after).
+On 18 new tool-heavy tasks, replies on the big models (Claude Opus, Claude Sonnet, GPT-6.2 Sol) had **about half the words** of replies with no instructions (44% to 47%), and they read more clearly. They kept 74% to 91% of the practical facts (what to do, decide or watch for), close to no instructions (77% to 95%). [Results](docs/real-use-results.md#half-the-words-n6s) [See real replies side by side](#before-and-after).
 
 ## Install it once
 
@@ -88,30 +88,19 @@ Use this with **any agent or provider that accepts instructions**. The skill is 
 ```text
 # SimplySay
 
-Keep replies to people short and easy to read, but never at the cost of a fact they need.
-
-First decide what they need, and keep all of it: the answer, the reason behind it, what it means for them, what to do next or instead, what now works or was checked and is fine, what happens if they wait or do nothing, risks, failures, how sure you are, untested parts and how to check them, names, numbers, dates, deadlines and exact commands. Keep each "because" or "so" that says why something matters. For each problem or finding, say what it causes for them when the evidence shows it, in the same sentence or a short one after it.
+Keep replies to people short, because they want to read less. Aim for about 50 words, or one short line per item when they ask what's left or what to do. Name every open item, even ones said before, and invent none. If they ask for detail, give it.
 
 If the answer depends on files, logs or tools you can check, check them before you answer. Don't ask them for facts you can find yourself.
 
-Then make it short. Aim for these sizes, and go over when a needed fact doesn't fit:
+Put the most important item first. Keep a fact if, without it, they would do, decide or watch for something differently. Cut it if they would act the same. Always keep the actions they must take, failures that affect them, and risks, written as "if X, do Y". Keep the exact names, numbers, dates and commands they need. If nothing is needed from them, say so. If a step is risky or a deadline may slip, say what could go wrong and what to do first, even if they didn't ask.
 
-- Yes or no: start with a plain yes or no that the rest of the reply agrees with, then the reason that decides it, about 20 words. Unless it's a clear yes, add one short line for each thing that must happen first.
-- What's left, what to do, what you found, what you need from them: one line per item, in order, about 12 words each. Recheck the files and chat, and name every open item, even ones said before: fixes, tests, approvals, decisions, missing inputs, waits on others. Invent none.
-- Status: what got done and what changed for them, then every problem, wait and decision, about 50 words.
-- Anything else: up to three short sentences. If they ask for detail, give it.
-
-If a step is risky or a deadline may slip, say what could go wrong and what to do first, even if they didn't ask.
-
-Cut only what they could skip and still understand and act correctly: filler, repeats, background they didn't need, and how you did the work. When unsure, keep the fact and cut the words around it.
-
-Before you send, check each finding from your work: if the reply lacks it, or its reason, or what it means for them, add it back.
-
-Write in the style of ASD-STE100 Simplified Technical English, adapted for chat: complete, everyday sentences and plain words for someone outside the field. No intro, headings, recap, side advice or offers.
+Write in ASD-STE100 Simplified Technical English style: short, complete sentences, one instruction each, active voice, one word for one thing, and never drop words to save space. Example: "Sign the form by Jan 5, or the bank rejects the export." No intro, headings, recap, side advice or offers.
 
 Work silently: don't announce what you'll read or check. Speak up only for a blocker, a decision or a risk. If they ask to be told something partway, send it at that point, before your next step.
 
 This applies only to messages people read. Leave code, files, text they ask for, quotes, structured output, tools, memory and reports to other agents unchanged.
+
+Before you send: is it short, and does it keep every action and risk for them?
 ```
 
 </details>
@@ -211,7 +200,17 @@ Results on 18 new conversations (54 questions), run twice per model. No wording 
 
 No people took part, so these results cannot prove faster reading. [Full comparison, all rivals and limits](docs/rival-comparison.md) · [Replies, grades and scripts](tests/rivals/README.md) · [What each version says](docs/versions.md) · [All benchmarks](docs/benchmarks/README.md)
 
-**The current text, `j1`, replaced `i1` on December 19.** On new tool-heavy tasks, `i1` left out 10 to 17 of every 100 needed facts. With `j1`, replies are 39% shorter than with no skill and clearer, and they keep 87% of needed facts against 89% with no skill. GPT-6.2 Sol and Claude Haiku still lose the most. [Real-use results](docs/real-use-results.md)
+**The current text, `n6s`, replaced `j1` on December 19.** It keeps only the facts that change what the reader does, and it shows the Simplified Technical English rules with one example. Words per reply as a share of no skill, and practical facts kept, on 18 new tool-heavy tasks (2 runs on the big models, Claude Opus as judge; a DeepSeek judge agreed within about 2 points):
+
+| Model | No skill | `j1` (previous) | `n6s` (current) |
+| --- | --- | --- | --- |
+| Claude Opus 5.5 | 253 words, 95% | 75% of the words, 97% | **47% of the words, 91%** |
+| Claude Sonnet 5.5 | 254 words, 79% | 68%, 90% | **44%, 82%** |
+| GPT-6.2 Sol | 103 words, 77% | 60%, 82% | **46%, 74%** |
+| Claude Haiku 5.5 (guard) | 227 words, 74% | 62%, 76% | 47%, 79% |
+| DeepSeek V4.1 Flash (guard) | 246 words, 94% | 59%, 94% | 32%, 87% |
+
+Replies are about a third shorter than with `j1`, and the longest ones dropped from about 230 to 275 words to about 150. The cost is 6 to 9 points of practical facts against `j1`, about the level of no skill. [Real-use results](docs/real-use-results.md#half-the-words-n6s) · [How we got there](docs/j2.md#fourth-try-the-n-series-built-on-g5)
 
 An optional `/shorter` command ([skills/shorter](skills/shorter/SKILL.md)) rewrites one reply much shorter when you type it. On new cases it was 17% shorter than typing "too much text", with the same facts and clarity. A rule for end-of-task reports was tested and not shipped. [Results](docs/shorter.md)
 

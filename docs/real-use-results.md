@@ -174,6 +174,30 @@ On the two earlier fresh sets, `j1` kept 84.6% against 84.7% with no skill, and 
 
 **Decision: ship `j1`.** GPT-6.2 Sol, DeepSeek V4.1 Flash and Claude Opus each reviewed the data and voted to replace `i1` with `j1`. All three said it doesn't yet meet the goal of no lost facts on Sol and Haiku.
 
+## Half the words: `n6s`
+
+On December 19, `n6s` replaced `j1`. The owner's goal: every practical fact in the fewest, simplest words, so the reader can act fast with the least effort. Practical facts are what the reader must do, decide or watch for, deadlines, failures and risks that affect them, and exact commands. Each must-keep item in the test cases has a practical or detail label ([labels](../tests/realuse/practical-labels.json)).
+
+Fresh `held4` and `held5` tasks (18), 2 runs on Opus, Sonnet and Sol, 1 run on the guards. Words per reply as a share of no skill, and practical facts kept (Claude Opus judge):
+
+| Model | No skill | `j1` (previous) | `n6s` (current) |
+| --- | --- | --- | --- |
+| Claude Opus 5.5 | 253 words, 95% | 75% of the words, 97% | **47% of the words, 91%** |
+| Claude Sonnet 5.5 | 254 words, 79% | 68%, 90% | **44%, 82%** |
+| GPT-6.2 Sol | 103 words, 77% | 60%, 82% | **46%, 74%** |
+| Claude Haiku 5.5 (guard) | 227 words, 74% | 62%, 76% | 47%, 79% |
+| DeepSeek V4.1 Flash (guard) | 246 words, 94% | 59%, 94% | 32%, 87% |
+
+- A DeepSeek V4.1 Flash judge gave the same picture within about 2 points.
+- Clarity rose with `n6s` on Opus and Sonnet (4.78 and 4.56 out of 5, against 4.69 and 4.44 with `j1`) and stayed about the same on Sol.
+- Sentences are shorter: about 9 to 11 words, and 0% to 3% of them are over 20 words, against 3% to 9% with `j1`.
+- Wrong claims are a little higher than with `j1` on Sonnet (0.56 per task against 0.42). Opus and Sol are about the same.
+- A plain "Be brief." barely shortened Claude replies (73% to 86% of no skill) and lost facts.
+
+```
+node tests/realuse/score-practical.mjs n7-held4,n7-held5 off,g13,j1,n6s
+```
+
 ## Limits
 
 - One person, two days with SimplySay, on Windows, in T3 Code.

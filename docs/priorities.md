@@ -146,7 +146,21 @@ From now on, the keep lists in SimplySay and `/shorter` name practical facts onl
 - **A stats command for the person (idea, not planned yet).** A user-run command, such as `/simplysay-stats`, could read the host's local chat logs and show an estimate: words and reading minutes saved. The command must only read the chat history the host already keeps. It must never save its own logs, history or counts: it computes the numbers when run, shows them, and keeps nothing. This is separate from the owner's private developer logging. There is no "without the skill" copy of each reply, so the number is an estimate. Chosen baseline: the person's own replies from before they installed the skill. Fall back to the published benchmark ratio (for example, replies at about 44% of no-skill length) when there is too little history from before the install. A local script does the counting, so reading the history costs no model tokens: only the short result enters the chat. It must work with any agent: one small reader per host log format (Claude Code, Codex, OpenCode, Cursor, Gemini CLI and others), and a plain "not supported yet" for hosts whose logs it can't read. Reading time can use about 240 words per minute. Show reading saved first. Tokens can be a footnote at most, because the skill is about less reading, not cost. The command must run a local script, add no instruction text to every session, and send nothing off the computer.
 - **Shorten after the work, not during it.** `/shorter` works on a finished reply. The main skill could ask the agent to draft, then cut what fails the reader test before sending. Watch for longer response times.
 
+### Final state, December 19: `n6s` shipped
+
+`n6s` replaced `j1`. On the fresh `held4` + `held5` tasks, replies on Opus, Sonnet and Sol have 44% to 47% of no-skill words, against 60% to 75% with `j1`, so they meet the length target. They read more clearly and keep practical facts about at the no-skill level, 6 to 9 points below `j1`. [Details](j2.md#fourth-try-the-n-series-built-on-g5)
+
+Lessons:
+- A short text must keep "check files, logs and tools before you answer". Without it, Sonnet and Haiku answered without reading.
+- "Check each finding and add it back" lost facts. "Keep a fact if, without it, they would act differently" plus a short always-keep list worked best.
+- Naming ASD-STE100 next to the concrete rules cost nothing measurable. The name alone (`g5s`) did.
+- One run on 8 tasks swings about ±8 points, so decide only on 2-run confirm sets.
+
+Testing stopped after `n7`, a round aimed at the one clear gap (dated consequences), gained less than 3 points.
+
 ## Next steps
+
+0. Done: `n6s` shipped. Next is Phase 2: cut the instruction text of both skills to the fewest words that keep these results ([mvp.md](mvp.md)).
 
 1. Done: `g5` on fresh cases ([results](j2.md#third-try-the-earlier-short-text-g5)). `sv8` shipped as `/shorter` ([skill](../skills/shorter/SKILL.md)).
 2. Test `n1` (tune on `held6`, confirm on `held4` and `held5`) and a compact `/shorter` (tune on the practice cases, confirm on the fresh ones).
