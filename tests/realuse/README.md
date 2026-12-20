@@ -52,7 +52,7 @@ Round 2 (`sh2-*`) passed several skill arms to `branch.mjs` at once (`sv1,sv2,sv
 node tests/realuse/score-shorter.mjs sh3-fresh2,sh3-fresh3 j1plain,hand,sv8,sv9,sv10
 ```
 
-The neutral focus line (`sv8n`, used in copies outside Claude Code) ran on the same fresh cases as trials 21 and 22, tags `sn-fresh2` and `sn-fresh3`.
+The neutral focus line (`sv8n`) ran on the same fresh cases as trials 21 and 22, tags `sn-fresh2` and `sn-fresh3`. The texts without a focus line (`sva`, shipped, and `svb`) ran as trials 23 and 24 with `SHORTER_DELIVERY=real`, tags `sf-fresh2` and `sf-fresh3`.
 
 The report counts words over all turns of a conversation; [the results page](../../docs/shorter.md) gives words per reply.
 

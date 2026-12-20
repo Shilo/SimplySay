@@ -132,10 +132,31 @@ Test: the 7 fresh cases, 2 runs on Opus, Sonnet and Sol, Opus judge (tags `sn-fr
 | Claude Sonnet 5.5 | 46, 81% | 41, 79% | 39, 70% |
 | GPT-6.2 Sol | 14, 53% | 11, 46% | 15, 52% |
 
-`sv8n` is within noise on Opus and Sonnet, and 7 points lower on Sol. In Codex the other choice is a literal `$ARGUMENTS` that nothing fills in, so `sv8n` is used only where `$ARGUMENTS` does not work.
+`sv8n` is within noise on Opus and Sonnet, and 7 points lower on Sol. It shipped for a few hours in the folder copies, then the test below replaced it.
 
 ```
 node tests/realuse/score-practical.mjs sn-fresh2,sn-fresh3 j1plain,sv8,sv8n follow
+```
+
+## One text for every agent: no focus line
+
+December 20, 2026. Two texts were a risk, so we tested dropping the focus handling. Whatever the person types after the command reaches the agent anyway: Claude Code adds "ARGUMENTS: <words>" when the text has no `$ARGUMENTS`, and in Codex the words are part of the person's message.
+
+- `sva`: `sv8` with the focus line removed, and no other mention of focus.
+- `svb`: `sv8` with the focus line replaced by "If they typed words after the command, focus on those."
+
+Same 7 fresh cases, 2 runs on Opus, Sonnet (Claude Code) and Sol (Codex), Opus judge (tags `sf-fresh2`, `sf-fresh3`). Reply 2 has a focus, reply 3 has none. Each host got the command the way it really sends it (`SHORTER_DELIVERY=real` in `branch.mjs`). `sv8` kept `$ARGUMENTS` filled in, as its best case.
+
+| Model | `sv8` words, practical facts | `sva` | `svb` |
+| --- | --- | --- | --- |
+| Claude Opus 5.5 | 38, 84% | 35, 84% | 33, 81% |
+| Claude Sonnet 5.5 | 52, 82% | 47, 81% | 44, 77% |
+| GPT-6.2 Sol | 12, 45% | 11, 44% | 11, 45% |
+
+**Shipped: `sva`, one text in the plugin and in every folder copy.** It matches `sv8` within 1 point on every model, with about 10% fewer words. Wrong claims per task were 0.21, 0.29 and 0.71 with `sva` against 0.21, 0.14 and 0.64 with `sv8` (Opus, Sonnet, Sol). The largest gap is 2 claims in 14 tasks.
+
+```
+node tests/realuse/score-practical.mjs sf-fresh2,sf-fresh3 j1plain,sv8,sva,svb follow
 ```
 
 ## Released versions
@@ -144,4 +165,5 @@ Each released text is in the commit that shipped it. To see a past text, run `gi
 
 | Version | In use | Commit | Draft name in tests |
 | --- | --- | --- | --- |
-| `sv8` | December 19, 2026 to now | `34d4f13` | `sv8` in [tests/realuse/arms](../tests/realuse/arms/sv8.md) |
+| `sva` | December 20, 2026 to now | see `git log -- skills/shorter` | `sva` in [tests/realuse/arms](../tests/realuse/arms/sva.md) |
+| `sv8` | December 19 to 20, 2026 | `34d4f13` | `sv8` in [tests/realuse/arms](../tests/realuse/arms/sv8.md) |

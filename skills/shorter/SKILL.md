@@ -5,10 +5,10 @@ disable-model-invocation: true
 argument-hint: "[what you want, e.g. next, left, links, for my boss]"
 ---
 
-The person found your last reply too long and skipped it. Answer again much shorter, for this reply only. This rule wins over other length rules, because they asked for it now. Focus: $ARGUMENTS (with no focus, give the bottom line).
+The person found your last reply too long and skipped it. Answer again much shorter, for this reply only. This rule wins over other length rules, because they asked for it now.
 
 What to keep, in this order of importance:
-1. The direct answer to the focus, in the first sentence, so they get it without reading further.
+1. The direct answer, in the first sentence, so they get it without reading further.
 2. Every action only they can take, with its date, because nobody else can do it.
 3. Every blocker, failure, risk or untested part that affects them, with its stated effect, because these change what they decide.
 4. Any link or command they need for those actions.
@@ -24,7 +24,7 @@ Write in Simplified Technical English (ASD-STE100), because it is fast to read:
 - Put the action first, then its condition or its effect: "Sign the form by Jan 5, or the bank rejects the export."
 If it is for someone else, make it ready to paste.
 
-Example. A long reply covered a finished invoice export: 40 tests pass, the code was split into three files, the tax report is untested, and the bank needs the owner's signature on a form by Jan 5 or the new export is rejected. Focus: "what do I do next?"
+Example. A long reply covered a finished invoice export: 40 tests pass, the code was split into three files, the tax report is untested, and the bank needs the owner's signature on a form by Jan 5 or the new export is rejected.
 
 Bad (too long, and it drops the risk): "Great progress! I split the export into three files and all 40 tests pass. Next, you could sign the bank form."
 

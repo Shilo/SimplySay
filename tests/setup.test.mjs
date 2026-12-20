@@ -323,9 +323,8 @@ test('setup, repeated setup, update and removal work for every file route', asyn
 
 test('/shorter copies are signed, upgrade, skip edited or foreign copies, and remove cleanly', t => {
   const box = isolatedHome(t);
-  // Outside Claude Code nothing fills in $ARGUMENTS, so the copies name the typed words instead.
-  const shorter = readFileSync(join(stage, 'skills', 'shorter', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n')
-    .replace('Focus: $ARGUMENTS (with no focus, give the bottom line).', 'Focus: the words the person typed after the command (with no words, give the bottom line).');
+  // One text for every host: the copy is the package file plus its signature.
+  const shorter = readFileSync(join(stage, 'skills', 'shorter', 'SKILL.md'), 'utf8').replace(/\r\n/g, "\n");
   assert.ok(!shorter.includes('$ARGUMENTS'));
   box.write('# Another skill\n', '.agents/skills/other/SKILL.md');
   box.write('mine\n', '.claude/skills/shorter/SKILL.md');

@@ -104,7 +104,13 @@ async function invoke(input) {
 }
 
 const bodyOf = k => read('arms/' + k + '.md').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
-const slash = (k, arg) => k.startsWith('hand') ? (arg ? bodyOf(k) + ' My question: ' + arg : 'Still too long.') : '/shorter' + (arg ? ' ' + arg : '') + '\n\n<skill name="shorter">\n' + bodyOf(k).replaceAll('$ARGUMENTS', arg || '(none)') + '\n</skill>';
+// SHORTER_DELIVERY=real sends the command the way each host does. Claude Code: command tags, the body with
+// $ARGUMENTS filled in, or "ARGUMENTS: <words>" appended when the body has no $ARGUMENTS. Codex: "$shorter <words>"
+// with the skill body beside it. sv8 keeps $ARGUMENTS filled in on Codex too, as its best case.
+const realSlash = (k, arg) => { const body = bodyOf(k), uses = body.includes('$ARGUMENTS');
+  if (claude) return '<command-name>/shorter</command-name><command-args>' + (arg || '') + '</command-args>\n\n' + body.replaceAll('$ARGUMENTS', arg || '') + (!uses && arg ? '\n\nARGUMENTS: ' + arg : '');
+  return '$shorter' + (arg ? ' ' + arg : '') + '\n\n<skill name="shorter">\n' + body.replaceAll('$ARGUMENTS', arg || '') + '\n</skill>'; };
+const slash = (k, arg) => process.env.SHORTER_DELIVERY === 'real' && !k.startsWith('hand') ? realSlash(k, arg) : k.startsWith('hand') ? (arg ? bodyOf(k) + ' My question: ' + arg : 'Still too long.') : '/shorter' + (arg ? ' ' + arg : '') + '\n\n<skill name="shorter">\n' + bodyOf(k).replaceAll('$ARGUMENTS', arg || '(none)') + '\n</skill>';
 async function turn(result, ask, first) {
   const t0 = Date.now();
   const events = await invoke(ask);

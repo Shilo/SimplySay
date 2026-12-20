@@ -580,11 +580,6 @@ function skillFiles(name, target) {
     let text = readFileSync(join(folder, file), 'utf8').replace(/\r\n/g, '\n');
     if (!text.endsWith('\n')) text += '\n';
     if (file === 'LICENSE') return [file, text];
-    // Only Claude Code fills in $ARGUMENTS. Elsewhere the agent sees the typed words, so name them plainly.
-    if (file === 'SKILL.md' && text.includes('$ARGUMENTS')) {
-      text = text.replace('Focus: $ARGUMENTS (with no focus, give the bottom line).', 'Focus: the words the person typed after the command (with no words, give the bottom line).');
-      if (text.includes('$ARGUMENTS')) throw new Error(`Unexpected $ARGUMENTS in skills/${name}/SKILL.md`);
-    }
     if (file === 'SKILL.md' && name === 'simplysay-stats') text = statsSkill(target);
     if (file.endsWith('.md')) return [file, sign(text, '<!--', ' -->')];
     if (file.endsWith('.mjs')) return [file, sign(text, '//')];
