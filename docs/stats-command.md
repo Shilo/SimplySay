@@ -6,34 +6,31 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints a short conclusion, the two overall bars and a "Details" list. In Claude Code, the skill runs it with `--format md`: the headline and "Details" are bold, and the bars sit in a small code block so they line up. In a terminal (`--format text`, the default), it prints the same text without `**` and without the code fences. The owner liked the bars of the first template and wanted them simpler; a plain layout without bars, tried for one version, read worse. An example with made-up numbers:
+The script prints a short conclusion, the two overall bars and a "Details" list. In Claude Code, the skill runs it with `--format md`: the headline and "Details" are bold, and the bars sit in a small code block so they line up. In a terminal (`--format text`, the default), it prints the same text without `**` and without the code fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. Opus 5.5, GPT Sol 6.2 and DeepSeek 4.1 Flash each picked the same first line. An example with made-up numbers:
 
-**About 54% less to read with SimplySay** (likely 45–60%)  
+**54% fewer words per answer with SimplySay**  
 About 2–3 hours saved over 240 prompts, if you read every word.
 
-Words per answer
 ```text
 Before     ████████████████████  260
 SimplySay  █████████             120  54% less
 ```
 
 **Details**
-- By agent: Claude Code 50% less, Codex 63% less.
-- Compared with 2,600 answers without SimplySay, for the same agent,
-  model and kind of work.
-- Not counted: code blocks (5% of words before, 12% with), tool
-  output, subagents and 120 automated chats.
+- Likely range: 45–60% fewer words (estimate).
+- By agent: Claude Code 50% fewer, Codex 63% fewer.
+- Compared with 2,600 answers without SimplySay, from the same agent, model and kind of work.
+- Code blocks are not counted. They were 5% of words before and 12% with SimplySay.
 - Not read yet: OpenCode.
 
 Template rules:
 
-- "Words per answer" means all the words the agent wrote for one prompt, including its progress messages before the final reply. Code blocks, tool output and subagents are not counted.
-- The headline leads with the point estimate, which is also the percent on the SimplySay bar, and the 95% range follows in brackets ("likely 45–60%"). With no range to show (every chat gives the same number), "(estimate)" follows instead. When the range crosses zero, the headline is "No clear change in reading with SimplySay", followed by the range.
+- The first line names the measure. "Words per answer" means all the words the agent wrote for one prompt, including its progress messages before the final reply.
+- The headline is the point estimate, which is also the percent on the SimplySay bar. The 95% range is the first detail, marked "(estimate)", so the result always says it is an estimate (a fixed rule). With no range to show (every chat gives the same number), "(estimate)" follows the headline instead. When the range crosses zero, the headline is "No clear change in words per answer with SimplySay".
 - The "Before" bar is 20 cells. The "SimplySay" bar is round(20 × with ÷ before) cells, at least 1. Numbers are right-aligned. Without UTF-8, the bars use `#` and the dashes are `-`.
 - The time line shows only when the saving is clear, and not when most words are in Chinese, Japanese, Thai or similar scripts: the reading rates are for English.
-- "Replies were already changing before SimplySay, so treat this with care." follows the time when the placebo check below finds a clear change.
-- Each detail line shows only when it applies. "By agent" needs two or more agents: at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "Not read yet" names another agent only when its chat folder exists. "Older Codex chats not read: needs Node 22.15 or later." shows on older Node.
-- Text wraps at 72 characters; a wrapped detail line is indented, which Markdown reads as the same list item.
+- Each detail line shows only when it applies. "By agent" needs two or more agents: at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. The code line needs code on both sides. "Not read yet" names another agent only when its chat folder exists. Warnings are detail lines: "Replies were already changing before SimplySay, so treat this with care." (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md, which the logs do not show." and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later."
+- Not shown, but still applied: tool output, subagents, automated chats and prompts with nothing similar to compare are left out of the numbers. This page describes them.
 - No "Since <date>": it looked like the install date. No "Local only": the command text and the README say it.
 - Below 20 matched prompts in 5 chats: "Not enough data yet for a SimplySay estimate." and "So far: N comparable prompts in M chats with SimplySay. It needs 20 prompts in 5 chats."
 
@@ -114,7 +111,7 @@ A chat counts as "with SimplySay" only by evidence in the log, not by date:
 
 A SimplySay text is found by the first line of every released text (see [versions](versions.md)), plus the first line of the text in this package, so a new release is found without a code change.
 
-Left out: subagent chats; automated chats, which the result counts (SDK and `claude -p` runs, `codex exec` runs, and chats whose working folder is inside a system temp folder: `os.tmpdir()`, `TMPDIR`, `TEMP`, `TMP`, `%LOCALAPPDATA%\\Temp`, `%SystemRoot%\\Temp`, `/tmp`, `/var/tmp`, `/private/tmp`, `/var/folders`, `/private/var/folders`, `/dev/shm`); and prompts that are not from the person (tool results, compaction summaries, command output). Resumed Claude Code sessions copy old rows into a new file, so rows are counted once by their id.
+Left out: subagent chats; automated chats, which the result counts (SDK and `claude -p` runs, `codex exec` runs, and chats whose working folder is inside a standard system temp folder: `<home>\AppData\Local\Temp`, `C:\Windows\Temp`, `/tmp`, `/var/tmp`, `/private/tmp`, `/var/folders`, `/private/var/folders`, `/dev/shm`. The list never comes from `TMP`, `TEMP`, `TMPDIR` or `os.tmpdir()`: those belong to the process that runs the command, and one run with `TMP` set to a project folder moved thousands of chats into "automated" and changed the percent. A custom temp folder elsewhere is not found); and prompts that are not from the person (tool results, compaction summaries, command output). Resumed Claude Code sessions copy old rows into a new file, so rows are counted once by their id.
 
 Known blind spots:
 
