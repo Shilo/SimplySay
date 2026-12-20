@@ -2243,7 +2243,7 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
   if (late.length) notes.push(`${list(late)} ${late.length === 1 ? 'has' : 'have'} too many chats to read in time`);
   if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.15 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
-  if (capped.length) notes.push(`Read only the newest ${Math.round(budget / 2 ** 30)} GB of ${list(capped.map(shown))} chats; run with --all for every chat`);
+  if (capped.length) notes.push(`Read the newest ${Math.round(budget / 2 ** 30)} GB of ${list(capped.map(shown))} chats. Run with --all to read everything.`);
   walUnread = walUnread.filter(agent => !leftNames.includes(agent));
   if (walUnread.length) notes.push(`Newest ${list(walUnread)} changes are read after the agent closes`);
   if (receiptDamaged) notes.push('Setup record damaged, so install times were not used');
@@ -2351,12 +2351,13 @@ export async function main(args = process.argv.slice(2)) {
   // Also when run as "simplysay stats": a failure gives one short line, never a raw error.
   if (all && days) throw Object.assign(new Error(usage), { usage: true });
   try {
-    // By default only files changed in the last DEFAULT_DAYS days are read, up to BUDGET bytes per agent. If that
-    // window gives no result (SimplySay in use longer than the window leaves no baseline in it), everything is read.
+    // By default only the last DEFAULT_DAYS days are read, up to BUDGET bytes per agent. Everything is read instead
+    // when that window gives no result, or when a baseline could reach past it (see windowShort).
     const budget = all ? Infinity : BUDGET;
-    let found = await collect({ days: all ? undefined : days ?? DEFAULT_DAYS, budget });
+    const now = Date.now();
+    let found = await collect({ days: all ? undefined : days ?? DEFAULT_DAYS, budget, now });
     let summary = summarize(found.turns);
-    if (!all && !days && !enoughData(summary)) { found = await collect({ budget }); summary = summarize(found.turns); }
+    if (!all && !days && windowShort(found.turns, summary, now - DEFAULT_DAYS * DAY)) { found = await collect({ budget, now }); summary = summarize(found.turns); }
     return render({ ...found, days, budget }, summary, { format });
   } catch (error) {
     if (process.env.SIMPLYSAY_STATS_DEBUG === '1') process.stderr.write(`simplysay-stats: ${error?.stack ?? error}\n`);
@@ -2366,8 +2367,22 @@ export async function main(args = process.argv.slice(2)) {
 }
 // The default window and byte budget. On one real history, 45 days gave the same result as reading everything, so 60
 // leaves a margin; --all reads everything.
-export const DEFAULT_DAYS = 60;
-export const BUDGET = 10 * 2 ** 30;
+export const DEFAULT_DAYS = 45;
+export const BUDGET = 30 * 2 ** 30;
+// True when the default window may change the result, so everything must be read: no result, or a group with prompts
+// with SimplySay whose baseline window (30 days before its first such prompt) starts before the window, or a group with
+// enough such prompts that has fewer than 30 baseline prompts, which older prompts could fill.
+export function windowShort(turns, summary, since) {
+  if (!enoughData(summary)) return true;
+  const groups = new Map();
+  for (const turn of turns) {
+    const key = [turn.client ?? turn.host, turn.model, workKind(turn.tools)].join('|');
+    if (!groups.has(key)) groups.set(key, { first: Infinity, on: 0, off: 0 });
+    const group = groups.get(key);
+    if (turn.on) { group.on++; group.first = Math.min(group.first, turn.at); } else group.off++;
+  }
+  return [...groups.values()].some(group => group.on && (group.first - WINDOW_DAYS * DAY < since || (group.on >= MIN_GROUP_WITH && group.off < BASE_TARGET)));
+}
 const enoughData = summary => !!summary.overall && summary.overall.count >= MIN_WITH && summary.overall.sessions >= MIN_SESSIONS;
 const FAILED = 'The chat history could not be read. Run the command again with --debug for details.';
 

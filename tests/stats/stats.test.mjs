@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BUDGET, DEFAULT_DAYS, settle, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { BUDGET, DEFAULT_DAYS, windowShort, settle, canReadZstd, sqliteUsable, extractCodexZst, extractCodexZstHead, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -2295,9 +2295,28 @@ test('A byte budget reads the newest files only and names the agent', async () =
     assert.deepEqual(some.capped, ['Claude Code']);
     assert.equal(some.turns.length, 4);
     assert.ok(some.turns.every(turn => turn.at >= Math.min(...all.turns.map(turn => turn.at))));
-    assert.match(render({ ...some, budget: BUDGET }, summarize(some.turns), { format: 'md' }), /- \*Read only the newest 10 GB of Claude chats; run with --all for every chat\*$/);
-    assert.equal(DEFAULT_DAYS, 60);
+    assert.match(render({ ...some, budget: BUDGET }, summarize(some.turns), { format: 'md' }), /- \*Read the newest 30 GB of Claude chats\. Run with --all to read everything\.\*$/);
+    assert.equal(DEFAULT_DAYS, 45);
   } finally { b.done(); }
+});
+
+test('The default window falls back to a full read when a baseline could reach past it', () => {
+  const now = day + 100 * 864e5, since = now - 45 * 864e5;
+  const result = { overall: { count: 20, sessions: 5 } };
+  const turn = (on, at, model = 'm') => ({ host: 'Codex', model, tools: 0, on, at });
+  const offs = (n, at, model) => Array.from({ length: n }, (_, i) => turn(false, at - i * 60e3, model));
+  const ons = (n, at, model) => Array.from({ length: n }, (_, i) => turn(true, at + i * 60e3, model));
+  // SimplySay from 10 days ago, 30 baseline prompts in the window: the window is enough.
+  assert.equal(windowShort([...offs(30, now - 12 * 864e5), ...ons(20, now - 10 * 864e5)], result, since), false);
+  // No result: read everything.
+  assert.equal(windowShort([...offs(30, now - 12 * 864e5), ...ons(20, now - 10 * 864e5)], { overall: null }, since), true);
+  // SimplySay from 20 days ago: its baseline window starts 50 days ago, before the window.
+  assert.equal(windowShort([...offs(30, now - 22 * 864e5), ...ons(20, now - 20 * 864e5)], result, since), true);
+  // Only 29 baseline prompts: older ones could fill it.
+  assert.equal(windowShort([...offs(29, now - 12 * 864e5), ...ons(20, now - 10 * 864e5)], result, since), true);
+  // A group with fewer than 5 prompts with SimplySay needs no more baseline, but its first prompt still counts.
+  assert.equal(windowShort([...offs(30, now - 12 * 864e5), ...ons(20, now - 10 * 864e5), ...ons(4, now - 5 * 864e5, 'n')], result, since), false);
+  assert.equal(windowShort([...offs(30, now - 12 * 864e5), ...ons(20, now - 10 * 864e5), ...ons(4, now - 20 * 864e5, 'n')], result, since), true);
 });
 
 test('A home with only the folders setup writes lists no agents', async () => {
