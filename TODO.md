@@ -11,7 +11,13 @@
   - A second try (`j3`, tuned on `held6`, confirmed on `held5`) cut 10% to 12% on its tuning set but only 2% to 7% on `held5`, with fewer facts. `j1` stays. [Results](docs/j2.md#second-try-j3).
 - [x] Ship `/shorter` with `sv8` (owner's choice, December 19).
 - [x] Setup installs `/shorter` and `/simplysay-stats` for every agent it supports (December 20). Next: test skills folders for Antigravity, Grok and Cline, then add them.
-- [ ] Test `/shorter` and `/simplysay-stats` in a real session of Antigravity, Grok and Cline. They load the shared `~/.agents/skills` copy (Cline: `~/.cline/skills`) but are untested. Also check that Cursor and Devin list each skill once.
+- [ ] Test `/shorter`, `/expand` and `/simplysay-stats` in a real session of Antigravity, Grok and Cline. They load the shared `~/.agents/skills` copy (Cline: `~/.cline/skills`) but are untested. Also check that Cursor and Devin list each skill once.
+
+**One-reply expansion, December 20, 2026.** [Paired tests](docs/expand.md) covered four prompts per model, once per condition. `/expand` reconstructs an answer from available context. It cannot recover an unwritten draft.
+
+- [ ] Repeat the comparison on fresh prompts with GPT-6.2 Sol medium, Opus 5.5 medium and DeepSeek V4.1 Flash low. Compare facts and depth with the normal answer. Opus sometimes added unsupported claims or more than doubled the length. Flash omitted weak validators in the ETag example.
+- [ ] Test focused requests such as `/expand why` with and without SimplySay. Check that only the last reply is expanded, the next reply returns to normal and drafts add no promises.
+- [ ] Run a full DeepSeek session through OpenCode’s `/skills` menu. In 2.2.6, select `expand` to insert `@expand`. Bare `/expand` did not match a command. The menu test verified delivery only, and the final model comparisons supplied the skill text directly.
 
 **Stats and badge, December 20, 2026.**
 
