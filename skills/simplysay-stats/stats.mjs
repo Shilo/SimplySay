@@ -822,10 +822,10 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
       `SimplySay  ${cell.repeat(withCells).padEnd(barWidth)}  ${number(withWords).padStart(width)}  ${change(overall.percent)}`];
 
     if (ranged) {
-      // The range is an estimate of where the true saving lies, so the result stays labelled as an estimate.
-      if (lo >= 1) details.push(`Likely range: ${lo}${dash}${hi}%.`);
-      else if (hi <= -1) details.push(`Likely range: ${-hi}${dash}${-lo}% more.`);
-      else details.push(`Likely range: ${lo < 0 ? `${-lo}% more` : 'no change'} to ${hi}% fewer.`);
+      // "Likely between" labels the result as an estimate.
+      if (lo >= 1) details.push(`The true saving is likely between ${lo}% and ${hi}% fewer words.`);
+      else if (hi <= -1) details.push(`The true change is likely between ${-hi}% and ${-lo}% more words.`);
+      else details.push(`The true change is likely between ${lo < 0 ? `${-lo}% more` : 'no change'} and ${hi}% fewer words.`);
     }
     // One entry per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
     if (summary.hosts.length > 1) {
@@ -838,7 +838,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
         const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      details.push(rows.map(host => `${host.host}: ${host.count >= MIN_WITH ? fewer(host.percent) : 'too few prompts yet'}.`).join(' '));
+      for (const host of rows) details.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : Math.round(host.percent) === 0 ? 'about the same' : `${fewer(host.percent)} words`}.`);
     }
     details.push(`Compared with ${number(withoutCount)} similar answer${Math.round(withoutCount) === 1 ? '' : 's'} before SimplySay.`);
     if (overall.withoutCode > 0 && overall.withCode > 0) {
