@@ -1,1 +1,26 @@
-{"private":true,"type":"module","scripts":{"build":"node build.mjs","record":"node record.mjs"},"dependencies":{"@fontsource-variable/inter":"^5.3.2","esbuild":"^0.28.2","github-slugger":"^2.0.0","lucide":"^1.94.0","marked":"^18.4.2","sanitize-html":"^2.19.0"},"devDependencies":{"prettier":"^3.10.3"}}
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "record": "node record.mjs",
+    "check:locales": "whisper-i18n check"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "esbuild": "^0.28.2",
+    "github-slugger": "^2.0.0",
+    "lucide": "^1.94.0",
+    "marked": "^18.4.2",
+    "sanitize-html": "^2.19.0",
+    "whisper-i18n": "^3.1.1"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  },
+  "whisper-i18n": {
+    "locales": "locales",
+    "source": "en",
+    "usage": "app.js"
+  }
+}
