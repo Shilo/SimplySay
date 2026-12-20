@@ -290,16 +290,30 @@ const has = (bytes, text) => bytes.indexOf(text) !== -1;
 // Inside JSON strings quotes are escaped, so these exact pieces only match the log's own structure.
 // Returns 'parse', 'tool' (a tool call: only that fact is needed), 'need' (judge the whole line) or nothing (skip).
 // Claude Code writes one content block per row, and the block type sits near the start of the row.
+// One pass finds every "type":"<value>" in the bytes; has(bytes, '"type":"x"') is true exactly when x is among them.
+const TYPE_KEY = Buffer.from('"type":"');
+const TYPE_BITS = { tool_result: 1, text: 2, tool_use: 4, user: 8, assistant: 16, attachment: 32 };
+const typeBits = bytes => {
+  let bits = 0;
+  for (let at = bytes.indexOf(TYPE_KEY); at !== -1; at = bytes.indexOf(TYPE_KEY, at + 1)) {
+    const start = at + 8;
+    const end = bytes.indexOf(34, start); // the closing quote
+    if (end === -1) break;
+    if (end - start <= 11) bits |= TYPE_BITS[bytes.toString('latin1', start, end)] ?? 0;
+  }
+  return bits;
+};
 function claudeKind(bytes, whole) {
+  const bits = typeBits(bytes);
   if (!whole) {
-    if (has(bytes, '"type":"tool_result"')) return undefined;
-    if (has(bytes, '"type":"text"')) return 'need';
-    if (has(bytes, '"type":"tool_use"')) return 'tool';
+    if (bits & 1) return undefined;
+    if (bits & 2) return 'need';
+    if (bits & 4) return 'tool';
     return 'need';
   }
-  if (has(bytes, '"type":"user"')) return has(bytes, '"type":"tool_result"') ? undefined : 'parse';
-  if (has(bytes, '"type":"assistant"')) return has(bytes, '"type":"text"') ? 'parse' : has(bytes, '"type":"tool_use"') ? 'tool' : undefined;
-  if (has(bytes, '"type":"attachment"') && has(bytes, 'SessionStart')) return 'parse';
+  if (bits & 8) return bits & 1 ? undefined : 'parse';
+  if (bits & 16) return bits & 2 ? 'parse' : bits & 4 ? 'tool' : undefined;
+  if (bits & 32 && has(bytes, 'SessionStart')) return 'parse';
 }
 // The payload type of a Codex row, read from the bytes when it comes first, as Codex writes it.
 function codexPayloadType(head) {
