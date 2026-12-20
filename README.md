@@ -140,7 +140,7 @@ More ways to install are in the [setup guide](docs/install.md).
 | `/simplysay-stats` | You see how much less you read, and the time you saved. |
 
 - In Codex, type `$` in place of `/`.
-- Stats needs chats from before SimplySay, and at least 5 chats after it. Your chats stay on your computer.
+- Stats reads the chat history your agents keep on this computer ([which agents](docs/stats-command.md#how-it-finds-the-replies)). It needs chats from before SimplySay, and at least 5 chats after it. Your chats stay on your computer.
 
 [`/shorter` results](docs/shorter.md) · [How stats works](docs/stats-command.md)
 

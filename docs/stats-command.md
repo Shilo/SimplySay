@@ -320,7 +320,7 @@ Not changed:
 - A change in the kind of work over time: no comparison of averages can remove it. The result says it is an estimate and that different work changes the numbers.
 - A Codex fork made before its parent turned SimplySay on: the instructions message comes at the start of a thread, before any fork point.
 - A prompt that starts with a lowercase tag such as `<my-widget>`, and real work in a system temp folder: rare, and the general rules for host text and test runs are worth more.
-- Other Claude Code or Codex profiles: only the active `CLAUDE_CONFIG_DIR` and `CODEX_HOME` can be known.
+- Other Codex profiles: only the active `CODEX_HOME` can be known. (Claude Code profiles are read since review 4: `CLAUDE_CONFIG_DIR` and every `~/.claude*` folder with `projects`.)
 
 ## Third review by GPT Sol 6.2
 
