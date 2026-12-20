@@ -588,11 +588,13 @@ function settle(out, candidates, windows) {
     let events = null;
     try { events = typeof chat.events === 'function' ? chat.events() : chat.events; } catch (error) { debug(chat.session, error); }
     if (!Array.isArray(events)) { out.skipped++; continue; }
-    // Install times decide from the chat's start. A chat whose prompts, or last change, fall on the other side of an
-    // install or removal had SimplySay for only part of it, so it is unknown.
+    // Install times decide from the chat's start. A chat with an install or removal after its start and up to its last
+    // event or last change (replies included) had SimplySay for only part of it, so it is unknown. This also catches a
+    // chat that spans a whole install and removal with no prompt inside.
     if (decision.estimated) {
-      const times = [chat.end, ...events.filter(event => event.k === 'prompt').map(event => event.at)].filter(Number.isFinite);
-      if (times.some(at => decideOn({ windows, at }).on !== decision.on)) { out.notSplit = true; continue; }
+      const last = Math.max(...[chat.end, ...events.map(event => event.at)].filter(Number.isFinite), chat.at);
+      const edges = (windows?.periods ?? []).flatMap(period => [period.from, period.to]).filter(Number.isFinite);
+      if (edges.some(edge => edge > chat.at && edge <= last)) { out.notSplit = true; continue; }
     }
     out.chats.push({ session: chat.session, client: chat.client, cwd: chat.cwd ?? null, events, decision });
   }
@@ -1248,7 +1250,7 @@ export function readAntigravity({ home, since, windows }) {
     let rows;
     try { rows = readText(file).split('\n').filter(line => line.trim()).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean); } catch (error) { debug(file, error); out.skipped++; continue; }
     const first = rows.find(row => row.type === 'USER_INPUT');
-    candidates.push({ session: `antigravity:${id}`, at: Date.parse(first?.created_at ?? rows[0]?.created_at), recorded: undefined,
+    candidates.push({ session: `antigravity:${id}`, at: Date.parse(first?.created_at ?? rows[0]?.created_at), end: Math.max(...rows.map(row => Date.parse(row?.created_at)).filter(Number.isFinite)), recorded: undefined,
       events: () => {
         const events = [];
         for (const row of rows) {
@@ -1291,7 +1293,7 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
     if (!chat || chat.version !== 1 || !Array.isArray(chat.messages)) { out.skipped++; continue; }
     if (chat.agent && chat.agent !== 'lead') continue;
     const times = chat.messages.map(message => Number(message?.ts)).filter(Number.isFinite);
-    candidates.push({ session: `cline:${basename(folder)}`, client: 'v4', at: times[0] ?? fileTime(file).mtime,
+    candidates.push({ session: `cline:${basename(folder)}`, client: 'v4', at: times[0] ?? fileTime(file).mtime, end: Math.max(times.at(-1) ?? -Infinity, fileTime(file).mtime),
       recorded: holdsSimplySay(chat.system_prompt, list) ? true : undefined, mayMiss: true,
       events: () => {
         const events = [];
@@ -1325,7 +1327,7 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
       if (!(fileTime(file).mtime >= since)) continue;
       const rows = readJson(file);
       if (!Array.isArray(rows)) { out.skipped++; continue; }
-      candidates.push({ session: `cline:${basename(folder)}`, client: 'legacy', at: Number(rows[0]?.ts), recorded: undefined,
+      candidates.push({ session: `cline:${basename(folder)}`, client: 'legacy', at: Number(rows[0]?.ts), end: Number(rows.at(-1)?.ts), recorded: undefined,
         events: () => {
           const events = [];
           rows.forEach((row, index) => {
@@ -1369,7 +1371,7 @@ export function readKiro({ file, Database, since, roots, windows }) {
       const times = history.map(entry => Date.parse(entry?.user?.timestamp)).filter(Number.isFinite);
       if (!(Math.max(...times) >= since)) continue;
       if (insideAny(String(row.key), roots)) { candidates.push({ automated: true }); continue; }
-      candidates.push({ session: `kiro:${row.key}:${state.conversation_id ?? ''}`, at: times[0], cwd: String(row.key), recorded: undefined,
+      candidates.push({ session: `kiro:${row.key}:${state.conversation_id ?? ''}`, at: times[0], end: Math.max(...times), cwd: String(row.key), recorded: undefined,
         events: () => {
           const events = [];
           if (typeof state.model === 'string') events.push({ k: 'model', model: state.model });
@@ -1430,14 +1432,18 @@ if (!isMainThread && workerData?.flag === OTHERS_FLAG) {
     let result;
     const slow = workerData.options.faults?.slow; // test fault: this agent takes this long
     if (slow?.name === name) { const until = Date.now() + slow.ms; while (Date.now() < until) { /* busy */ } }
+    if (workerData.options.faults?.crashOn === name) process.exit(1); // test fault: reading this agent kills the thread
     try { result = (await readers).get(name)(); } catch (error) { debug(name, error); result = { ...newResult(), problem: 'unreadable data' }; }
     parentPort.postMessage({ name, result });
   });
+  parentPort.postMessage({ ready: true }); // the thread runs: from now on, a crash is the agent's
 }
 // The other agents are read in up to 3 threads of their own, one agent at a time each, while the workers read Claude
 // Code and Codex; the largest stores go first. wait() gives what has come by the deadline, counted from the start, or
 // at once if Claude Code and Codex took longer: an agent not read by then is named "took too long" rather than making
-// the run slow. An agent whose thread crashed, or every agent if no thread can start, is read here.
+// the run slow. A thread that stops while reading an agent is replaced, and that agent is tried once more in the new
+// thread, under the same deadline; if it stops the thread again, the agent is "unreadable data". Only when threads
+// cannot run at all (one fails to start, or stops before it is ready) are the agents read here, in the main thread.
 export const OTHERS_DEADLINE = 4000;
 const OTHER_NAMES = ['OpenCode', 'Cursor', 'Gemini CLI', 'Copilot', 'Grok', 'Antigravity', 'Cline', 'Kiro'];
 function readOthersAside(options, deadline = OTHERS_DEADLINE) {
@@ -1445,6 +1451,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   const queue = [...OTHER_NAMES];
   const results = {}, here = [], workers = new Set();
   let finished = null, release = () => {}, broken = false;
+  const retried = new Set();
   const stop = late => { if (finished) return; finished = { late }; for (const worker of workers) worker.terminate().catch(() => {}); release(); };
   const settled = () => !queue.length && Object.keys(results).length + here.length === OTHER_NAMES.length;
   const start = () => {
@@ -1452,17 +1459,25 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
     let worker;
     try { worker = new Worker(new URL(import.meta.url), { workerData: { flag: OTHERS_FLAG, options } }); } catch (error) { debug('other agents threads', error); broken = true; here.push(...queue.splice(0)); return; }
     workers.add(worker);
-    let current = null;
+    let current = null, ready = false;
     const next = () => { current = queue.shift() ?? null; if (current) worker.postMessage({ name: current }); else { workers.delete(worker); worker.terminate().catch(() => {}); } };
-    worker.on('message', ({ name, result }) => { results[name] = result; if (settled()) stop(false); else next(); });
-    worker.on('error', error => {
-      debug(`other agents thread stopped while reading ${current}`, error);
+    const lost = error => {
+      if (finished || !workers.has(worker)) return;
+      debug(`other agents thread stopped${current ? ` while reading ${current}` : ''}`, error);
       workers.delete(worker);
-      if (current) here.push(current);
+      if (!ready) { broken = true; here.push(...queue.splice(0)); } // threads cannot run here
+      else if (current && retried.has(current)) results[current] = { ...newResult(), problem: 'unreadable data' };
+      else if (current) { retried.add(current); queue.unshift(current); }
       current = null;
-      if (settled()) stop(false); else start(); // a new thread for the rest
+      if (settled()) stop(false); else if (!broken) start(); // a new thread for the rest
+    };
+    worker.on('message', message => {
+      if (message?.ready) { ready = true; next(); return; }
+      results[message.name] = message.result;
+      if (settled()) stop(false); else next();
     });
-    next();
+    worker.on('error', lost);
+    worker.on('exit', code => lost(new Error(`exit ${code}`)));
   };
   for (let i = 0; i < 3; i++) start();
   if (settled()) stop(false);
@@ -1698,7 +1713,9 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const storeOutside = { Cline: [othersOptions.paths.clineSessions, ...othersOptions.paths.clineLegacy], Cursor: [cursorIde], OpenCode: [openCodeDb] };
   const hasStore = name => unsupported.includes(name) || (storeOutside[name] ?? []).some(path => path && existsSync(path));
   if (othersLate) for (const name of present) if (!others[name] && hasStore(name)) late.push(name); // only agents with a store
-  for (const [name, result] of Object.entries(others)) {
+  const fixed = name => { const i = OTHER_NAMES.indexOf(name); return i < 0 ? 99 : i; };
+  // Threads finish in any order; the results are used in a fixed order, so the same logs always give the same range.
+  for (const [name, result] of Object.entries(others).sort(([x], [y]) => fixed(x) - fixed(y))) {
     if (result.found && !read.includes(name)) read.push(name);
     if (result.problem) problems.push([name, result.problem]);
     if (result.walUnread) walUnread.push(name);
@@ -1950,7 +1967,14 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
 
   // Notes, in one italic line each. Agents left out entirely are listed once, in "Not included".
   const notes = [];
-  const left = [...new Set([...notSplit, ...unsupported, ...sqliteMissing, ...problems.map(([agent]) => agent), ...late])];
+  // With a result: every agent found that adds no matched prompt to it, whatever the reason. Agents that add some are
+  // not listed, even when some of their chats could not be split. Without a result, only agents left out for a reason
+  // are listed, because no agent has added anything yet.
+  const contributing = new Set((summary.hosts ?? []).filter(host => host.count > 0).map(host => host.host));
+  const rank = name => { const i = ['Claude Code', 'Codex', ...OTHER_NAMES].indexOf(name); return i < 0 ? 99 : i; };
+  const leftNames = [...new Set([...(enough ? read : []), ...notSplit, ...unsupported, ...sqliteMissing, ...problems.map(([agent]) => agent), ...late])]
+    .filter(agent => !enough || !contributing.has(agent)).sort((x, y) => rank(x) - rank(y));
+  const left = leftNames.map(shown);
   if (left.length) notes.push(`Not included: ${left.join(', ')}`);
   if (summary.changing) notes.push('Replies were already changing before SimplySay, so treat this with care');
   const notCounted = [];
@@ -1958,14 +1982,14 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
   if (badTimes) notCounted.push(`${bold(number(badTimes))} ${badTimes === 1 ? 'prompt' : 'prompts'} with a missing or future time`);
   if (notCounted.length) notes.push(`Not counted: ${list(notCounted)}`);
   // Agents already in "Not included" need no other note about what was not read.
-  const skippedParts = skipped ? skipped.filter(([agent]) => !left.includes(agent)).map(([agent, count, unit]) => `${bold(number(count))} ${shown(agent)} ${unit}${count === 1 ? '' : 's'}`) : failed ? [`${bold(number(failed))} ${failed === 1 ? 'file' : 'files'}`] : [];
+  const skippedParts = skipped ? skipped.filter(([agent]) => !leftNames.includes(agent)).map(([agent, count, unit]) => `${bold(number(count))} ${shown(agent)} ${unit}${count === 1 ? '' : 's'}`) : failed ? [`${bold(number(failed))} ${failed === 1 ? 'file' : 'files'}`] : [];
   if (skippedParts.length) notes.push(`Skipped: ${list(skippedParts)} that could not be read`);
   const locked = problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent);
   if (locked.length) notes.push(`${list(locked)} ${locked.length === 1 ? 'was' : 'were'} busy; try again later`);
   if (late.length) notes.push(`${list(late)} took too long; try again later`);
   if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.13 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
-  walUnread = walUnread.filter(agent => !left.includes(agent));
+  walUnread = walUnread.filter(agent => !leftNames.includes(agent));
   if (walUnread.length) notes.push(`Newest ${list(walUnread)} changes are read after the agent closes`);
   if (receiptDamaged) notes.push('Setup record damaged, so install times were not used');
   const notesBullets = notes.map(note);
@@ -2014,7 +2038,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     if (clear && english && saving) {
       const fun = timeComparison(shownMinutes(minutes));
       timeBlock = [bold('Time saved'), `${bold(time)}${bracket(overall, false) ? '' : ' (estimate)'}`, ...(fun ? [fun] : [])];
-    } else if (clear && english && saved < 0 && remaining > 100) timeBlock = [bold('Extra reading'), bold(time)]; // never under "Time saved", which would read as a saving
+    } else if (clear && english && saved < 0 && remaining > 100) timeBlock = [bold('Extra reading'), `${bold(time)}${bracket(overall, false) ? '' : ' (estimate)'}`]; // never under "Time saved", which would read as a saving
     // One line per agent with 2 or more agents, most prompts with SimplySay first, at most 5 (the rest merge into
     // "Other agents", which shows no range).
     if (summary.hosts.length > 1) {

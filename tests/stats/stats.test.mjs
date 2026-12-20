@@ -195,7 +195,7 @@ test('Messages for no history, no SimplySay chats, nothing to compare and more r
     assert.doesNotMatch(nothing, /saved|%/);
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 30, 20));
     const more = await report(b.home);
-    assert.match(more, /^\[█{40}\]\n\n200% reading time \(estimate\)\n\nExtra reading\n- 2 minutes\n\n/); // the bar is capped at full
+    assert.match(more, /^\[█{40}\]\n\n200% reading time \(estimate\)\n\nExtra reading\n- 2 minutes \(estimate\)\n\n/); // the bar is capped at full
     assert.doesNotMatch(more, /saved/);
   } finally { b.done(); }
 });
@@ -324,7 +324,7 @@ test('A very long line and a large history are handled', async () => {
 test('Odd results read plainly: no Infinity, no "0% less", and nothing to compare', async () => {
   const found = { read: ['Codex'], unsupported: [] };
   const turns = (on, count, read) => many(count, () => turn('Codex', on, read));
-  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^\[█{40}\]\n\nMore reading time \(estimate\)\n\nExtra reading\n- 2 minutes\n\n/);
+  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^\[█{40}\]\n\nMore reading time \(estimate\)\n\nExtra reading\n- 2 minutes \(estimate\)\n\n/);
   assert.match(render(found, summarize([...turns(false, 20, 100), ...turns(true, 20, 100)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
   assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 0)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
   const nothing = render(found, summarize(turns(true, 20, 30)));
@@ -839,7 +839,7 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.equal(found.turns[0].tools, 1);
     const text = render(found, summary, { unicode: true });
     assert.match(text, /\n\n40% reading time/);
-    assert.match(text, /\n- Not included: OpenCode(\n|$)/);
+    assert.doesNotMatch(text, /Not included/); // OpenCode adds matched prompts, so it is not left out
     // A SimplySay plugin can add its text without a record, so recorded texts without the marker no longer prove "off".
     mkdirSync(join(b.home, '.config', 'opencode', 'plugins'), { recursive: true });
     writeFileSync(join(b.home, '.config', 'opencode', 'plugins', 'simplysay.js'), '// plugin');
@@ -1457,7 +1457,7 @@ test('Review 4, item 10 and 11: SQLite stores are read without creating files; a
     const broken = readKiro({ file, Database, since: -Infinity, roots: [], windows });
     assert.equal(broken.problem, 'database unreadable');
     const text = render({ read: [], unsupported: [], problems: [['Kiro', 'database locked']], late: ['Cursor'] }, summarize([]), { unicode: true });
-    assert.match(text, /- Not included: Kiro, Cursor\n- Kiro was busy; try again later\n- Cursor took too long; try again later/);
+    assert.match(text, /- Not included: Cursor, Kiro\n- Kiro was busy; try again later\n- Cursor took too long; try again later/);
   } finally { b.done(); }
 });
 
@@ -1575,7 +1575,7 @@ test('Faults: locked or busy SQLite is still read without waiting long, and a st
     class Busy { constructor() { throw new Error('database is locked'); } }
     assert.equal(readKiro({ file, Database: Busy, since: -Infinity, roots: [], windows }).problem, 'database locked');
     const text = render({ read: [], unsupported: [], problems: [['Kiro', 'database locked'], ['Cursor', 'database locked'], ['OpenCode', 'unknown format']] }, summarize([]));
-    assert.match(text, /- Not included: Kiro, Cursor, OpenCode\n- Kiro and Cursor were busy; try again later/);
+    assert.match(text, /- Not included: OpenCode, Cursor, Kiro\n- Kiro and Cursor were busy; try again later/);
   } finally { b.done(); }
 });
 
@@ -1947,4 +1947,48 @@ test('Time saved: the comparison at every step and on each side of every boundar
   assert.equal(section(6164), '- 102 hours 40 minutes\n- Enough time for 12 full nights of sleep.');
   assert.equal(section(6165), '- 102 hours 40 minutes\n- Enough time for 12 full nights of sleep.'); // 6165 shows as 6160
   assert.equal(section(6170), '- 102 hours 50 minutes\n- Enough time to fly to the Moon, like Apollo 11.');
+});
+
+test('Review 6: install edges inside a chat, a thread that dies on one agent, "Not included" from what adds prompts, a fixed order', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    // S1. A Kiro chat that starts before an install and ends after its removal had SimplySay for part of it: unknown.
+    const install = day + 864e5;
+    const file = join(b.home, 'k', 'data.sqlite3');
+    kiroStore(file, [{ cwd: '/work/a', turns: [['Before.', 10, { at: new Date(install - 60e3).toISOString() }], ['After removal.', 10, { at: new Date(install + 90e3).toISOString() }]] },
+      { cwd: '/work/b', turns: [['Long before.', 10, { at: new Date(install - 120e3).toISOString() }]] }]);
+    const windows = { periods: [{ from: install, to: install + 30e3 }], fresh: true };
+    const kiro = readKiro({ file, Database, since: -Infinity, roots: [], windows });
+    assert.deepEqual(kiro.chats.map(chat => [chat.cwd, chat.decision.on]), [['/work/b', false]]);
+    assert.equal(kiro.notSplit, true);
+
+    // S5. Threads finish in any order; the result is the same either way.
+    copilotChat(b, 'c1', { system: MARK, prompts: 2, replyWords: 30 });
+    copilotChat(b, 'c2', { system: 'Be nice.', prompts: 2, replyWords: 90 });
+    const group = ['.grok', 'sessions', encodeURIComponent('/work/app')];
+    for (const [id, system, size] of [['g1', MARK, 20], ['g2', 'Be nice.', 70]]) {
+      b.write([...group, id, 'summary.json'], [{ created_at: '2026-12-01T10:00:00Z' }]);
+      b.write([...group, id, 'system_prompt.txt'], [system]);
+      b.write([...group, id, 'updates.jsonl'], [kUser('Do it.', 0), kText(words(size))]);
+    }
+    const options = { home: b.home, env: {}, now: day + 30 * 864e5, temp: [] };
+    const copilotLast = await collect({ ...options, faults: { slow: { name: 'Copilot', ms: 400 } } });
+    const grokLast = await collect({ ...options, faults: { slow: { name: 'Grok', ms: 400 } } });
+    assert.ok(copilotLast.turns.some(turn => turn.host === 'Grok') && copilotLast.turns.some(turn => turn.host === 'Copilot'));
+    assert.deepEqual(grokLast.turns, copilotLast.turns);
+
+    // S2. A thread that dies while reading one agent: that agent is tried once more in a new thread, then named; the
+    // others still count, and the main thread never reads it.
+    const crashed = await collect({ ...options, faults: { crashOn: 'Grok' } });
+    assert.deepEqual(crashed.problems, [['Grok', 'unreadable data']]);
+    assert.ok(crashed.turns.some(turn => turn.host === 'Copilot'));
+    assert.ok(!crashed.turns.some(turn => turn.host === 'Grok'));
+  } finally { b.done(); }
+
+  // S4. With a result, every agent found that adds no matched prompt is listed (here Codex, which has only a baseline),
+  // and an agent that adds some is not, even with chats that could not be split.
+  const summary = { total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Claude Code', total: 50, count: 2000 }, { host: 'Codex', total: 30, count: 0 }],
+    overall: { count: 2000, sessions: 10, withoutCount: 50, withWords: 60, withoutWords: 100, percent: 40, low: 39, high: 41 } };
+  const text = render({ read: ['Claude Code', 'Codex', 'Grok'], unsupported: ['Devin'], notSplit: ['Claude Code'] }, summary, { unicode: true });
+  assert.match(text, /\n- Not included: Codex, Grok, Devin$/);
 });
