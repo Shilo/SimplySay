@@ -2032,7 +2032,6 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 // A reading-time percent for display: whole numbers, but one decimal when rounding would hide a change ("99.6").
-const QUOTE = '> Replies were not shorter with SimplySay. This often improves with more chats.';
 const percentText = value => {
   const whole = Math.round(value);
   if (whole !== 100 || value === 100) return String(whole);
@@ -2116,9 +2115,8 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     // keep the width of a full cell in every monospace font. With more words it is full; the header keeps the true percent.
     const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
     const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}]`;
-    // When the shown reading time is 100% or more (exactly 100% too), one quote line comes first, before the bar. "No clear
-    // change" shows no percent, so it has no quote.
-    if (clear && (remaining === Infinity || Number(percentText(remaining)) >= 100)) blocks.push([QUOTE]);
+    // More reading (a clear change, shown over 100%, 100.1% included) is rare: one short italic note comes first, before the bar.
+    if (clear && (remaining === Infinity || Number(percentText(remaining)) > 100)) blocks.push([note('This is rare. It often improves with more chats.')]);
     blocks.push(md ? ['```', bar, '```'] : [bar]);
     // The 95% range in brackets, as reading time, from the same session bootstrap for the total and each agent. No range
     // when it is null, unbounded, or the agent has fewer than 5 chats. Estimated turns add ", estimated".
@@ -2192,7 +2190,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     return [...out, piece].join('\n');
   };
   return blocks.map(([title, ...bullets]) => title.startsWith('```') || title.startsWith('[') ? [title, ...bullets].join('\n')
-    : [wrap(title, title.startsWith('> ') ? '> ' : ''), ...bullets.map(line => wrap(`- ${line}`, '  '))].join('\n')).join('\n\n');
+    : [wrap(title), ...bullets.map(line => wrap(`- ${line}`, '  '))].join('\n')).join('\n\n');
 }
 
 export async function main(args = process.argv.slice(2)) {
