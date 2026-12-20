@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -339,9 +339,10 @@ test('/shorter copies are signed, upgrade, skip edited or foreign copies, and re
   assert.equal(box.read(license).replace(/\r\n/g, '\n'), readFileSync(join(stage, 'skills', 'shorter', 'LICENSE'), 'utf8').replace(/\r\n/g, '\n'));
   // The stats copy names its own script by absolute path, which runs from there, also with spaces in the path.
   const stats = box.read('.agents/skills/simplysay-stats/SKILL.md');
-  const script = stats.match(/^node "(.+)" --format md$/m)[1];
+  const script = stats.match(/^node ["'](.+)["'] --format md$/m)[1];
   assert.equal(script, box.path('.agents', 'skills', 'simplysay-stats', 'stats.mjs'));
   assert.ok(!/!`|CLAUDE_SKILL_DIR|allowed-tools/.test(stats));
+  if (process.platform !== 'win32') assert.match(stats, /^node '.+' --format md$/m);
   const ran = spawnSync(process.execPath, [script, '--format', 'md'], { cwd: box.home, encoding: 'utf8', env: box.env });
   assert.equal(ran.status, 0, ran.stderr);
   assert.match(ran.stdout, /No chat history found/);
@@ -405,8 +406,33 @@ test('remove takes only what the receipt lists and leaves folders and files the 
   box.write('{', receiptFile);
   const broken = box.run('setup', 'codex');
   assert.equal(broken.status, 1);
-  assert.match(broken.stderr, /setup\.json is not valid JSON/);
+  assert.match(broken.stderr, /setup\.json is not a valid SimplySay receipt/);
   assert.equal(existsSync(box.path('.codex', 'AGENTS.md')), false);
+  // A receipt with the wrong shape also stops setup before it writes anything.
+  box.write('{"version":2,"files":[],"dirs":[],"users":null,"claude":{}}', receiptFile);
+  assert.match(box.run('setup', 'codex').stderr, /not a valid SimplySay receipt/);
+  assert.equal(existsSync(box.path('.codex', 'AGENTS.md')), false);
+  unlinkSync(box.path(receiptFile));
+  // One setup or remove at a time. A lock left by a stopped run is named.
+  box.write(JSON.stringify({ pid: process.pid }), '.config/simplysay/setup.lock');
+  const busy = box.run('setup', 'codex');
+  assert.equal(busy.status, 1);
+  assert.match(busy.stderr, /Another setup or remove is running/);
+  box.write(JSON.stringify({ pid: 2 ** 22 + 7 }), '.config/simplysay/setup.lock');
+  assert.match(box.run('remove').stderr, /stopped without finishing and left .*setup\.lock/);
+  assert.equal(existsSync(box.path('.codex', 'AGENTS.md')), false);
+  unlinkSync(box.path('.config/simplysay/setup.lock'));
+  rmSync(box.path('.agents/skills'), { recursive: true });
+  // A file setup wrote under an earlier CODEX_HOME is still removed.
+  box.env.CODEX_HOME = box.path('codex one');
+  mkdirSync(box.env.CODEX_HOME);
+  assert.equal(box.run('setup', 'codex').status, 0);
+  box.env.CODEX_HOME = box.path('codex two');
+  const moved = box.run('remove', 'codex');
+  assert.equal(moved.status, 0, moved.stdout + moved.stderr);
+  assert.match(moved.stdout, /codex: also removed .*codex one.AGENTS\.md, from an earlier folder setting/);
+  assert.deepEqual(readdirSync(box.path('codex one')), []);
+  delete box.env.CODEX_HOME;
 });
 
 test('the shared skills folder stays until the last host that uses it is removed', t => {
@@ -419,6 +445,32 @@ test('the shared skills folder stays until the last host that uses it is removed
   assert.equal(existsSync(box.path('.codex', 'AGENTS.md')), false);
   assert.equal(box.run('remove', 'copilot').status, 0);
   assert.deepEqual(readdirSync(box.home), []);
+});
+
+test('Gemini CLI and Antigravity share one file, which stays until both are removed', t => {
+  const box = isolatedHome(t);
+  assert.equal(box.run('setup', 'gemini', 'antigravity').status, 0);
+  const kept = box.run('remove', 'gemini');
+  assert.match(kept.stdout, /^gemini: done\. Kept .*GEMINI\.md, because these hosts still use it: antigravity\.$/m);
+  assert.match(box.run('status', 'antigravity').stdout, /^antigravity: active/m);
+  assert.equal(box.run('remove', 'antigravity').status, 0);
+  assert.deepEqual(readdirSync(box.home), []);
+});
+
+test('legacy cleanup keeps a LICENSE it cannot prove it wrote, and removes the folders it empties', t => {
+  const box = isolatedHome(t);
+  // A copy from version 0.2.3, with no receipt: signed files and an exact LICENSE.
+  assert.equal(box.run('setup', 'codex').status, 0);
+  mkdirSync(box.path('.cursor/skills'), { recursive: true });
+  for (const name of ['shorter', 'simplysay-stats']) {
+    renameSync(box.path('.agents/skills', name), box.path('.cursor/skills', name));
+  }
+  rmSync(box.path(receiptFile));
+  const removed = box.run('remove');
+  assert.equal(removed.status, 0, removed.stdout);
+  assert.match(removed.stdout, /Kept .*shorter.LICENSE, because setup cannot tell whether it wrote it/);
+  assert.deepEqual(box.files(), ['.cursor/skills/shorter/LICENSE', '.cursor/skills/simplysay-stats/LICENSE']);
+  assert.deepEqual(readdirSync(box.path('.cursor/skills/shorter')), ['LICENSE']);
 });
 
 test('setup refuses to write through a link or junction', t => {
@@ -439,6 +491,27 @@ test('setup refuses to write through a link or junction', t => {
   assert.equal(box.run('remove').status, 0);
   unlinkSync(box.path('.agents'));
   assert.deepEqual(readdirSync(box.home).sort(), ['.codex', 'real']);
+  // A host folder set by its own setting may not be a link either.
+  symlinkSync(box.path('real'), box.path('linked codex'), process.platform === 'win32' ? 'junction' : 'dir');
+  box.env.CODEX_HOME = box.path('linked codex');
+  const linked = box.run('setup', 'codex');
+  assert.equal(linked.status, 1);
+  assert.match(linked.stdout, /linked codex is a link or junction/);
+  assert.deepEqual(readdirSync(box.path('real')), []);
+  delete box.env.CODEX_HOME;
+  unlinkSync(box.path('linked codex'));
+  // A folder setup made, then replaced by a link, or deleted and made again by the person, is not removed.
+  rmSync(box.path('.codex'), { recursive: true });
+  assert.equal(box.run('setup', 'codex', 'cline').status, 0);
+  rmSync(box.path('.codex'), { recursive: true });
+  mkdirSync(box.path('.codex'));
+  rmSync(box.path('.cline'), { recursive: true });
+  mkdirSync(box.path('real', 'rules'));
+  symlinkSync(box.path('real'), box.path('.cline'), process.platform === 'win32' ? 'junction' : 'dir');
+  box.run('remove');
+  assert.ok(existsSync(box.path('.codex')));
+  assert.deepEqual(readdirSync(box.path('real')), ['rules']);
+  unlinkSync(box.path('.cline'));
 });
 
 test('a remove that stopped halfway shows in status and finishes when run again', t => {
@@ -451,6 +524,21 @@ test('a remove that stopped halfway shows in status and finishes when run again'
   assert.match(status.stdout, /shorter is incomplete, maybe from a setup or remove that stopped/);
   assert.equal(box.run('remove').status, 0);
   assert.deepEqual(readdirSync(box.home), []);
+});
+
+test('on Windows, the stats copy refuses a folder name that a shell would change', t => {
+  if (process.platform !== 'win32') return;
+  const box = isolatedHome(t);
+  const odd = box.path('100% done');
+  mkdirSync(odd);
+  Object.assign(box.env, { HOME: odd, USERPROFILE: odd });
+  const setup = box.run('setup', 'codex');
+  assert.equal(setup.status, 1);
+  assert.match(setup.stdout, /has \$, \`, % or ", which Windows shells change/);
+  assert.ok(existsSync(join(odd, '.agents/skills/shorter/SKILL.md')));
+  assert.equal(existsSync(join(odd, '.agents/skills/simplysay-stats')), false);
+  box.run('remove');
+  assert.deepEqual(readdirSync(odd), []);
 });
 
 test('host setup keeps existing user text byte for byte', t => {
@@ -717,17 +805,29 @@ test('Claude Code setup and removal use only its plugin commands', t => {
   }
   assert.deepEqual(calls(), ['plugin marketplace list --json', 'plugin marketplace list --json']);
   const official = '[{"name":"simplysay","source":"github","repo":"Shilo/SimplySay"}]';
+  // The person added the marketplace, but setup installed the plugin. Remove takes only the plugin.
   fake(official);
   assert.match(box.run('setup', 'claude').stdout, /^claude: done$/m);
-  assert.deepEqual(calls(), ['plugin marketplace list --json', 'plugin marketplace update simplysay',
+  assert.deepEqual(calls(), ['plugin marketplace list --json', 'plugin list --json', 'plugin marketplace update simplysay',
     'plugin install simplysay@simplysay --scope user', 'plugin update simplysay@simplysay --scope user']);
-  // The person added this marketplace before setup, so remove leaves it.
   fake(official);
+  assert.match(box.run('remove', 'claude').stdout, /^claude: done$/m);
+  assert.deepEqual(calls(), ['plugin marketplace list --json', 'plugin uninstall simplysay@simplysay --scope user']);
+  // The person added both, so remove leaves both.
+  const theirs = '[{"name":"simplysay","source":"github","repo":"Shilo/SimplySay"},{"id":"simplysay@simplysay","scope":"user"}]';
+  fake(theirs);
+  box.run('setup', 'claude');
+  fake(theirs);
   assert.match(box.run('remove', 'claude').stdout, /^claude: needs an action\. You added the SimplySay plugin yourself/m);
   assert.deepEqual(calls(), ['plugin marketplace list --json']);
-  // A marketplace that setup added is removed.
+  // A marketplace that setup added is removed, but only from the profile where setup added it.
   fake('[]');
   box.run('setup', 'claude');
+  box.env.CLAUDE_CONFIG_DIR = box.path('other profile');
+  fake(official);
+  assert.match(box.run('remove', 'claude').stdout, /You added the SimplySay plugin yourself/);
+  assert.deepEqual(calls(), ['plugin marketplace list --json']);
+  delete box.env.CLAUDE_CONFIG_DIR;
   fake(official);
   assert.match(box.run('remove', 'claude').stdout, /^claude: done$/m);
   assert.equal(calls()[1], 'plugin marketplace remove simplysay --scope user');

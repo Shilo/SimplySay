@@ -96,6 +96,7 @@ function retry(change) {
 }
 
 function editFile(path, transform) {
+  if (hostMode) checkLinks(path);
   // The staging file also excludes concurrent setup commands for this target.
   const temp = path + '.simplysay.tmp';
   let fd;
@@ -119,6 +120,7 @@ function editFile(path, transform) {
     } finally {
       closeSync(fd);
     }
+    if (hostMode) checkLinks(path);
     if (!original.stat) {
       // Publish the complete file only if the destination is still absent.
       linkSync(temp, path);
@@ -245,28 +247,57 @@ const clineHome = dir('CLINE_DIR', '.cline');
 const ampHome = join(home, '.config', 'amp');
 const cursorPlugin = join(home, '.cursor', 'plugins', 'local', 'simplysay');
 
-// The receipt lists what setup created: files, folders, the hosts that use a shared skills folder, and the
-// Claude Code marketplace. Remove takes away only what it lists, so a person's own files and folders stay.
+// The receipt lists what setup created or changed: files with the hosts that use them, folders with their
+// identity, the hosts that use each skills folder, and the Claude Code plugin and marketplace for each
+// profile. Remove takes away only what it lists, so a person's own files, folders and plugins stay.
 const receiptPath = join(dir('XDG_CONFIG_HOME', '.config'), 'simplysay', 'setup.json');
-let receipt = { files: [], dirs: [], users: {}, claude: false };
+const lockPath = join(dirname(receiptPath), 'setup.lock');
+const emptyReceipt = () => ({ version: 2, files: [], dirs: [], users: {}, claude: {} });
+let receipt = emptyReceipt();
+let currentHost = null;
+let hostMode = false;
 function loadReceipt() {
   const text = snapshot(receiptPath).text;
-  let data = {};
+  receipt = emptyReceipt();
+  if (!text) return;
+  const bad = () => new Error(`${receiptPath} is not a valid SimplySay receipt. Fix or delete it, then retry.`);
+  let data;
   try {
-    data = text ? JSON.parse(text) : {};
+    data = JSON.parse(text);
   } catch {
-    throw new Error(`${receiptPath} is not valid JSON. Fix or delete it, then retry.`);
+    throw bad();
   }
-  receipt = { files: [], dirs: [], users: {}, claude: false, ...data };
+  const strings = list => Array.isArray(list) && list.every(item => typeof item === 'string');
+  // Version 0.2.5 kept plain paths and no folder identity. Its folders stay; its files and plugin carry over.
+  if (data?.version === undefined && strings(data?.files) && Array.isArray(data?.dirs)) {
+    data = { version: 2, files: data.files.map(path => ({ path, hosts: [] })), dirs: [],
+      users: data.users ?? {}, claude: data.claude === true ? { [claudeHome]: { marketplace: true, plugin: true } } : {} };
+  }
+  const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!object(data) || data.version !== 2 || !Array.isArray(data.files) || !Array.isArray(data.dirs) ||
+      !object(data.users) || !object(data.claude) ||
+      !data.files.every(item => object(item) && typeof item.path === 'string' && strings(item.hosts)) ||
+      !data.dirs.every(item => object(item) && typeof item.path === 'string' && typeof item.id === 'string') ||
+      !Object.values(data.users).every(strings) ||
+      !Object.values(data.claude).every(item => object(item) && typeof item.marketplace === 'boolean' && typeof item.plugin === 'boolean')) {
+    throw bad();
+  }
+  receipt = { version: 2, files: data.files, dirs: data.dirs, users: data.users, claude: data.claude };
 }
-const remember = path => { if (!receipt.files.includes(path)) receipt.files.push(path); };
-const forget = path => { receipt.files = receipt.files.filter(file => file !== path); };
-// Folders named by a host's own setting, such as CODEX_HOME, may be links. Below them, and below the
-// home folder, setup never writes through a link or junction.
-const linkRoots = () => [home, ...['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'GROK_HOME', 'XDG_CONFIG_HOME', 'COPILOT_HOME', 'CLINE_DIR']
-  .filter(name => process.env[name]).map(name => resolve(process.env[name]))];
+const fileEntry = path => receipt.files.find(item => item.path === path);
+function remember(path, owner = currentHost) {
+  const item = fileEntry(path) ?? receipt.files[receipt.files.push({ path, hosts: [] }) - 1];
+  if (owner && !item.hosts.includes(owner)) item.hosts.push(owner);
+}
+const forget = path => { receipt.files = receipt.files.filter(item => item.path !== path); };
+
+// Below the home folder, and from each folder named by a host setting such as CODEX_HOME down, setup
+// never writes or deletes through a link or junction. Every write and delete checks this again.
+const linkRoots = () => ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'GROK_HOME', 'XDG_CONFIG_HOME', 'COPILOT_HOME', 'CLINE_DIR']
+  .filter(name => process.env[name]).map(name => dirname(resolve(process.env[name])));
+const inside = (path, base) => path.startsWith(base.endsWith(sep) ? base : base + sep);
 function checkLinks(path) {
-  const base = linkRoots().filter(root => path === root || path.startsWith(root + sep)).sort((a, b) => b.length - a.length)[0];
+  const base = inside(path, home) ? home : linkRoots().filter(root => inside(path, root)).sort((a, b) => b.length - a.length)[0];
   if (!base) return;
   for (let folder = path; folder !== base && folder !== dirname(folder); folder = dirname(folder)) {
     if (lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink()) {
@@ -274,35 +305,82 @@ function checkLinks(path) {
     }
   }
 }
-function makeDir(path) {
+const folderId = path => {
+  const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  return stat?.isDirectory() ? `${stat.dev}:${stat.ino}` : null;
+};
+function makeDir(path, made = receipt.dirs) {
   checkLinks(path);
   const missing = [];
   for (let folder = path; !exists(folder); folder = dirname(folder)) missing.unshift(folder);
   for (const folder of missing) {
     mkdirSync(folder);
-    if (!receipt.dirs.includes(folder)) receipt.dirs.push(folder);
+    made.push({ path: folder, id: folderId(folder) });
   }
 }
-// Delete the folders setup created once they are empty, deepest first, then the receipt itself if it lists nothing.
-function saveReceipt() {
-  for (const folder of [...receipt.dirs].sort((a, b) => b.length - a.length)) {
-    const stat = lstatSync(folder, { throwIfNoEntry: false });
-    if (!stat) receipt.dirs = receipt.dirs.filter(other => other !== folder);
-    else if (stat.isDirectory() && !stat.isSymbolicLink() && !readdirSync(folder).length && folder !== dirname(receiptPath)) {
-      retry(() => rmdirSync(folder));
-      receipt.dirs = receipt.dirs.filter(other => other !== folder);
-    }
+// Delete a folder setup made only if it is empty, is not reached through a link, and is still the same folder.
+function removeDir(item) {
+  try {
+    checkLinks(item.path);
+    if (folderId(item.path) !== item.id) return true;
+    if (readdirSync(item.path).length) return false;
+    retry(() => rmdirSync(item.path));
+  } catch {
+    // A folder behind a new link, or one that changed, belongs to the person now.
   }
-  const own = new Set([dirname(receiptPath), dirname(dirname(receiptPath))]);
-  const empty = !receipt.files.length && !receipt.claude && !Object.keys(receipt.users).length && receipt.dirs.every(folder => own.has(folder));
+  return true;
+}
+
+// One setup or remove at a time. A second one stops before it reads the receipt.
+function lock() {
+  const made = [];
+  makeDir(dirname(lockPath), made);
+  let fd;
+  try {
+    fd = openSync(lockPath, 'wx', 0o600);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    let pid;
+    try {
+      pid = JSON.parse(readFileSync(lockPath, 'utf8')).pid;
+    } catch {}
+    let running = false;
+    try {
+      process.kill(pid, 0);
+      running = true;
+    } catch (failure) {
+      running = failure.code === 'EPERM';
+    }
+    throw new Error(running
+      ? `Another setup or remove is running (process ${pid}). Wait for it to finish, then retry.`
+      : `A setup or remove stopped without finishing and left ${lockPath}. If no setup is running, delete that file and retry.`);
+  }
+  writeFileSync(fd, JSON.stringify({ pid: process.pid }) + '\n');
+  closeSync(fd);
+  return made;
+}
+function unlock(made) {
+  retry(() => unlinkSync(lockPath));
+  const own = [dirname(receiptPath), dirname(dirname(receiptPath))];
+  // Folders this run made for the lock are kept only while the receipt is there.
+  for (const item of [...receipt.dirs.filter(item => own.includes(item.path)), ...made].sort((a, b) => b.path.length - a.path.length)) {
+    if (!exists(receiptPath)) removeDir(item);
+  }
+}
+// Write the receipt, or delete it when it lists nothing. Folders setup made go once they are empty.
+function saveReceipt(made) {
+  const own = [dirname(receiptPath), dirname(dirname(receiptPath))];
+  for (const item of [...receipt.dirs].sort((a, b) => b.path.length - a.path.length)) {
+    if (own.includes(item.path)) continue;
+    if (removeDir(item)) receipt.dirs = receipt.dirs.filter(other => other !== item);
+  }
+  const empty = !receipt.files.length && !Object.keys(receipt.claude).length && !Object.keys(receipt.users).length &&
+    receipt.dirs.every(item => own.includes(item.path));
   if (empty) {
     if (exists(receiptPath)) editFile(receiptPath, () => null);
-    for (const folder of [...own]) {
-      if (receipt.dirs.includes(folder) && exists(folder) && !readdirSync(folder).length) retry(() => rmdirSync(folder));
-    }
     return;
   }
-  makeDir(dirname(receiptPath));
+  for (const item of made) if (!receipt.dirs.some(other => other.path === item.path)) receipt.dirs.push(item);
   const text = JSON.stringify(receipt, null, 1) + '\n';
   editFile(receiptPath, () => text);
 }
@@ -333,14 +411,38 @@ export default {
   return text + '// simplysay:' + hashOf(text) + '\n';
 }
 
+// Gemini CLI and Antigravity can share one file. Remove keeps it while another host that setup covered uses it.
+const visited = new Set();
 function changeHostFile(path, action, transform) {
-  checkLinks(path);
+  visited.add(path);
+  const others = action === 'remove' ? fileEntry(path)?.hosts.filter(name => name !== currentHost) ?? [] : [];
+  if (others.length) {
+    fileEntry(path).hosts = others;
+    return { note: `Kept ${path}, because these hosts still use it: ${others.join(', ')}.` };
+  }
   if (action === 'setup') makeDir(dirname(path));
-  else if (!exists(path)) return false;
+  else if (!exists(path)) {
+    forget(path);
+    return false;
+  }
   const changed = editFile(path, transform);
   if (action === 'setup' && exists(path)) remember(path);
   if (action !== 'setup') forget(path);
   return changed;
+}
+// A file setup wrote for a host whose folder setting, such as CODEX_HOME, changed since. Remove still finds it
+// in the receipt, and takes out only an intact block or a signed file.
+function removeLeftover(item) {
+  item.hosts = [];
+  const text = snapshot(item.path).text;
+  if (text === null) return forget(item.path);
+  if (findBlock(text).state !== 'missing') return sharedFile(item.path, 'remove');
+  if (signed(text)) return changeHostFile(item.path, 'remove', current => {
+    if (current !== null && !signed(current)) throw new Error(`${item.path} was edited. Left it as it is.`);
+    return null;
+  });
+  forget(item.path);
+  throw new Error(`${item.path} was edited. Left it as it is.`);
 }
 const ownContent = (path, content, action) => current => {
   if (current !== null && current.replace(/\r\n/g, '\n') !== content && !signed(current)) {
@@ -490,25 +592,39 @@ const hosts = {
       if (market && (market.source !== 'github' || market.repo?.toLowerCase() !== repo.toLowerCase())) {
         throw new Error('A different marketplace already uses the name simplysay.');
       }
+      // Each profile (CLAUDE_CONFIG_DIR) records what setup added there: the marketplace, the plugin or both.
+      const own = receipt.claude[claudeHome] ?? { marketplace: false, plugin: false };
+      const save = () => {
+        if (own.marketplace || own.plugin) receipt.claude[claudeHome] = own;
+        else delete receipt.claude[claudeHome];
+      };
       if (action === 'setup') {
         if (!market) {
           runClaude(command, 'install', 'simplysay', '--marketplace', repo, '--scope', 'user');
-          receipt.claude = true;
+          Object.assign(own, { marketplace: true, plugin: true });
+          save();
           return true;
         }
+        const installed = JSON.parse(runClaude(command, 'list', '--json'))
+          .some(({ id, scope }) => id === 'simplysay@simplysay' && scope === 'user');
         runClaude(command, 'marketplace', 'update', 'simplysay');
         runClaude(command, 'install', 'simplysay@simplysay', '--scope', 'user');
         runClaude(command, 'update', 'simplysay@simplysay', '--scope', 'user');
+        if (!installed) own.plugin = true;
+        save();
         return true;
       }
       if (!market) {
-        receipt.claude = false;
+        Object.assign(own, { marketplace: false, plugin: false });
+        save();
         return false;
       }
-      // Remove takes away only a marketplace that setup added. One the person added stays theirs.
-      if (!receipt.claude) return 'You added the SimplySay plugin yourself, so remove leaves it. To remove it, run "claude plugin marketplace remove simplysay".';
-      runClaude(command, 'marketplace', 'remove', 'simplysay', '--scope', 'user');
-      receipt.claude = false;
+      // Remove takes away only what setup added. A marketplace or plugin the person added stays theirs.
+      if (own.marketplace) runClaude(command, 'marketplace', 'remove', 'simplysay', '--scope', 'user');
+      else if (own.plugin) runClaude(command, 'uninstall', 'simplysay@simplysay', '--scope', 'user');
+      else return 'You added the SimplySay plugin yourself, so remove leaves it. To remove it, run "claude plugin marketplace remove simplysay".';
+      Object.assign(own, { marketplace: false, plugin: false });
+      save();
       return true;
     },
     status() {
@@ -642,8 +758,12 @@ const otherSkillPlaces = name => [
 ];
 
 // Quote a path for the shell the agent uses. POSIX shells get single quotes, so $ and ` stay literal.
-// Windows shells get double quotes, unless the path has $ or `, which PowerShell would expand.
-const quote = path => windows && !/[$`]/.test(path) ? `"${path}"` : `'${path.replaceAll("'", `'\\''`)}'`;
+// Windows shells (cmd.exe and PowerShell) get double quotes, so a path with $, `, % or " is refused.
+const quote = path => {
+  if (!windows) return `'${path.replaceAll("'", `'\\''`)}'`;
+  if (/[$`%"]/.test(path)) throw new Error(`${path} has $, \`, % or ", which Windows shells change. The stats skill cannot name this folder. Run "npx -y github:${repo} stats" instead.`);
+  return `"${path}"`;
+};
 // The Claude Code stats skill runs its script before the model answers. No other host can, so the
 // copies ask the agent to run it. The script only reads local files.
 const statsSkill = folder => `---
@@ -679,15 +799,18 @@ function listFiles(folder, prefix = '') {
   return readdirSync(folder, { withFileTypes: true }).flatMap(entry => entry.isDirectory() && !entry.isSymbolicLink()
     ? listFiles(join(folder, entry.name), prefix + entry.name + '/') : [prefix + entry.name]);
 }
-// A file is ours if setup wrote it: a valid signature, or for LICENSE the exact text in a folder that the
-// receipt lists or that holds our signed SKILL.md. A person's own LICENSE with the same bytes is not claimed.
-function ownsSkillFile(folder, file, text) {
+// A file is ours if setup wrote it: a valid signature, or for LICENSE the exact text and a receipt entry.
+// An exact LICENSE without a receipt entry, next to our signed SKILL.md, may come from version 0.2.4 or
+// from the person. Setup leaves it, remove keeps it and says so. Any other file stops the folder.
+function ownsSkillFile(folder, file, text, action) {
   if (text === null) return false;
-  if (file !== 'LICENSE') return signed(text);
+  if (file !== 'LICENSE') return signed(text) && 'own';
   const license = readFileSync(new URL('./skills/shorter/LICENSE', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   if (text.replace(/\r\n/g, '\n').trimEnd() !== license.trimEnd()) return false;
-  return receipt.files.includes(join(folder, file)) || signed(snapshot(join(folder, 'SKILL.md')).text ?? '');
+  if (fileEntry(join(folder, file))) return 'own';
+  return (action === 'remove' || signed(snapshot(join(folder, 'SKILL.md')).text ?? '')) && 'unsure';
 }
+const skillNotes = [];
 
 // Returns true when it changed something. Throws, and changes nothing, if any file in the folder was not
 // written by SimplySay or was edited. Each write and delete checks the file again right before it happens.
@@ -698,15 +821,16 @@ function changeSkill(root, name, action) {
   checkLinks(folder);
   const files = skillFiles(name, folder);
   const stat = lstatSync(folder, { throwIfNoEntry: false });
-  if (!stat && action === 'remove') return false;
   if (stat && !stat.isDirectory()) throw new Error(`${folder} is not a folder that setup wrote. Left it as it is.`);
   const present = stat ? listFiles(folder) : [];
   const before = new Map(present.map(file => [file, snapshot(join(folder, file)).text]));
+  const owner = new Map();
   for (const [file, text] of before) {
-    if (!ownsSkillFile(folder, file, text)) {
-      throw new Error(`${join(folder, file)} was not written by SimplySay, or was edited. Left ${folder} as it is.`);
-    }
+    owner.set(file, ownsSkillFile(folder, file, text, action));
+    if (!owner.get(file)) throw new Error(`${join(folder, file)} was not written by SimplySay, or was edited. Left ${folder} as it is.`);
   }
+  // A copy with no file in the receipt was written before setup kept one. Remove also takes the folders it empties.
+  const legacy = present.length && !present.some(file => fileEntry(join(folder, file)));
   // Right before each write or delete, the file must still be absent, signed, or the LICENSE checked above.
   const guard = (path, file, next) => current => {
     const same = current === before.get(file) || (current !== null && file !== 'LICENSE' && signed(current));
@@ -723,10 +847,23 @@ function changeSkill(root, name, action) {
   }
   for (const [file, content] of order) {
     const path = join(folder, file);
+    if (owner.get(file) === 'unsure') {
+      if (action === 'remove') skillNotes.push(`Kept ${path}, because setup cannot tell whether it wrote it. Delete it if you do not need it.`);
+      continue;
+    }
     if (action === 'setup') makeDir(dirname(path));
-    else if (!exists(path)) { forget(path); continue; }
+    else if (!exists(path)) {
+      forget(path);
+      continue;
+    }
     changed = editFile(path, guard(path, file, action === 'setup' ? content : null)) || changed;
-    if (action === 'setup') remember(path); else forget(path);
+    if (action === 'setup') remember(path, 'skills'); else forget(path);
+  }
+  if (action === 'remove' && legacy) {
+    for (const path of [join(folder, 'agents'), folder]) {
+      checkLinks(path);
+      if (folderId(path) && !readdirSync(path).length) retry(() => rmdirSync(path));
+    }
   }
   return changed;
 }
@@ -785,11 +922,13 @@ function runSkills(action, names, found) {
       if (users.size) receipt.users[folder] = [...users]; else delete receipt.users[folder];
     }
     console.log(`${label}: ${[...new Set(results)].join(' ')}`);
+    skillNotes.splice(0).forEach(note => console.log(note));
   }
   if (action === 'remove' && !names.length) {
     for (const root of oldSkillRoots) for (const name of extraSkills) {
       try {
         if (changeSkill(root, name, 'remove')) console.log(`Old copy of /${name} in ${root}: removed`);
+        skillNotes.splice(0).forEach(note => console.log(note));
       } catch (error) {
         process.exitCode = 1;
         console.log(`Old copy of /${name} in ${root}: skipped. ${error.message}`);
@@ -816,9 +955,23 @@ Start a new session to use the change.`;
 function runHosts(action, names) {
   const unknown = names.find(name => !Object.hasOwn(hosts, name));
   if (unknown) throw new Error(`Unknown host "${unknown}". Choose ${Object.keys(hosts).join(', ')}.`);
-  loadReceipt();
+  hostMode = true;
+  const made = action === 'status' ? null : lock();
+  try {
+    loadReceipt();
+    runAll(action, names);
+    if (made) saveReceipt(made);
+  } finally {
+    if (made) unlock(made);
+  }
+  if (action === 'setup' && !names.length) console.log(pasteHelp);
+  if (action === 'status') console.log('\nThis checks installed files, not open sessions. Start a new session after a change.');
+}
+function runAll(action, names) {
+  const failed = new Set();
   for (const [name, host] of Object.entries(hosts)) {
     if (names.length && !names.includes(name)) continue;
+    currentHost = name;
     let status;
     try {
       // Removal and status also cover hosts that were uninstalled after setup.
@@ -839,14 +992,26 @@ function runHosts(action, names) {
     } catch (error) {
       status = `needs an action. ${error.message}`;
       process.exitCode = 1;
+      failed.add(name);
     }
     console.log(`${name}: ${status}`);
   }
+  currentHost = null;
+  if (action === 'remove') {
+    const removed = (names.length ? names : Object.keys(hosts)).filter(name => !failed.has(name));
+    for (const item of receipt.files.filter(item => !visited.has(item.path) && item.hosts.some(name => removed.includes(name)))) {
+      const owners = item.hosts.filter(name => removed.includes(name)).join(', ');
+      try {
+        removeLeftover(item);
+        console.log(`${owners}: also removed ${item.path}, from an earlier folder setting`);
+      } catch (error) {
+        process.exitCode = 1;
+        console.log(`${owners}: needs an action. ${error.message}`);
+      }
+    }
+  }
   const found = Object.fromEntries(Object.entries(hosts).map(([name, host]) => [name, Boolean(host.found())]));
   runSkills(action, names, found);
-  if (action !== 'status') saveReceipt();
-  if (action === 'setup' && !names.length) console.log(pasteHelp);
-  if (action === 'status') console.log('\nThis checks installed files, not open sessions. Start a new session after a change.');
 }
 
 const usage = `Usage: simplysay setup|status|remove [host...]
