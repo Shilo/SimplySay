@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  collect, duration, matchGroups, MIN_SESSIONS, MIN_WITH, percentText, READING_RATE,
+  changeLabel, changeRange, collect, duration, matchGroups, MIN_SESSIONS, MIN_WITH, READING_RATE,
   shownMinutes, shownWords, summarize, render, timeComparison,
 } from '../skills/simplysay-stats/stats.mjs';
 
@@ -103,10 +103,8 @@ export function badgeData(found, previousAgents = [], summary = summarize(found.
   for (const group of matched) for (const turn of group.on) last = Math.max(last, turn.at);
   const ranged = low != null && high != null && low !== high;
   const clear = !ranged || low > 0 || high < 0;
-  const remaining = 100 - percent;
-  const reading = !clear ? 'No clear change' : Number.isFinite(remaining) ? `${percentText(remaining)}% reading time` : 'More reading time';
-  const bounds = [high, low].every(Number.isFinite) ? [percentText(100 - high), percentText(100 - low)] : [];
-  const range = bounds[0] !== bounds[1] ? `${bounds.join('–')}%` : '';
+  const reading = clear ? changeLabel(percent) : 'No clear change';
+  const range = changeRange(summary.overall);
   const difference = (withoutWords - withWords) * count;
   const words = shownWords(Math.abs(difference));
   const minutes = words / READING_RATE;
@@ -120,8 +118,8 @@ export function badgeData(found, previousAgents = [], summary = summarize(found.
     if (difference > 0) fun = timeComparison(shownMinutes(minutes), text => `**${text}**`) ?? '';
   }
   return {
-    first, last, agents, count, withoutCount, reading, range, remaining, time, exactTime, fun,
-    words: clear && words ? `${number(words)} ${difference > 0 ? 'fewer' : 'more'} words` : '',
+    first, last, agents, count, withoutCount, reading, range, remaining: 100 - percent, time, exactTime, fun,
+    words: clear && words ? difference > 0 ? `${number(words)} ${words === 1 ? 'word' : 'words'} saved` : `${number(words)} more ${words === 1 ? 'word' : 'words'}` : '',
     changing: summary.changing,
   };
 }
@@ -169,7 +167,7 @@ export function badgeRefreshReport(found, data, now) {
     `  Dates with SimplySay: ${longDate(data.first)} to ${longDate(data.last)}`,
     `  Agents counted: ${counted.join(', ')}`,
     ...(notCounted.length ? [`  Agents not counted in this update: ${notCounted.join(', ')}`] : []),
-    `  Prompts compared: ${number(data.count)} with SimplySay and ${number(data.withoutCount)} without it`,
+    `  Prompts compared: Original ${number(data.withoutCount)} · SimplySay ${number(data.count)}`,
     `  Result: ${data.reading}${data.range ? ` (${data.range} estimated range)` : ' (estimate)'}`,
     ...(data.time ? [`  Time on badge: ${data.time}`, `  Time in notes: ${data.exactTime}`] : ['  Time on badge: no estimate shown']),
     ...(data.words ? [`  Words: ${data.words}`] : []),
@@ -357,7 +355,7 @@ export async function main(args = process.argv.slice(2)) {
     '<!-- stats-badge:begin -->',
     `Updated ${longDate(now)}. Matched prompts with SimplySay span ${longDate(data.first)} to ${longDate(data.last)}. Agents counted: ${scope}.`,
     '',
-    `${number(data.count)} prompts with SimplySay and ${number(data.withoutCount)} without it. ${data.reading}${data.range ? ` (${data.range} estimated range)` : ' (estimate)'}.${data.exactTime ? ` About ${data.exactTime}.` : ''}${data.words ? ` ${data.words}.` : ''}`,
+    `Prompts compared: Original ${number(data.withoutCount)} · SimplySay ${number(data.count)}. ${data.reading}${data.range ? ` (${data.range} estimated range)` : ' (estimate)'}.${data.exactTime ? ` About ${data.exactTime}.` : ''}${data.words ? ` ${data.words}.` : ''}`,
     ...(data.changing ? ['', 'Reply length was already changing before SimplySay. Treat this estimate with care.'] : []),
     '<!-- stats-badge:end -->',
   ].join(oldNotes.includes('\r\n') ? '\r\n' : '\n')));

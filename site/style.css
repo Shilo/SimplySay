@@ -611,7 +611,7 @@ mark {
 #answer.stats pre {
   background: var(--wash);
   width: fit-content;
-  font-size: clamp(9px, 3.2vw, 16px);
+  font-size: clamp(8px, 2.6vw, 16px);
   white-space: pre;
   padding: 12px;
   max-width: 100%;

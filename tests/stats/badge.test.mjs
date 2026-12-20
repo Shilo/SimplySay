@@ -25,8 +25,8 @@ test('badge reports matched dates, remaining time, and rounded savings', () => {
   const data = badgeData(found);
   assert.equal(data.first, start);
   assert.equal(data.last, start + 4 * day);
-  assert.equal(data.reading, '60% reading time');
-  assert.equal(data.words, '10,000 fewer words');
+  assert.equal(data.reading, '40% shorter');
+  assert.equal(data.words, '10,000 words saved');
   assert.equal(data.time, '42 min saved');
   assert.equal(data.count, 25);
   assert.equal(data.withoutCount, 25);
@@ -43,10 +43,10 @@ test('refresh output shows the badge values and groups agents that did not contr
   assert.match(report, /Dates with SimplySay: December 12, 2026 to December 16, 2026/);
   assert.match(report, /Agents counted: Codex/);
   assert.match(report, /Agents not counted in this update: Cursor, OpenCode/);
-  assert.match(report, /25 with SimplySay and 25 without it/);
-  assert.match(report, /Result: 60% reading time/);
+  assert.match(report, /Original 25 · SimplySay 25/);
+  assert.match(report, /Result: 40% shorter/);
   assert.match(report, /Time on badge: 42 min saved\n  Time in notes: 42 minutes saved/);
-  assert.match(report, /Words: 10,000 fewer words/);
+  assert.match(report, /Words: 10,000 words saved/);
   assert.match(report, /Comparison on badge: Enough time to take a power nap/);
   assert.match(report, /Warning: Codex: 2 files could not be read. The estimate uses the rest./);
   assert.doesNotMatch(report, /Warning: (?:Cursor|OpenCode)|Unflushed|No comparison/);
@@ -59,7 +59,7 @@ test('refresh output shows the badge values and groups agents that did not contr
 
 test('badge distinguishes time lost, no clear change, and no data', () => {
   const lost = badgeData(history(1000, 600));
-  assert.equal(lost.reading, '167% reading time');
+  assert.equal(lost.reading, '67% longer');
   assert.equal(lost.time, '42 min lost');
   assert.equal(lost.words, '10,000 more words');
   assert.equal(lost.fun, '');
@@ -112,7 +112,7 @@ test('long comparisons shorten their intro to stay on one line at the same size'
   assert.match(ordinary, /width="380" height="145"/);
   assert.match(ordinary, /font-family="Segoe UI, Arial, sans-serif" font-size="16"/);
   assert.match(ordinary, /<text x="365" y="26"[^>]+text-anchor="end">Dec 12<\/text>/);
-  assert.match(ordinary, /font-size="23"[^>]+>60% reading time</);
+  assert.match(ordinary, /font-size="23"[^>]+>40% shorter</);
   assert.match(ordinary, /<path d="M15 110H365"/);
   assert.match(ordinary, /x="15" y="132"[^>]+>Enough time/);
   assert.equal((ordinary.match(/y="66"/g) ?? []).length, 40);
@@ -170,17 +170,17 @@ test('durations carry into days and long stats stay in the badge', () => {
 test('reachable long durations share the metrics row when they fit', () => {
   const base = badgeData(history(600, 1000));
   for (const [reading, time] of [
-    ['62% reading time', '2 h 50 min saved'], ['62% reading time', '4 d 3 h saved'],
-    ['100.1% reading time', '4 d 3 h lost'],
+    ['38% shorter', '2 h 50 min saved'], ['38% shorter', '4 d 3 h saved'],
+    ['0.1% longer', '4 d 3 h lost'],
   ]) {
     assert.ok(metricRowWidth(reading, time) <= 350);
     assert.match(renderBadge({ ...base, reading, time }, 'dark', start, ''), /<text x="365" y="56"/);
   }
-  const reading = '100.1% reading time';
+  const reading = '0.1% longer';
   const wide = renderBadge({ ...base, reading, range: '100–100.2%', time: '4 d 3 h lost' }, 'dark', start, '');
   assert.match(wide, />100–100\.2% estimated<\/text>/);
   assert.doesNotMatch(wide, /100%–100\.2%/);
-  const time = '1,000 d 23 h lost';
+  const time = '1,000,000,000,000 d 23 h lost';
   assert.ok(metricRowWidth(reading, time) > 350);
   const stacked = renderBadge({ ...base, reading, time }, 'dark', start, '');
   assert.match(stacked, /<text x="365" y="86"/);
@@ -193,7 +193,7 @@ test('README alt text tracks the generated badge without changing other images',
   const input = `${header}\n<img src="docs/brand/shilo-stats-light.svg" width="380" alt="Old estimate">`;
   const updated = updateBadgeAlt(input, data, new Date(2026, 11, 20, 12));
   assert.ok(updated.startsWith(header));
-  assert.match(updated, /alt="Shilo&apos;s SimplySay stats, Dec 20: 60% reading time \(54–74% estimated\), 42 minutes saved, 10,000 fewer words\."/);
+  assert.match(updated, /alt="Shilo&apos;s SimplySay stats, Dec 20: 40% shorter \(54–74% estimated\), 42 minutes saved, 10,000 words saved\."/);
   const long = badgeData(history(57_150, 114_300));
   const accessible = updateBadgeAlt(input, long, start);
   assert.match(long.time, /\bd\b/);

@@ -2,7 +2,7 @@
 
 Type `/simplysay-stats` to compare similar prompts with and without SimplySay. The report uses local chat history. It needs older chats from before setup and enough comparable prompts across at least five chats with SimplySay.
 
-The percentage shows how much reading time **remains**. For example, 60% reading time means about 40% less reading. The estimate assumes you read every word at 238 words per minute.
+The percentage shows how much shorter the matched replies were, based on word count. The time estimate assumes you read at 238 words per minute.
 
 [How SimplySay works](simplysay.md) · [How results are calculated](real-use-results.md#how-we-counted)
 
@@ -14,44 +14,36 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints a bar, the reading time, the time saved and the prompts it counted, each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: every number and the titles are bold, the ranges in brackets are not, the notes are italic, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**`, `*` and the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it.
+The report shows two bars, the change in reply length, the estimated time saved and the prompts it compared. Markdown puts the bars in a code block to keep the spaces and labels aligned. Plain text wraps at 72 characters.
 
-### Example with made-up numbers
+### Example
+
+```
+Original   [████████████████████████████████████████]  211 words · 53s
+SimplySay  [████████████████████████                ]  129 words · 32s
+```
+
+**39%** shorter (21–50%)
+- Claude: **35%** (16–40%)
+- Codex: **48%** (11–67%)
+- OpenCode: not enough prompts
+
+**3 hours 40 minutes** saved · enough time to **watch 2 movies**
 
 ---
 
-```
-[█████████████████████████               ]
-```
+*Prompts compared · Original 5,565 · SimplySay 646*\
+*Not included: Cursor, Gemini CLI, Copilot, Antigravity*
 
-**62% reading time** (51–84%)
-- Claude: **66%** (59–84%)
-- Codex: **54%** (31–104%)
+The bars compare words per prompt on the same scale. The longer bar fills the 40-cell track. Each row shows the rounded average words per prompt and the estimated reading time in seconds when the English reading rate applies. The labels are **Original** and **SimplySay**. The original is an estimate from comparable chats without SimplySay. If the result has no clear direction, the report shows **No clear change** and omits the bars and savings. With too little data, it shows **Not enough data yet**.
 
-**Time saved**
-- **2 hours 30 minutes**
-- **35,700** fewer words
-- Enough time to **watch a movie**.
+The headline shows the percentage change, the 95% range when available, and the direction of the change. Time uses the rounded estimated total of words saved or added and appears only when the English reading rate applies. The time comparison uses the same rounded duration. For longer replies, the report shows the percentage longer and time lost.
 
-**Prompts calculated**
-- With SimplySay: **432**
-- Without SimplySay: **2,737**
-- *Not included: OpenCode, Devin*
+When multiple agents contribute, each row shows its own percentage and range when available. An agent with fewer than 20 matched prompts shows **not enough prompts**. The overall report also needs at least 20 matched prompts in 5 chats.
 
----
+A divider puts the prompt counts and any notes below the results. Counts show the matched prompts from each side. Words in code blocks and progress messages count. Tool output and subagent replies do not count.
 
-What the lines mean:
-
-- When the shown reading time is 100% or more (exactly 100% and 100.1% included, and "More reading time"), one Markdown quote line comes first, then a blank line, then the bar: "> Replies were not shorter with SimplySay. This often improves with more chats." Text mode keeps the "> " prefix, and a wrapped line starts with "> " again. Agent lines still show, between the header and Time lost. It shows in no other case: not at 99.9%, not with a saving, and not with "No clear change", which shows no percent.
-- The bar comes first, in a code block, with no label. It is 40 cells in brackets, 2.5% each, so the line is 42 characters. Its filled part is the reading time that remains: round(40 × remaining ÷ 100) cells, at most 40, of `█`, where remaining = 100 − the percent of words saved. The rest are spaces, which keep the width of a full cell in every monospace font. With more words than before, the bar is full. With no clear change, it still shows the point estimate. Without UTF-8, the fill is `#`.
-- The header is the reading time that remains, bold: "62% reading time", then the 95% range from the session bootstrap in brackets, not bold, lowest first: 100 − the upper and lower bounds of the saving. Each bound rounds like the point: a bound just under or over 100 shows 99.9 or 100.1, never 100. With more words, it keeps the true percent ("112% reading time"), or says "More reading time" when there were no words before. When the range crosses 100%, it is "No clear change in reading time". With no range (every chat gives the same number, or the bootstrap gives none), the brackets say "(estimate)"; when the total uses install times, they end with ", estimated": "(51–84%, estimated)". So the result is always labeled as an estimate.
-- "Time saved" is its own section after the agent lines. The words line ("**35,700** fewer words") is the estimated reply words saved: the words saved per prompt times the prompts with SimplySay, rounded down to 3 significant figures from 1,000 on (35,749 shows 35,700; 845 and 99 stay whole), with thousands separators; one word is "1 fewer word". Only the number is bold. The time line above it is those shown words read at 238 words per minute, so the two lines always agree: the adult mean for English non-fiction (see "Reading rate"), as one number in full words, rounded down so it never claims more: whole minutes below an hour ("45 minutes"), steps of 10 minutes above ("2 hours 20 minutes", "1 hour"; 479 minutes is "7 hours 50 minutes"). It assumes the person reads every word. With no range in the header, the first line ends with "(estimate)". The second line compares the time with something everyday (see "Time saved comparison"). With clearly more words, the section is "**Time lost**", its opposite: the time and "**N** more words", with the same rounding and "(estimate)" rule, and no comparison line. There is no section when the change is not clear or with too little data. When most words are in Chinese, Japanese, Thai or similar scripts, the section shows the words line only: the reading rate and the comparison are for English.
-- The percent comes from words per answer. "Words per answer" is all the words the agent wrote for one prompt, including its progress messages before the final reply and its code blocks. Tool output and subagents are not counted.
-- Every bullet is "Label: value", with no final period. Claude Code is shown as "Claude".
-- Agent lines show only with two or more agents that add matched prompts (an agent that adds none gets no line and is under "Not included"): one line for every such agent, with no cap, most prompts first, and "too few prompts yet" for an agent with fewer than 20 matched prompts. With one agent, the header is that agent's result. Each line is the point value, then its range in brackets: "Codex: **54%** (31–104%)". Each agent's range uses exactly the same bootstrap as the total (the same function: same seed, 400 rounds, 95%, whole chats resampled), over that agent's own groups. There is no weaker method: when the bootstrap returns no range (fewer than half the rounds usable), when the agent has fewer than 5 chats with SimplySay, or when every chat gives the same number, the line shows only the point value. An agent with turns split by install times ends its brackets with ", estimated" ("(40–60%, estimated)"), or shows "(estimate)" when it has no range.
-- "Prompts calculated" counts the matched prompts with SimplySay and the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".
-- Code-block words count in every number (the header, the bar, the ranges and the agents), because people read commands and code too. Then no line is needed to explain an exclusion. On one real history, more words moved into code blocks with SimplySay, so code now counts (numbers not recorded here, by rule).
-- Notes follow the prompt counts, one italic line each, only when they apply, with no icon. "Not included: …" lists every agent found that adds no matched prompt to the result, whatever the reason: its chats cannot be split ("Unknown" under "How it finds the replies"), it has no reader (an agent under "Not read" whose chat store exists), its store could not be read (damaged or of an unknown shape), or it has chats but none that match (only prompts without SimplySay, for example). An agent that adds matched prompts is not listed, even when some of its chats could not be split. Without a result ("Not enough data yet"), only agents left out for one of the reasons above are listed. An agent with a note of its own is named only there, never also under "Not included": busy ("Kiro was busy; try again later"), a read that hung ("OpenCode did not finish reading and is not counted") or a Node too old ("OpenCode needs Node 22.15 or later"). Names come in a fixed order: Claude, Codex, then OpenCode, Cursor, Gemini CLI, Copilot, Grok, Antigravity, Cline, Kiro, then the agents without a reader. When one part of an agent could not be read while another part counts (the Cursor IDE store while the Cursor CLI chats count), the agent is not listed, and a note names the part: "Cursor IDE chats could not be read". The other notes: "Replies were already changing before SimplySay, so treat this with care" (the placebo check below), "Not counted: **N** prompts with SimplySay in CLAUDE.md", and the notes in "Bad input".
+- Notes follow the prompt counts, one line each, only when they apply, with no icon. "Not included: …" lists every agent found that adds no matched prompt to the result, whatever the reason: its chats cannot be split ("Unknown" under "How it finds the replies"), it has no reader (an agent under "Not read" whose chat store exists), its store could not be read (damaged or of an unknown shape), or it has chats but none that match (only prompts without SimplySay, for example). An agent that adds matched prompts is not listed, even when some of its chats could not be split. Without a result ("Not enough data yet"), only agents left out for one of the reasons above are listed. An agent with a note of its own is named only there, never also under "Not included": busy ("Kiro was busy; try again later"), a read that hung ("OpenCode did not finish reading and is not counted") or a Node too old ("OpenCode needs Node 22.15 or later"). Names come in a fixed order: Claude, Codex, then OpenCode, Cursor, Gemini CLI, Copilot, Grok, Antigravity, Cline, Kiro, then the agents without a reader. When one part of an agent could not be read while another part counts (the Cursor IDE store while the Cursor CLI chats count), the agent is not listed, and a note names the part: "Cursor IDE chats could not be read". The other notes: "Replies were already changing before SimplySay, so treat this with care" (the placebo check below), "Not counted: **N** prompts with SimplySay in CLAUDE.md", and the notes in "Bad input".
 - With too little data, there is no bar: "**Not enough data yet**", then "So far: **N** comparable prompts in **N** chats with SimplySay. It needs **20** prompts in **5** chats", or "There are no chats without SimplySay left to compare with". With no chats at all, it is "**No chat history found**".
 - A prompt with no text (an image only) is still the person's turn, for every agent: the replies after it are not added to the prompt before it, and it has no words to compare, so it is not counted. Text that is only context (Codex's `<environment_context>`) is not a prompt.
 - An agent is found only by its chat store, never by a config, rules or skills folder: setup writes those for every agent it supports, installed or not (`~/.grok/rules`, `~/.cline/rules`, `~/.kiro/steering`, `~/.config/amp`, `~/.copilot/instructions`, `~/.cursor/plugins`). The stores: OpenCode `opencode.db`; Gemini CLI its `tmp` folder (`~/.gemini/tmp` or `~/.cache/.gemini/tmp`), because Antigravity also makes `~/.gemini`; Antigravity the `brain` folder of any of its folders (`antigravity`, `antigravity-cli`, `antigravity-ide`, `antigravity-backup`); Cursor `~/.cursor/chats`, `~/.cursor/acp-sessions` or the IDE's `state.vscdb`; Copilot `session-state`; Grok `sessions`; Cline its sessions folder or the older `tasks` folders; Kiro its `data.sqlite3`; Devin its `sessions.db`. Amp keeps no chats on the computer, so it is never listed. A test checks that a home with only the folders setup writes lists no agents.
@@ -375,7 +367,7 @@ Not changed:
 The owner asked for a full review of the calculation and the display. Kept and fixed:
 
 - Decisions use raw values; only the display rounds. A range of −0.05% to +0.05% is "No clear change in reading time", not "100% reading time". A small clear saving keeps its time, and the percent shows one decimal when rounding would hide the change ("99.6% reading time").
-- The bar and the percent come from the raw ratio: 1 word against 40 leaves 2.5%, which fills 1 of 40 cells.
+- Both bars use the raw ratio. One word against 40 fills one of the 40 cells on the shorter bar.
 - The language share (no time for mostly Chinese, Japanese or Thai) comes from the matched replies, not from every reply, and code blocks count toward it.
 - A resumed Claude Code file can repeat a tool call. The tool call's own id is near the start of the row, so the copy is found and counted once; before, it could move a turn into another kind of work.
 - In Codex, a host message that starts separate work (`<task-notification>`, `<turn_aborted>`, `<subagent_notification>`) ends the open turn, so the agent's reply to it is not added to the person's prompt. Other Codex host text is context and is still skipped.

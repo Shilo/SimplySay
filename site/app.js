@@ -364,7 +364,7 @@ function localize() {
       '<div class="figure"><b>' +
       Math.round((Math.abs(diff) * 100) / w[a]) +
       "%</b><span>" +
-      (diff < 0 ? t("more") : diff ? t("fewer") : t("change")) +
+      (diff < 0 ? t("longer") : diff ? t("shorter") : t("change")) +
       '</span></div><div class="bars">' +
       row(a, a ? "SimplySay" : t("original")) +
       row(b, rewrite?.name ?? "SimplySay") +

@@ -18,8 +18,8 @@ test("all reply counts come from the original recordings", () => {
     assert.ok(data.results[i].words.every((n) => n > 0));
   }
   assert.match(data.install, /npx -y github:Shilo\/SimplySay setup/);
-  assert.match(data.stats, /reading time/);
-  assert.match(data.stats, /<pre><code>\[█/);
+  assert.match(data.stats, /<strong>\d+%<\/strong> shorter/);
+  assert.match(data.stats, /<pre><code>Original +\[█/);
   assert.ok(data.results.some((i) => i.id === "intro"));
   assert.equal(data.effort, "medium");
 });
@@ -55,9 +55,10 @@ test("search covers all documents and the stats replay preserves the command out
   const lines = raw
     .replace(/^<!--.*-->/, "")
     .split(/\r?\n/)
-    .filter((x) => x && !x.startsWith("```"));
+    .filter((x) => x && x !== "---" && !x.startsWith("```"));
+  assert.match(data.stats, /<hr\s*\/?\s*>/);
   for (const line of lines)
-    for (const part of line.replace(/^- /, "").split(/\*+/).filter(Boolean))
+    for (const part of line.replace(/^- |\\$/g, "").split(/\*+/).filter(Boolean))
       assert.ok(data.stats.includes(part.trim()), part);
 });
 test("the skill guides identify the automatic skill and each command", () => {
@@ -82,13 +83,14 @@ test("the install dialog uses the first prompt in the README install section", (
     .trim();
   assert.equal(data.install.replaceAll("\r", ""), prompt.replaceAll("\r", ""));
 });
-test("the stats guide renders its sample as Markdown between dividers", () => {
+test("the stats guide renders both bars and puts prompt counts below the divider", () => {
   const index = json("../dist/files").indexOf("docs/stats-command.md");
   const html = json("../dist/pages/" + index);
   const sample = html
-    .split("Example with made-up numbers")[1]
-    .split(/<hr\s*\/?>/)[1];
-  assert.match(sample, /<pre><code>\[█[^\n]*\]\s*<\/code><\/pre>/);
-  assert.match(sample, /<strong>Time saved<\/strong>/);
-  assert.match(sample, /<li><em>Not included:/);
+    .split("<h3>Example</h3>")[1]
+    .split("The bars compare")[0];
+  assert.match(sample, /<pre><code>Original +\[█[^\n]+ words · \d+s\nSimplySay +\[█[^\n]+ words · \d+s\s*<\/code><\/pre>/);
+  assert.match(sample, /<strong>[^<]+<\/strong> saved · enough time to <strong>[^<]+<\/strong>/);
+  assert.match(sample, /<hr\s*\/?>\s*<p><em>Prompts compared/);
+  assert.match(sample, /<em>Not included:/);
 });

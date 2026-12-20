@@ -1,20 +1,18 @@
 <!-- captured 2026-12-20 -->
 
 ```
-[█████████████████████████               ]
+Original   [████████████████████████████████████████]  211 words · 53s
+SimplySay  [████████████████████████                ]  129 words · 32s
 ```
 
-**61% reading time** (50–78%)
-- Claude: **66%** (60–88%)
-- Codex: **52%** (32–91%)
-- OpenCode: too few prompts yet
+**39%** shorter (21–50%)
+- Claude: **35%** (16–40%)
+- Codex: **48%** (11–67%)
+- OpenCode: not enough prompts
 
-**Time saved**
-- **3 hours 20 minutes**
-- **49,100** fewer words
-- Enough time to **watch a movie**.
+**3 hours 40 minutes** saved · enough time to **watch 2 movies**
 
-**Prompts calculated**
-- With SimplySay: **598**
-- Without SimplySay: **4,833**
-- *Not included: Cursor, Gemini CLI, Copilot, Antigravity*
+---
+
+*Prompts compared · Original 5,565 · SimplySay 646*\
+*Not included: Cursor, Gemini CLI, Copilot, Antigravity*

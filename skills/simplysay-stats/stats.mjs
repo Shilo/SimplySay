@@ -2267,30 +2267,38 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
   return platform === 'win32' || !locale || /utf-?8/i.test(locale);
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-// A reading-time percent for display: whole numbers, but one decimal when rounding would hide a change ("99.6").
+// Keep small changes and near-total reductions visible after rounding.
 export const percentText = value => {
   const whole = Math.round(value);
-  if (whole !== 100 || value === 100) return String(whole);
-  const tenth = Math.round(value * 10) / 10;
-  if (tenth === 100) return value < 100 ? '99.9' : '100.1'; // a clear small change never reads as exactly 100%
+  if (whole === 0 && value !== 0) return (Math.sign(value) * Math.max(0.1, Math.round(Math.abs(value) * 10) / 10)).toFixed(1);
+  if (whole !== 100 || value >= 100) return String(whole);
+  const tenth = Math.min(99.9, Math.round(value * 10) / 10);
   return tenth.toFixed(1);
 };
 // The name shown for an agent: "Claude" for Claude Code. Only the output changes.
 const shown = host => host === 'Claude Code' ? 'Claude' : host;
-// The lists use the summary's measure: the reading time that remains, 100 − the percent of words saved.
-
-// The layout the owner approved: the bar first, then two short lists.
-//   [████████████████████████                ]
-//   **62% reading time** (51–84%)          the reading time that remains, and its 95% range
-//   - Time saved: **2 hours 30 minutes**
-//   - Claude: **66%** (59–84%)             one line per agent, only with 2 or more agents
-//   **Prompts calculated**
-//   - With SimplySay: **432**
-//   - Without SimplySay: **2,737**
-//   - *Not included: OpenCode, Devin*      every agent left out, whatever the reason (the reasons are in the docs)
-// Other notes use the same italic line, only when they apply. Every number is bold, ranges never. --format md fences
-// the bar and adds the bold and italics; plain text is the same without them, wrapped at 72 characters.
 const BAR = 40;
+export function comparisonCells(percent) {
+  if (percent === -Infinity) return [0, BAR];
+  const length = (100 - percent) / 100;
+  const scale = Math.max(1, length);
+  return [Math.round(BAR / scale), Math.round(BAR * length / scale)];
+}
+
+export function changeLabel(percent, bold = text => text, bare = false) {
+  if (!Number.isFinite(percent)) return 'More words';
+  if (percent === 0 && !bare) return 'Same length';
+  return bold(`${percentText(Math.abs(percent))}%`) + (percent < 0 ? ' longer' : bare ? '' : ' shorter');
+}
+
+export function changeRange({ percent, low, high, sessions }, dash = '–') {
+  if (![percent, low, high].every(Number.isFinite) || low === high || sessions < MIN_SESSIONS) return '';
+  if (low < 0 && high > 0) return `${percentText(-low)}% longer to ${percentText(high)}% shorter`;
+  const [from, to] = high <= 0 ? [-high, -low] : [low, high];
+  const range = [percentText(from), percentText(to)];
+  return range[0] === range[1] ? '' : `${range.join(dash)}%${high <= 0 && percent >= 0 ? ' longer' : ''}`;
+}
+
 const WIDTH = 72;
 export function render({ capped = [], budget = Infinity, read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], partProblems = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
@@ -2302,6 +2310,7 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
   const enough = overall && overall.count >= MIN_WITH && overall.sessions >= MIN_SESSIONS;
   const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
   const blocks = []; // each block: a title line and its bullets, or a bar
+  let footer = '';
 
   // Notes, in one italic line each. Agents left out entirely are listed once, in "Not included".
   const notes = [];
@@ -2349,68 +2358,54 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
     const ranged = low != null && high != null && low !== high;
     const clear = ranged ? low > 0 || high < 0 : true;
     const saving = clear && Number.isFinite(overall.percent) && overall.percent > 0;
-    const remaining = withoutWords > 0 ? 100 - overall.percent : withWords > 0 ? Infinity : 100;
-    // The bar shows the reading time that remains: round(40 × remaining ÷ 100) cells (2.5% each), the rest spaces, which
-    // keep the width of a full cell in every monospace font. With more words it is full; the header keeps the true percent.
-    const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
-    const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}]`;
-    // When the shown reading time is 100% or more (exactly 100% too), one quote line comes first, before the bar, with the
-    // same "> " in every format. "No clear change" shows no percent, so it has no quote.
-    if (clear && (remaining === Infinity || Number(percentText(remaining)) >= 100)) blocks.push(['> Replies were not shorter with SimplySay. This often improves with more chats.']);
-    blocks.push(md ? ['```', bar, '```'] : [bar]);
-    // The 95% range in brackets, as reading time, from the same session bootstrap for the total and each agent. No range
-    // when it is null, unbounded, or the agent has fewer than 5 chats. Estimated turns add ", estimated".
+    const english = summary.cjkShare < 0.5;
+    const separator = unicode ? ' · ' : ' | ';
+    if (clear) {
+      if (!saving) blocks.push(['> Replies were not shorter with SimplySay. This often improves with more chats.']);
+      const counts = [withoutWords, withWords];
+      const wordLabels = counts.map(words => `${number(words)} ${Math.round(words) === 1 ? 'word' : 'words'}`);
+      const wordWidth = Math.max(...wordLabels.map(label => label.length));
+      const seconds = counts.map(words => `${number(words * 60 / READING_RATE)}s`);
+      const timeWidth = Math.max(...seconds.map(label => label.length));
+      const bars = comparisonCells(overall.percent).map((filled, index) => {
+        const label = index ? 'SimplySay' : 'Original ';
+        const time = english ? separator + seconds[index].padStart(timeWidth) : '';
+        return `${label}  [${cell.repeat(filled)}${' '.repeat(BAR - filled)}]  ${wordLabels[index].padStart(wordWidth)}${time}`;
+      });
+      blocks.push(md ? ['```', ...bars, '```'] : bars);
+    }
     const bracket = (row, estimated) => {
-      const parts = [];
-      if (Number.isFinite(row.percent) && Number.isFinite(row.low) && Number.isFinite(row.high) && row.sessions >= MIN_SESSIONS) {
-        // The bounds round like the point: a bound just under or over 100 shows 99.9 or 100.1, never 100.
-        const from = percentText(100 - row.high), to = percentText(100 - row.low);
-        if (from !== to) parts.push(`${from}${dash}${to}%`);
-      }
-      if (estimated) parts.push(parts.length ? 'estimated' : 'estimate');
-      return parts.length ? ` (${parts.join(', ')})` : '';
+      const range = changeRange(row, dash);
+      const text = [range, estimated ? range ? 'estimated' : 'estimate' : ''].filter(Boolean).join(', ');
+      return text ? ` (${text})` : '';
     };
-    const head = !clear ? 'No clear change in reading time' : Number.isFinite(remaining) ? `${percentText(remaining)}% reading time` : 'More reading time';
-    // With no range, the brackets still say it is an estimate.
-    const headBracket = bracket(overall, overall.estimated) || ' (estimate)';
-    const lines = [bold(head) + headBracket];
-    // The time saved (or the extra reading), read at 238 words a minute (see the docs), in its own section after the
-    // agents. None when the change is unclear, or for chats mostly in Chinese, Japanese or Thai, because the reading
-    // rate is for English. The comparison line uses the time as shown (rounded down).
-    // The words saved (or added), rounded down to 3 significant figures, and the time read from those shown words, so
-    // the two lines always agree. Chats mostly in Chinese, Japanese or Thai show the words only (the rate is English).
     const saved = (withoutWords - withWords) * count;
     const wordsShown = shownWords(Math.abs(saved));
     const minutes = wordsShown / READING_RATE;
-    const time = duration(minutes);
-    const english = summary.cjkShare < 0.5;
-    const estimate = bracket(overall, false) ? '' : ' (estimate)';
-    const wordsLine = more => wordsShown ? `${bold(number(wordsShown))} ${more ? 'more' : 'fewer'} ${wordsShown === 1 ? 'word' : 'words'}` : null;
-    let timeBlock = null;
-    if (clear && saving) {
-      const fun = english ? timeComparison(shownMinutes(minutes), bold) : null;
-      timeBlock = [bold('Time saved'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(false) && (english ? wordsLine(false) : wordsLine(false) + estimate), ...(fun ? [fun] : [])].filter(Boolean);
-    } else if (clear && saved < 0 && remaining > 100) { // the opposite of "Time saved"
-      timeBlock = [bold('Time lost'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(true) && (english ? wordsLine(true) : wordsLine(true) + estimate)].filter(Boolean);
-    }
-    if (timeBlock?.length === 1) timeBlock = null; // nothing to show under the title
+    const head = clear ? changeLabel(overall.percent, bold) : 'No clear change';
+    const lines = [head + (bracket(overall, overall.estimated) || ' (estimate)')];
     // One line for every agent that adds matched prompts, with 2 or more such agents, most prompts first (an agent with
     // none is under "Not included").
     const adding = summary.hosts.filter(host => host.count > 0);
     if (adding.length > 1) {
       for (const host of [...adding].sort((x, y) => y.total - x.total)) {
-        if (host.count < MIN_WITH) { lines.push(`${shown(host.host)}: too few prompts yet`); continue; }
-        const point = Number.isFinite(host.percent) ? bold(`${percentText(100 - host.percent)}%`) : 'more';
+        if (host.count < MIN_WITH) { lines.push(`${shown(host.host)}: not enough prompts`); continue; }
+        const point = changeLabel(host.percent, bold, true);
         lines.push(`${shown(host.host)}: ${point}${Number.isFinite(host.percent) ? bracket(host, host.estimated) : ''}`);
       }
     }
     blocks.push(lines);
-    if (timeBlock) blocks.push(timeBlock);
-    blocks.push([bold('Prompts calculated'), `With SimplySay: ${bold(number(count))}`, `Without SimplySay: ${bold(number(withoutCount))}`, ...notesBullets]);
+    if (clear && english && (saving || saved < 0)) {
+      const fun = saving ? timeComparison(shownMinutes(minutes), bold) : null;
+      blocks.push([`${bold(duration(minutes))} ${saving ? 'saved' : 'lost'}${fun ? separator + fun.replace(/^Enough/, 'enough').replace(/\.$/, '') : ''}`]);
+    }
+    blocks.push(['---']);
+    const prompts = note(`Prompts compared${separator}Original ${number(withoutCount)}${separator}SimplySay ${number(count)}`);
+    footer = [prompts, ...notesBullets].map(line => wrap(line)).join(md ? '\\\n' : '\n');
   }
 
   // Plain text wraps at 72 characters, with wrapped list lines indented. Markdown is not wrapped: the reader wraps it.
-  const wrap = (line, indent = '') => {
+  function wrap(line, indent = '') {
     if (md) return line;
     const out = [];
     let piece = '';
@@ -2418,9 +2413,9 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
       if (piece && piece.length + 1 + word.length > WIDTH - 2) { out.push(piece); piece = indent + word; } else piece = piece ? piece + ' ' + word : word;
     }
     return [...out, piece].join('\n');
-  };
-  return blocks.map(([title, ...bullets]) => title.startsWith('```') || title.startsWith('[') ? [title, ...bullets].join('\n')
-    : [wrap(title, title.startsWith('> ') ? '> ' : ''), ...bullets.map(line => wrap(`- ${line}`, '  '))].join('\n')).join('\n\n');
+  }
+  return blocks.map(([title, ...bullets]) => title.startsWith('```') || title.startsWith('Original   [') ? [title, ...bullets].join('\n')
+    : [wrap(title, title.startsWith('> ') ? '> ' : ''), ...bullets.map(line => wrap(`- ${line}`, '  '))].join('\n')).concat(footer || []).join('\n\n');
 }
 
 export async function main(args = process.argv.slice(2)) {
