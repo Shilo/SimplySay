@@ -5,57 +5,62 @@
   </picture>
 </h1>
 
-<p align="center"><b>Less to read, everything you need.</b><br>It makes AI agents reply in short, plain messages, with the answer first.</p>
+<p align="center"><b>Less to read, everything you need.</b><br>It makes AI agents answer in short, plain messages, with the answer first and only what you need.</p>
 
 <p align="center"><a href="#install">Install</a> · <a href="#use-it">Use it</a> · <a href="#how-it-compares">How it compares</a> · <a href="#limits">Limits</a> · <a href="docs/install.md">Setup guide</a></p>
 
-On 18 test tasks, Claude Opus, Claude Sonnet and GPT Sol replies had **about half the words** (46%) and kept **the same practical facts** (83% against 84% with no instructions).
+In our tests, agents with SimplySay wrote **about half as many words** and kept **the facts you need to act**.
 
 ## Before and after
 
-**"What did you find in the boiler logs? Anything I need to worry about?"** The agent read four files: a daily log, pressure readings, an insurer's letter and meeting notes. (Claude Opus 5.5, invented task)
+An agent checks if an app is ready to release.
 
 <details>
-<summary><b>Without SimplySay</b> (400 words)</summary>
+<summary><b>Without SimplySay</b> (350 words)</summary>
 
-> Yes, there's a problem. The daily log says "status OK" every day with no alarms, but that's only because the caretaker keeps refilling the boiler. Put the log next to the pressure readings and your other files, and it looks like a leak that's getting worse, with a deadline coming up.
+> No, it isn't ready. (I hadn't actually read the files before you asked, so I read all five just now.) Three things block it:
 >
-> **What the numbers show**
-> - Pressure keeps dropping and has needed topping up three times in 8 days (Dec 7, 11 and 15).
-> - It's dropping faster. Early December it fell about 0.05 bar a day. Since Dec 11 it's been about 0.1–0.15 bar a day.
-> - The boiler shuts itself off ("locks out") below 0.8 bar.
+> 1. **Tips won't take real money.** `payments-config.txt` still has `STRIPE_MODE=test` with test keys. In that mode tips look successful in the app but nobody is charged. Finance (Olu) holds the live keys. Arjun asked for them on 5 Jan and hasn't had a reply.
 >
-> **Why this matters now**
-> 1. **The heating could cut out around Dec 19–20, and stay off over the holidays.** It was topped up to 1.5 bar on Dec 15. At the current rate it will be near 0.8–0.9 bar about now. Ines is on leave from Dec 20 to Jan 3, and her cover hasn't been shown how to top it up (per `notes.txt`). So once it shuts off, it will probably stay off until someone who knows how to refill it comes in. That means Block C could have no heating for up to two weeks in late December.
-> 2. **The insurance renewal is at risk.** The insurer's letter says a known unrepaired leak or fault on Jan 5 means no service certificate, and cover for the heating system may be refused. You now know about this leak. The letter also warns that engineers are booked up for weeks in January.
+> 2. **QA hasn't signed off.** Mei's notes from 6 Jan say sign-off is "NOT given, waiting on tipping", and live payments haven't been tested at all. The release plan needs sign-off from both Arjun and Mei.
 >
-> **What I'd do, today if possible**
-> - **Top it up now**, before Ines leaves.
-> - **Have Ines show the cover person how to top it up** before Dec 20. Ideally leave written steps by the boiler, along with the 0.8 bar cut-off.
-> - **Book a heating engineer immediately** to find and fix the leak, not just do the annual service. It has to be fixed before Jan 5 for the certificate, and January slots are scarce.
-> - If it can't be fixed by Jan 5, **talk to the insurer early** rather than letting the date pass.
+> 3. **Dark mode crashes on older Android.** Opening Settings > Dark mode on Android 10 and older throws a NullPointerException in `ThemePicker.onCreate`. That's 38 crashes from 21 beta users in 3 days, and those Android versions are 9% of active users. Mei only tested dark mode on a Pixel 8 and an iPhone 15, so QA didn't catch it.
 >
-> One caveat: this is based only on the pressure readings. I can't tell where the water is going. Common causes include a leak in the pipework or a radiator, or a faulty pressure relief valve or expansion vessel. Finding it is the engineer's job.
+> **The "GREEN" CI result is misleading.** Android skipped 2 tests, and both are tipping tests: `test_tip_refund` and `test_tip_currency`. Dmitri marked them skip on 2 Jan as "flaky", so the feature with the most risk has the least test coverage.
+>
+> Route sharing passed QA, and iOS shows no crashes and 214/214 tests passing.
+>
+> **To still make Friday 9 Jan:**
+> - Get the live Stripe keys from Olu now, possibly by going over the request to someone senior.
+> - Fix the ThemePicker crash and test it on an Android 10 device.
+> - Turn the two tipping tests back on and get them passing.
+> - Have Mei test live payments, then get both sign-offs.
+>
+> **If that won't happen in time:** the marketing email to 18,000 customers goes out Monday 12 Jan at 10:00. Priya needs 1 working day's notice to move it, so the last safe time to tell her is Friday 9 Jan. Decide by Thursday whether to slip, and let her know then. Another option is to ship without tipping (behind a feature flag or removed), but the email would need changing too because it presumably advertises tipping.
 
 </details>
 
 <details>
-<summary><b>With SimplySay</b> (138 words)</summary>
+<summary><b>With SimplySay</b> (130 words)</summary>
 
-> Yes. The boiler log says "status OK" and shows no alarms, but `pressure.csv` shows a probable leak. The pressure drops about 0.5 bar every 4 days, and Ines tops it up each time.
+> No, Pawtrail 4.2 is not ready to submit on Friday 9 January. There are four blockers:
 >
-> - **Lockout risk:** The boiler locks out below 0.8 bar. After a top-up, it gets there in about 6 days. Ines is on leave Dec 20 to Jan 3, and nobody has shown the cover person how to top up. Ask Ines to show them before Dec 20.
-> - **Insurance risk:** The insurer needs a boiler service certificate by Jan 5. A known unrepaired leak on that date stops the certificate, and the insurer can refuse cover for the heating plant. Engineers are booked up for weeks in January. Book one now to find the leak, repair it and do the service before Jan 5.
+> 1. **Payments use test keys.** The release config has `STRIPE_MODE=test`, so tips look successful but nobody is charged. Get the live keys from Olu in finance. Arjun asked on 5 Jan and has had no reply.
+> 2. **No QA sign-off.** Mei is waiting on tipping, and nobody has tested live payments.
+> 3. **Dark mode crashes on Android 10 and older.** `ThemePicker.onCreate` caused 38 crashes for 21 beta users. This affects 9% of active users.
+> 4. **Two tipping tests are skipped.** Dmitri skipped `test_tip_refund` and `test_tip_currency`, so "GREEN" does not cover tipping.
+>
+> If the fixes slip, tell Priya by Friday 9 January. Otherwise the email goes to 18,000 customers on Monday 12 January at 10:00.
 
 </details>
 
-Both replies give the leak, the lockout risk, the insurance deadline and the two actions. The short one leaves out the reasoning and the causes. [More examples](docs/examples.md)
+Both say no, name the same problems and give the deadline. The short one leaves out the step-by-step plan. <sub>Claude Opus 5.5, on a made-up test project. [More examples](docs/examples.md)</sub>
 
 ## How it compares
 
-Average of Claude Opus, Claude Sonnet and GPT Sol on 18 tool-heavy test tasks, 2 runs each, graded blind by Claude Opus. <ins>**Bold and underlined**</ins> marks the best, or a tie for the best.
+We gave 18 made-up work tasks to three AI models: Claude Opus, Claude Sonnet and GPT Sol. Each ran with SimplySay, with four other ways to make replies short, and with no instructions. Another AI scored the replies without knowing which was which.
 
-| Instructions | Words to read | Practical facts<br>kept | Clear on first read<br>(1 to 5) | Wrong claims<br>per task |
+| Instructions | Length | Key facts kept | Easy to read<br>(1 to 5) | Mistakes<br>per task |
 | --- | ---: | ---: | ---: | ---: |
 | <ins>**SimplySay**</ins> | 46% | <ins>**83%**</ins> | <ins>**4.5**</ins> | <ins>**0.29**</ins> |
 | [TLDR](https://github.com/0p9b/TLDR) | <ins>**41%**</ins> | 67% | <ins>**4.5**</ins> | 0.49 |
@@ -64,13 +69,12 @@ Average of Claude Opus, Claude Sonnet and GPT Sol on 18 tool-heavy test tasks, 2
 | "Be brief." | 72% | 77% | 4.2 | 0.52 |
 | None | 100% | <ins>**84%**</ins> | 4.0 | 0.38 |
 
-Practical facts are the actions, decisions, deadlines, risks and commands you need. A gap of 1 point is noise.
+Key facts are what you must do, decide or watch out for. <ins>**Underlined**</ins> numbers are the best, or tied for best.
 
-- TLDR is shorter, but it keeps 16 points fewer practical facts.
-- With no instructions, Claude Opus alone keeps more facts (95% against 92%).
-- A second judge, DeepSeek V4.1 Flash, gave the same result.
+- TLDR is a little shorter, but it drops far more key facts.
+- With no instructions, Claude Opus kept a few more facts (95% against 92%).
 
-[Results for each model](docs/rival-comparison.md)
+[Full results](docs/rival-comparison.md)
 
 ## Install
 
@@ -98,14 +102,14 @@ With Node.js and Git installed, run this once, then start a new session:
 npx -y github:Shilo/SimplySay setup
 ```
 
-Use `status` instead of `setup` to check it, or `remove` to undo it.
+To check it, use `status`. To undo it, use `remove`.
 
 </details>
 
 <details id="manual-injection">
-<summary>Web chat, APIs or other agents: paste the instructions</summary>
+<summary>Using a web chat or an API? Paste the instructions</summary>
 
-The instructions are plain text. They run no code and make no extra model calls. Paste them once before your first question, or in custom instructions or project rules. From a local copy, `node simplysay.mjs print` gives the same text.
+They are plain text and run no code. Paste them before your first question, or into your custom instructions.
 
 ```text
 # SimplySay
@@ -127,42 +131,42 @@ Before you send: is it short, and does it keep every action and risk for them?
 
 </details>
 
-Other ways, such as a skill you call only when you want it, a project default or a ZIP upload, are in the [setup guide](docs/install.md).
+More ways to install are in the [setup guide](docs/install.md).
 
 ## Use it
 
 **SimplySay**\
-It is always on, so you do nothing. If you want more, ask for detail.
+It is always on. You do nothing. If you want more detail, ask for it.
 
 **`/shorter [focus]`**\
-It rewrites one reply that is still too long, much shorter and in plain words.
+Type it when a reply is still too long. The agent says it again, much shorter, in plain words.
 
 ```text
-/shorter            the bottom line
+/shorter            just the main point
 /shorter next       focus on what to do next
 /shorter links      focus on the links
 ```
 
-It comes with the Claude Code plugin. For other agents, run `npx skills add Shilo/SimplySay --skill shorter`. In Codex, type `$shorter`. [Results](docs/shorter.md)
+Claude Code gets it with SimplySay. For other agents, run `npx skills add Shilo/SimplySay --skill shorter`. In Codex, type `$shorter`. [Results](docs/shorter.md)
 
 **`/simplysay-stats`**\
-It estimates how much less you read, as a range of words and reading time. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats`. It needs about 20 prompts in 5 chats with SimplySay, plus chats from before you installed it. It reads only your local chat history. [How it works](docs/stats-command.md)
+Shows about how much less you read, in words and minutes. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats`. It needs chats from before you installed SimplySay, and at least 5 chats after. Your chats stay on your computer. [How it works](docs/stats-command.md)
 
 ## Is it for you?
 
 | Use it if you | Skip it if you |
 | --- | --- |
 | read agent replies all day | want long lessons that teach a topic |
-| want the answer and the actions first | care only about token cost (try Caveman) |
-| want the facts kept, not only fewer words | accept lost facts for the shortest replies (try TLDR) |
+| want the answer and the next steps first | only want to save tokens (try Caveman) |
+| want the facts kept, not only fewer words | want the shortest replies, even if facts get lost (try TLDR) |
 | | want short replies only sometimes (install only `/shorter`) |
 
 ## Limits
 
-AI models graded every test, on invented tasks. No people were timed. A trial on real work is still running. Claude Haiku and DeepSeek Flash got only 1 run.
+AI models scored every test, on made-up tasks. No people took part. A test on real work is still running.
 
 ## More
 
-[Full results](docs/real-use-results.md) · [Rival comparison](docs/rival-comparison.md) · [Versions](docs/versions.md) · [All benchmarks](docs/benchmarks/README.md) · [Research](docs/research-short-practical-plain.md) · [Setup guide](docs/install.md) · [Checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand.md)
+[Full results](docs/real-use-results.md) · [Comparison](docs/rival-comparison.md) · [Versions](docs/versions.md) · [All tests](docs/benchmarks/README.md) · [Research](docs/research-short-practical-plain.md) · [Setup guide](docs/install.md) · [Checks](docs/checks.md) · [Design](docs/design.md) · [Brand](docs/brand.md)
 
 [MIT License](LICENSE) © 2026 Shilo · [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md)
