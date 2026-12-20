@@ -133,16 +133,16 @@ More ways to install are in the [setup guide](docs/install.md).
 
 ## Use it
 
-**SimplySay**\
-It is always on. You do nothing. If you want more detail, ask for it.
+| You type | What happens |
+| --- | --- |
+| nothing | Every reply is short and plain. Ask if you want more detail. |
+| `/shorter` | The agent says its last reply again, much shorter. You can add a focus: `/shorter next steps`. |
+| `/simplysay-stats` | You see how much less you read, and the time you saved. |
 
-**`/shorter`**\
-Type it when a reply is still too long. The agent says it again, much shorter, in plain words. You can add what you care about, for example `/shorter next steps`.
+- In Codex, type `$` in place of `/`.
+- Stats needs chats from before SimplySay, and at least 5 chats after it. Your chats stay on your computer.
 
-Setup installs it for every agent. In Codex, type `$shorter`. [Results](docs/shorter.md)
-
-**`/simplysay-stats`**\
-Shows about how much less you read: the reading time left and the time saved. Type it in your agent (`$simplysay-stats` in Codex), or run `npx -y github:Shilo/SimplySay stats`. It counts only Claude Code and Codex chats. It needs chats from before you installed SimplySay, and at least 5 chats after. Your chats stay on your computer. [How it works](docs/stats-command.md)
+[`/shorter` results](docs/shorter.md) · [How stats works](docs/stats-command.md)
 
 ## Is it for you?
 
