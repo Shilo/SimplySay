@@ -845,6 +845,13 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.deepEqual(v1.events.filter(e => e.k === 'reply').map(e => e.words.words), [70, 70, 70]); // synthetic parts not read
     assert.equal(v1.events.filter(e => e.k === 'tool').length, 3);
     assert.equal(timed.chats.filter(chat => chat.session === 'opencode:off0').length, 1);
+    // Install times without the plugin file (setup now uses opencode.json "instructions"): a recorded chat without the
+    // marker is off after the first recorded install, and unknown before it (it may come from the older plugin).
+    const later = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 8 * 60e3, to: null }] }, pluginFile: join(b.home, 'none') });
+    const byId = id => later.chats.find(chat => chat.session === `opencode:${id}`)?.decision;
+    assert.deepEqual(byId('off5'), { on: false }); // started after the install: recorded, so not estimated
+    assert.equal(byId('off0'), undefined); // started before it: unknown
+    assert.deepEqual(byId('on0'), { on: true });
     // OPENCODE_DB: a full path to another database.
     const moved = join(b.home, 'elsewhere.db');
     cpSync(file, moved);

@@ -601,7 +601,10 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
       try { hashes = [...Object.values(JSON.parse(row.initial_values) ?? {}), ...Object.values(JSON.parse(row.current_values) ?? {})]; } catch {}
       states.set(row.session_id, hashes.some(hash => marked.has(hash)));
     }
-    const pluginMayHide = !!windows?.periods?.length || existsSync(pluginFile);
+    // Setup now adds SimplySay through opencode.json "instructions", which is recorded. A chat may still come from the
+    // plugin: while the plugin file exists, or before the first install the receipt recorded (older setup used the plugin).
+    const plugin = existsSync(pluginFile);
+    const firstInstall = windows?.periods?.length && !windows.fresh ? windows.periods[0].from : -Infinity;
     const forkOf = sessionCols.has('fork_session_id');
     const sessions = db.prepare(`select id, parent_id, directory, time_created, time_updated${forkOf ? ', fork_session_id' : ''} from session_v2`).all();
     const rootOf = new Map(sessions.map(row => [row.id, row.fork_session_id ?? null]));
@@ -622,7 +625,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
       if (session.parent_id || !(session.time_updated >= since)) continue;
       if (session.directory && insideAny(session.directory, roots)) { out.chats.push({ automated: true }); continue; }
       const recorded = states.has(session.id) ? states.get(session.id) : undefined;
-      const decision = decideOn({ recorded, windows, at: session.time_created, recordedMayMiss: pluginMayHide });
+      const decision = decideOn({ recorded, windows, at: session.time_created, recordedMayMiss: plugin || session.time_created < firstInstall });
       if (decision.on === null) { out.notSplit = true; continue; }
       const events = [];
       for (const row of rows.iterate(session.id)) {
