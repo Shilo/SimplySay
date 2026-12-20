@@ -144,12 +144,14 @@ More ways to install are in the [setup guide](docs/install.md).
 | --- | --- |
 | nothing | Every reply is short and plain. Ask if you want more detail. |
 | `/shorter` | The agent says its last reply again, much shorter. You can add a focus: `/shorter next steps`. |
+| `/expand` | Get the last answer in the usual style without SimplySay. Used alone, this skill adds more detail. Try `/expand why` to focus on the reasons. Later replies keep their usual style. |
 | `/simplysay-stats` | You see how much less you read, and the time you saved. |
 
 - In Codex, type `$` in place of `/`.
+- In OpenCode 2.2.6, use `/skills` and select the skill by name. For example, selecting `expand` inserts `@expand`.
 - Stats reads the chat history your agents keep on this computer ([which agents](docs/stats-command.md#how-it-finds-the-replies)). It needs chats from before SimplySay, and at least 5 chats after it. Your chats stay on your computer.
 
-[`/shorter` results](docs/shorter.md) · [How stats works](docs/stats-command.md)
+[`/shorter` results](docs/shorter.md) · [`/expand` tests](docs/expand.md) · [How stats works](docs/stats-command.md)
 
 ## Is it for you?
 

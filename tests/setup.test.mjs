@@ -253,7 +253,8 @@ const ownFiles = {
   kiro: ['.kiro/steering/simplysay.md'],
   cline: ['.cline/rules/simplysay.md'],
 };
-const shorterAt = root => [...['LICENSE', 'SKILL.md', 'agents/openai.yaml'].map(file => `${root}/shorter/${file}`),
+const skillsAt = root => [...['LICENSE', 'SKILL.md', 'agents/openai.yaml'].map(file => `${root}/expand/${file}`),
+  ...['LICENSE', 'SKILL.md', 'agents/openai.yaml'].map(file => `${root}/shorter/${file}`),
   ...['LICENSE', 'SKILL.md', 'agents/openai.yaml', 'stats.mjs'].map(file => `${root}/simplysay-stats/${file}`)];
 const skillRoots = { shared: '.agents/skills', cline: '.cline/skills' };
 const receiptFile = '.config/simplysay/setup.json';
@@ -277,7 +278,7 @@ test('setup without names handles only the hosts it finds and lists where to pas
   assert.match(found.stdout, /^codex: done$/m);
   assert.match(found.stdout, /^antigravity: done$/m);
   assert.match(found.stdout, /^grok: skipped/m);
-  assert.deepEqual(box.files(), [...shorterAt(skillRoots.shared), '.codex/AGENTS.md', receiptFile, '.gemini/GEMINI.md']);
+  assert.deepEqual(box.files(), [...skillsAt(skillRoots.shared), '.codex/AGENTS.md', receiptFile, '.gemini/GEMINI.md']);
   // Without its command line program, Claude Code needs the user to add the plugin.
   mkdirSync(box.path('.claude'));
   assert.match(box.run('setup').stdout, /^claude: needs an action.*\/plugin install simplysay --marketplace Shilo\/SimplySay/m);
@@ -292,7 +293,7 @@ test('setup without names handles only the hosts it finds and lists where to pas
 test('setup, repeated setup, update and removal work for every file route', async t => {
   const box = isolatedHome(t);
   assert.equal(box.run('setup', ...fileHosts).status, 0);
-  const expected = [...Object.values(ownFiles).flat(), ...Object.values(sharedFiles), ...Object.values(skillRoots).flatMap(shorterAt), receiptFile].sort();
+  const expected = [...Object.values(ownFiles).flat(), ...Object.values(sharedFiles), ...Object.values(skillRoots).flatMap(skillsAt), receiptFile].sort();
   assert.deepEqual(box.files(), expected);
   const fresh = expected.map(file => box.read(file));
   const again = box.run('setup', ...fileHosts);
@@ -323,7 +324,7 @@ test('setup, repeated setup, update and removal work for every file route', asyn
   assert.match(box.run('remove', 'grok').stdout, /nothing to remove/);
 });
 
-test('/shorter copies are signed, upgrade, skip edited or foreign copies, and remove cleanly', t => {
+test('on-demand skills are signed, upgrade, skip edited or foreign copies, and remove cleanly', t => {
   const box = isolatedHome(t);
   // One text for every host: the copy is the package file plus its signature.
   const shorter = readFileSync(join(stage, 'skills', 'shorter', 'SKILL.md'), 'utf8').replace(/\r\n/g, "\n");
@@ -332,7 +333,12 @@ test('/shorter copies are signed, upgrade, skip edited or foreign copies, and re
   box.write('mine\n', '.claude/skills/shorter/SKILL.md');
   box.write('mine\n', '.config/opencode/command/shorter.md');
   assert.equal(box.run('setup', 'codex', 'cline').status, 0);
-  const [license, skillFile, yaml] = shorterAt(skillRoots.shared);
+  const [, expand, policy, license, skillFile, yaml] = skillsAt(skillRoots.shared);
+  const source = readFileSync(join(stage, 'skills', 'expand', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(box.read(expand).startsWith(source));
+  assert.equal(box.read(expand), box.read('.cline/skills/expand/SKILL.md'));
+  assert.match(box.read(expand), /name: expand\ndescription: .*\ndisable-model-invocation: true/);
+  assert.match(box.read(policy), /allow_implicit_invocation: false/);
   assert.ok(box.read(skillFile).startsWith(shorter));
   assert.match(box.read(skillFile), /\n<!-- simplysay:[a-f0-9]{64} -->\n$/);
   assert.match(box.read(yaml), /^policy:\n  allow_implicit_invocation: false\n# simplysay:[a-f0-9]{64}\n$/);
@@ -349,7 +355,7 @@ test('/shorter copies are signed, upgrade, skip edited or foreign copies, and re
   // Setup never writes Claude Code's skills folder; the plugin carries the skill there.
   assert.equal(box.read('.claude/skills/shorter/SKILL.md'), 'mine\n');
   const status = box.run('status', 'codex', 'cline');
-  assert.match(status.stdout, /Skills \/shorter and \/simplysay-stats in .*\.agents.skills .*: ready/);
+  assert.match(status.stdout, /Skills \/shorter, \/expand, \/simplysay-stats in .*\.agents.skills .*: ready/);
   assert.match(status.stdout, /Other "shorter" copies.*\.claude.skills.shorter.*opencode.command.shorter\.md/);
   // An older signed version, and a signed file it no longer ships, are replaced.
   box.write(resign(box.read(skillFile).replace('much shorter', 'shorter')), skillFile);
@@ -608,6 +614,7 @@ test('legacy cleanup keeps a LICENSE it cannot prove it wrote, and removes the f
   const box = isolatedHome(t);
   // A copy from version 0.2.3, with no receipt: signed files and an exact LICENSE.
   assert.equal(box.run('setup', 'codex').status, 0);
+  rmSync(box.path('.agents/skills/expand'), { recursive: true }); // Added after 0.2.3.
   mkdirSync(box.path('.cursor/skills'), { recursive: true });
   for (const name of ['shorter', 'simplysay-stats']) {
     renameSync(box.path('.agents/skills', name), box.path('.cursor/skills', name));
@@ -1038,8 +1045,8 @@ test('setup respects custom configuration folders', t => {
   assert.match(result.stdout, /^claude: needs an action/m);
   assert.equal(box.run('setup', 'codex', 'gemini', 'grok', 'opencode', 'copilot', 'cline').status, 0);
   assert.deepEqual(box.files(), [
-    ...shorterAt(skillRoots.shared), 'custom/cline/rules/simplysay.md', 'custom/codex/AGENTS.md', 'custom/copilot/instructions/simplysay.instructions.md',
-    ...shorterAt('custom/cline/skills'), 'custom/gemini/.gemini/GEMINI.md', 'custom/grok/rules/simplysay.md',
+    ...skillsAt(skillRoots.shared), 'custom/cline/rules/simplysay.md', 'custom/codex/AGENTS.md', 'custom/copilot/instructions/simplysay.instructions.md',
+    ...skillsAt('custom/cline/skills'), 'custom/gemini/.gemini/GEMINI.md', 'custom/grok/rules/simplysay.md',
     'custom/xdg/opencode/opencode.json', 'custom/xdg/opencode/simplysay.md', 'custom/xdg/simplysay/setup.json',
   ].sort());
   box.run('remove');
@@ -1124,7 +1131,7 @@ test('Claude Code setup and removal use only its plugin commands', t => {
   fake(enabled);
   // Status reads the plugin files and never runs them.
   assert.match(box.run('status', 'claude').stdout, /needs an action.*is missing files/);
-  for (const file of ['.claude-plugin/plugin.json', 'skills/shorter/SKILL.md', 'skills/simplysay-stats/SKILL.md', 'skills/simplysay-stats/stats.mjs']) {
+  for (const file of ['.claude-plugin/plugin.json', 'skills/shorter/SKILL.md', 'skills/expand/SKILL.md', 'skills/simplysay-stats/SKILL.md', 'skills/simplysay-stats/stats.mjs']) {
     box.write(readFileSync(join(stage, file)), 'plugin', file);
   }
   box.write('---\nname: simplysay\n---\nOld\n', 'plugin', 'skills', 'simplysay', 'SKILL.md');
