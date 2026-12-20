@@ -757,14 +757,14 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
   return platform === 'win32' || !locale || /utf-?8/i.test(locale);
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-// Details use the summary's measure: the reading time that remains, 100 − the percent of words saved.
+// The lists use the summary's measure: the reading time that remains, 100 − the percent of words saved.
 
-// The layout: the reading time that remains and the time saved, each bold on its own line, then a bar without a label,
-// then two short lists, "Reading time" (the range and each agent) and "Details" (what was counted, warnings). Each line
+// The layout: the reading time that remains in bold with the time saved in brackets, then a bar without a label,
+// then two short lists, "Reading time" (the ranges) and "Data" (what was counted, agents with no data, warnings). Each line
 // shows only when it applies, as "Label: value" with no final period. Blank lines keep each part on its own line in
 // every Markdown renderer. --format md makes the title and list titles bold and fences the bar; plain text is the
 // same without them, wrapped at 72 characters.
-const BAR = 20;
+const BAR = 40;
 const WIDTH = 72;
 export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
@@ -775,7 +775,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
   const enough = overall && overall.count >= MIN_WITH && overall.sessions >= MIN_SESSIONS;
   const parts = [];
   const reading = []; // "Reading time": the range and one line per agent
-  const details = []; // "Details": what was counted, what was not, and warnings
+  const details = []; // "Data": what was counted, what was not, and warnings
   const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
 
   if (!read.length) parts.push(bold('No chat history found for Claude Code or Codex'));
@@ -792,20 +792,20 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     const clear = ranged ? lo >= 1 || hi <= -1 : true;
     const saving = clear && Number.isFinite(overall.percent) && point >= 1;
     const remaining = withoutWords > 0 ? 100 - point : withWords > 0 ? Infinity : 100;
-    // Line 1: the reading time that remains, or "No clear change". Line 2: the time saved (or the extra time), read at
-    // 238 words a minute (see the docs); none when the change is unclear, or for chats mostly in Chinese, Japanese or
-    // Thai, because the reading rate is for English. Line 3: the bar.
+    // The top line: the reading time that remains in bold, or "No clear change", then in brackets the time saved (or
+    // the extra time), read at 238 words a minute (see the docs). No time when the change is unclear, or for chats
+    // mostly in Chinese, Japanese or Thai, because the reading rate is for English. Then the bar.
     const saved = (withoutWords - withWords) * count;
     const time = duration(Math.abs(saved) / READING_RATE).replace(/^./, c => c.toUpperCase());
     const english = summary.cjkShare < 0.5;
-    const lines = [];
-    if (!clear) lines.push('No clear change in reading time');
-    else lines.push(Number.isFinite(remaining) ? `${remaining}% reading time` : 'More reading time');
-    if (clear && english && saving) lines.push(`${time} saved`);
-    else if (clear && english && saved < 0 && remaining > 100) lines.push(`${time} more reading`);
-    // The ranges label the result as an estimate; with no range, the last line says it.
-    lines.forEach((line, n) => parts.push(bold(line) + (!ranged && n === lines.length - 1 ? ' (estimate)' : '')));
-    // The bar shows the reading time that remains: round(20 × remaining ÷ 100) cells, the rest spaces, which keep the
+    const head = !clear ? 'No clear change in reading time' : Number.isFinite(remaining) ? `${remaining}% reading time` : 'More reading time';
+    const note = [];
+    if (clear && english && saving) note.push(`${time} saved`);
+    else if (clear && english && saved < 0 && remaining > 100) note.push(`${time} more reading`);
+    // The ranges label the result as an estimate; with no range, the brackets say it.
+    if (!ranged) note.push('estimate');
+    parts.push(bold(head) + (note.length ? ` (${note.join(', ')})` : ''));
+    // The bar shows the reading time that remains: round(40 × remaining ÷ 100) cells (2.5% each), the rest spaces, which keep the
     // width of a full cell in every monospace font. With more words it is full; line 1 keeps the true percent.
     const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
     const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}]`;
@@ -858,7 +858,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     return [...out, piece].join('\n');
   };
   const out = parts.map(part => part.includes('\n') || part.startsWith('[') ? part : wrap(part));
-  for (const [title, lines] of [['Reading time', reading], ['Details', details]]) if (lines.length) out.push([bold(title), ...lines.map(line => wrap(`- ${line}`, '  '))].join('\n'));
+  for (const [title, lines] of [['Reading time', reading], ['Data', details]]) if (lines.length) out.push([bold(title), ...lines.map(line => wrap(`- ${line}`, '  '))].join('\n'));
   return out.join('\n\n');
 }
 
