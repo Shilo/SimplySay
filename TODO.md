@@ -12,7 +12,6 @@
 - [x] Ship `/shorter` with `sv8` (owner's choice, December 19).
 - [x] Setup installs `/shorter` and `/simplysay-stats` for every agent it supports (December 20). Next: test skills folders for Antigravity, Grok and Cline, then add them.
 - [ ] Test `/shorter` and `/simplysay-stats` in a real session of Antigravity, Grok and Cline. They load the shared `~/.agents/skills` copy (Cline: `~/.cline/skills`) but are untested. Also check that Cursor and Devin list each skill once.
-- [ ] Make `/shorter` compact (1 or 2 short paragraphs) with the same or better results than `sv8`. In progress.
 
 **Update, December 19, 2026.** The skill is now `j1`. On new tool-heavy tasks `i1` left out 10 to 17 of every 100 needed facts. `j1` keeps 87% against 89% with no skill, at about 40% fewer words instead of about 65%. See [real-use results](docs/real-use-results.md#fixing-the-lost-facts-j1). Still open:
 
