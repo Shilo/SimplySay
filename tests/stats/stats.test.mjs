@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -183,7 +183,7 @@ test('Only the same agent, model and kind of work are compared', async () => {
 test('Messages for no history, no SimplySay chats, nothing to compare and more reading', async () => {
   const b = box();
   try {
-    assert.equal((await report(b.home)), 'No chat history found for Claude or Codex');
+    assert.equal((await report(b.home)), 'No chat history found');
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 3, 100));
     assert.match((await report(b.home)), /So far: 0 comparable prompts in 0 chats/);
     rmSync(join(b.home, '.claude', 'projects', 'p', 'off.jsonl'));
@@ -333,7 +333,7 @@ test('The simplysay stats entry point and --days', async () => {
   const tool = fileURLToPath(new URL('../../simplysay.mjs', import.meta.url));
   const b = box();
   try {
-    const env = { ...process.env, HOME: b.home, USERPROFILE: b.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_DATA_HOME: '' };
+    const env = { ...process.env, HOME: b.home, USERPROFILE: b.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_DATA_HOME: '', XDG_CONFIG_HOME: '', APPDATA: join(b.home, 'Roaming'), GEMINI_CLI_HOME: '', COPILOT_HOME: '', OPENCODE_DB: '' };
     assert.match(execFileSync(process.execPath, [tool, 'stats', '--days', '7'], { encoding: 'utf8', env }), /No chat history found/);
     assert.throws(() => execFileSync(process.execPath, [tool, 'stats', '--days', 'x'], { encoding: 'utf8', env, stdio: 'pipe' }), /Usage: stats/);
   } finally { b.done(); }
@@ -552,7 +552,7 @@ test('Markdown mode: bold title, list titles and every number in the lists, and 
 test('The --format flag and the Claude Code skill', async () => {
   const b = box();
   try {
-    const env = { ...process.env, HOME: b.home, USERPROFILE: b.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_DATA_HOME: '' };
+    const env = { ...process.env, HOME: b.home, USERPROFILE: b.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_DATA_HOME: '', XDG_CONFIG_HOME: '', APPDATA: join(b.home, 'Roaming'), GEMINI_CLI_HOME: '', COPILOT_HOME: '', OPENCODE_DB: '' };
     claudeChats(b, false, 6, 5, 100);
     claudeChats(b, true, 5, 4, 40);
     const markdown = execFileSync(process.execPath, [script, '--format', 'md', '--days', '3650'], { encoding: 'utf8', env });
@@ -1065,5 +1065,66 @@ test('Cursor CLI: recorded rules split chats; the root blob gives the order; sub
     const all = await collect({ home: b.home, env: {}, now: day + 864e5 * 30, temp: [] });
     assert.ok(all.read.includes('Cursor'));
     assert.equal(all.turns.filter(turn => turn.host === 'Cursor').length, 4); // tmp counts too: no temp roots given
+  } finally { b.done(); }
+});
+
+// Cursor IDE: state.vscdb with composerData, bubbleId and agentKv:blob keys.
+function cursorIdeStore(file, chats) {
+  mkdirSync(join(file, '..'), { recursive: true });
+  const db = new Database(file);
+  db.exec('create table cursorDiskKV (key text unique on conflict replace, value blob); create table ItemTable (key text, value blob);');
+  const put = (key, value) => db.prepare('insert into cursorDiskKV values (?, ?)').run(key, typeof value === 'string' ? value : JSON.stringify(value));
+  for (const chat of chats) {
+    const ids = [];
+    for (const message of [{ role: 'system', content: 'x' }, ...(chat.rules === undefined ? [] : [{ role: 'user', content: [{ type: 'text', text: `<rules>\n<user_rules>\n<user_rule>${chat.rules}</user_rule>\n</user_rules>\n</rules>` }] }])]) {
+      const data = Buffer.from(JSON.stringify(message));
+      const hash = createHash('sha256').update(data).digest();
+      put(`agentKv:blob:${hash.toString('hex')}`, data.toString());
+      ids.push(hash);
+    }
+    const state = '~' + Buffer.concat(ids.map(hash => Buffer.concat([Buffer.from([0x0a, 0x20]), hash]))).toString('base64');
+    const headers = [];
+    let n = 0;
+    for (let i = 0; i < (chat.prompts ?? 1); i++) {
+      const u = `${chat.id}-u${i}`, tool = `${chat.id}-t${i}`, r = `${chat.id}-r${i}`;
+      put(`bubbleId:${chat.id}:${u}`, { type: 1, bubbleId: u, text: `Question ${i}?`, createdAt: new Date(chat.created + n++ * 1000).toISOString(), modelInfo: { modelName: 'cursor-big' }, workspaceUris: [chat.uri ?? 'file:///c%3A/work/app'] });
+      put(`bubbleId:${chat.id}:${tool}`, { type: 2, bubbleId: tool, text: '', capabilityType: 15, toolFormerData: { name: 'run' }, createdAt: new Date(chat.created + n++ * 1000).toISOString() });
+      put(`bubbleId:${chat.id}:${r}`, { type: 2, bubbleId: r, text: words(chat.words ?? 50), createdAt: new Date(chat.created + n++ * 1000).toISOString() });
+      headers.push({ bubbleId: u, type: 1 }, { bubbleId: tool, type: 2 }, { bubbleId: r, type: 2 });
+    }
+    put(`composerData:${chat.id}`, { _v: 14, composerId: chat.id, createdAt: chat.created, lastUpdatedAt: chat.created + 1e5, fullConversationHeadersOnly: headers,
+      subagentComposerIds: chat.children ?? [], conversationState: state, ...(chat.background ? { createdFromBackgroundAgent: true } : {}) });
+  }
+  db.close();
+}
+test('Cursor IDE: chats from bubbles, split by the rules in the linked blobs; children and background agents left out', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    const file = join(b.home, 'Roaming', 'Cursor', 'User', 'globalStorage', 'state.vscdb');
+    cursorIdeStore(file, [
+      { id: 'on', rules: MARK, prompts: 2, words: 30, created: day, children: ['child'] },
+      { id: 'off', rules: 'Be nice.', words: 90, created: day + 1e6 },
+      { id: 'child', rules: 'Be nice.', words: 500, created: day + 2e6 },
+      { id: 'bg', rules: 'Be nice.', created: day + 3e6, background: true },
+      { id: 'norules', created: day + 4e6 },
+      { id: 'tmp', rules: 'Be nice.', created: day + 5e6, uri: 'file:///tmp/job' },
+    ]);
+    const found = readCursorIde({ file, Database, since: -Infinity, list: [MARK], roots: ['/tmp'], pluginDir: join(b.home, 'none') });
+    assert.equal(found.found, true);
+    assert.equal(found.notSplit, true); // the chat without recorded rules
+    assert.equal(found.chats.filter(chat => chat.automated).length, 2);
+    const chats = Object.fromEntries(found.chats.filter(chat => !chat.automated).map(chat => [chat.session, chat]));
+    assert.deepEqual(Object.keys(chats).sort(), ['cursor:off', 'cursor:on']);
+    assert.deepEqual(chats['cursor:on'].decision, { on: true });
+    assert.deepEqual(chats['cursor:off'].decision, { on: false });
+    const on = chats['cursor:on'].events;
+    assert.deepEqual(on.filter(e => e.k === 'prompt').map(e => e.text), ['Question 0?', 'Question 1?']);
+    assert.deepEqual(on.filter(e => e.k === 'reply').map(e => e.words.words), [30, 30]);
+    assert.equal(on.filter(e => e.k === 'tool').length, 2);
+    const all = await collect({ home: b.home, env: { APPDATA: join(b.home, 'Roaming') }, now: day + 864e5 * 30, temp: ['/tmp'] });
+    assert.ok(all.read.includes('Cursor'));
+    const cursor = all.turns.filter(turn => turn.host === 'Cursor');
+    assert.equal(cursor.length, 3);
+    assert.ok(cursor.every(turn => turn.model === 'cursor-big'));
   } finally { b.done(); }
 });

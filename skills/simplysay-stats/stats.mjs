@@ -902,6 +902,79 @@ export function readCursorCli({ home, Database, since, list, roots, windows, plu
   return out;
 }
 
+// The Cursor IDE keeps chats in <Cursor user folder>/globalStorage/state.vscdb, table cursorDiskKV. Undocumented; this
+// follows the store as found. composerData:<id> is one chat: createdAt (ms), fullConversationHeadersOnly (its
+// bubbles in order), subagentComposerIds and subComposerIds (child chats, left out), and conversationState: "~" and
+// base64 of protobuf whose repeated field 1 lists blobs (agentKv:blob:<id>) in the same JSON form as the Cursor CLI,
+// so the first user message's <rules> are recorded evidence. bubbleId:<chat>:<bubble> holds the visible turns:
+// type 1 is the person (text, modelInfo.modelName), type 2 the agent (text; toolFormerData marks a tool call),
+// createdAt an ISO time. Only key ranges are read: a full scan of a large store takes seconds.
+// A file URI as a path: file:///c%3A/work gives c:/work, file:///tmp/job gives /tmp/job, on any system.
+const fileFolder = uri => { try { return typeof uri === 'string' && uri.startsWith('file:') ? decodeURIComponent(new URL(uri).pathname).replace(/^\/([a-z]:)/i, '$1') : null; } catch { return null; } };
+export function readCursorIde({ file, Database, since, list, roots, windows, pluginDir }) {
+  const out = { chats: [], notSplit: false, failed: false, found: false };
+  if (!existsSync(file)) return out;
+  if (!Database) { out.sqliteMissing = true; return out; }
+  const db = openSqlite(Database, file);
+  if (!db) { out.failed = true; return out; }
+  try {
+    const cols = tableColumns(db, 'cursorDiskKV');
+    if (!cols.has('key') || !cols.has('value')) return out;
+    const text = value => value == null ? '' : typeof value === 'string' ? value : Buffer.from(value).toString('utf8');
+    const parse = value => { try { return JSON.parse(text(value)); } catch { return null; } };
+    const composers = db.prepare("select value from cursorDiskKV where key >= 'composerData:' and key < 'composerData;'").all().map(row => parse(row.value)).filter(chat => chat?.composerId);
+    if (!composers.length) return out;
+    out.found = true;
+    const children = new Set(composers.flatMap(chat => [...(chat.subagentComposerIds ?? []), ...(chat.subComposerIds ?? [])]));
+    const blob = db.prepare('select value from cursorDiskKV where key = ?');
+    const bubbles = db.prepare('select key, value from cursorDiskKV where key >= ? and key < ?');
+    const pluginMayHide = !!windows?.periods?.length || existsSync(pluginDir);
+    for (const chat of composers) {
+      if (children.has(chat.composerId) || chat.isBestOfNSubcomposer) continue;
+      const headers = Array.isArray(chat.fullConversationHeadersOnly) ? chat.fullConversationHeadersOnly : [];
+      const updated = Number(chat.lastUpdatedAt ?? chat.createdAt);
+      if (!headers.length || !(updated >= since)) continue;
+      if (chat.createdFromBackgroundAgent) { out.chats.push({ automated: true }); continue; }
+      let recorded;
+      const state = typeof chat.conversationState === 'string' ? protobufIds(new Uint8Array(Buffer.from(chat.conversationState.replace(/^~/, ''), 'base64'))) : null;
+      for (const id of state ?? []) {
+        const message = parse(blob.get(`agentKv:blob:${id}`)?.value);
+        if (message?.role !== 'user') continue;
+        const body = cursorText(message.content);
+        if (/<(rules|user_rules|always_applied_workspace_rules)>/.test(body)) recorded = recorded === true || list.some(marker => body.includes(marker));
+      }
+      const decision = decideOn({ recorded, windows, at: Number(chat.createdAt), recordedMayMiss: pluginMayHide });
+      if (decision.on === null) { out.notSplit = true; continue; }
+      const prefix = `bubbleId:${chat.composerId}:`;
+      const byId = new Map(bubbles.all(prefix, `bubbleId:${chat.composerId};`).map(row => [row.key.slice(prefix.length), parse(row.value)]));
+      const events = [];
+      let folder = null;
+      for (const header of headers) {
+        const bubble = byId.get(header?.bubbleId);
+        if (!bubble || bubble.isSimulatedMsg) continue;
+        if (bubble.type === 1) {
+          folder ??= fileFolder(bubble.workspaceUris?.[0]);
+          if (typeof bubble.modelInfo?.modelName === 'string') events.push({ k: 'model', model: bubble.modelInfo.modelName });
+          const prompt = String(bubble.text ?? '');
+          events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at: Date.parse(bubble.createdAt) || Number(chat.createdAt) });
+        } else if (bubble.type === 2) {
+          if (bubble.toolFormerData) events.push({ k: 'tool', count: 1 });
+          if (typeof bubble.text === 'string' && bubble.text.trim() && !bubble.toolFormerData) events.push({ k: 'reply', id: header.bubbleId, words: wordsOf(bubble.text) });
+        }
+      }
+      if (folder && insideAny(folder, roots)) { out.chats.push({ automated: true }); continue; }
+      out.chats.push({ session: `cursor:${chat.composerId}`, events, decision });
+    }
+  } catch { out.failed = true; } finally { db.close(); }
+  return out;
+}
+// Where VS Code-based editors keep their user folder on Windows, macOS and Linux.
+const editorUserFolders = (home, env, name) => [
+  join(env.APPDATA || join(home, 'AppData', 'Roaming'), name, 'User'),
+  join(home, 'Library', 'Application Support', name, 'User'),
+  join(env.XDG_CONFIG_HOME || join(home, '.config'), name, 'User'),
+];
+
 export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp } = {}) {
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -928,13 +1001,18 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const dataHome = env.XDG_DATA_HOME || join(home, '.local', 'share');
   // OPENCODE_DB names another database: a file name in OpenCode's data folder, or a full path.
   const openCodeDb = env.OPENCODE_DB ? (isAbsolute(env.OPENCODE_DB) ? env.OPENCODE_DB : join(dataHome, 'opencode', env.OPENCODE_DB)) : join(dataHome, 'opencode', 'opencode.db');
-  const cursorChats = [join(home, '.cursor', 'chats'), join(home, '.cursor', 'acp-sessions')].some(folder => existsSync(folder));
+  const cursorIde = editorUserFolders(home, env, 'Cursor').map(folder => join(folder, 'globalStorage', 'state.vscdb')).find(file => existsSync(file));
+  const cursorChats = !!cursorIde || [join(home, '.cursor', 'chats'), join(home, '.cursor', 'acp-sessions')].some(folder => existsSync(folder));
   const Database = existsSync(openCodeDb) || cursorChats ? await loadSqlite() : null;
   const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), hasMark });
+  // One agent with two stores (an editor and a CLI) gives one result.
+  const joinResults = (...results) => results.filter(Boolean).reduce((all, result) => ({ chats: [...all.chats, ...result.chats], notSplit: all.notSplit || result.notSplit,
+    failed: all.failed || result.failed, found: all.found || result.found, sqliteMissing: all.sqliteMissing || result.sqliteMissing }));
   const readOthers = () => ({
     OpenCode: readOpenCode({ file: openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), pluginFile: join(configHome, 'opencode', 'plugins', 'simplysay.js') }),
     Copilot: readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') }),
-    Cursor: readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }),
+    Cursor: joinResults(readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }),
+      cursorIde ? readCursorIde({ file: cursorIde, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }) : null),
     'Gemini CLI': readGemini({ home: env.GEMINI_CLI_HOME || home, since, list, roots, windows: windows.get('gemini') }),
   });
 
@@ -1267,7 +1345,7 @@ export function render({ read, unsupported, notSplit = [], sqliteMissing = [], h
   const details = []; // "Data": what was counted, what was not, and warnings
   const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
 
-  if (!read.length) parts.push(bold('No chat history found for Claude or Codex'));
+  if (!read.length) parts.push(bold('No chat history found'));
   else if (!summary.total) parts.push(bold(`No chats to count yet${inDays}`));
   else if (!enough) {
     parts.push(bold('Not enough data yet'));
