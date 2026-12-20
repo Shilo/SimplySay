@@ -7,7 +7,7 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
 ```
-SimplySay reading estimate, from your local chat history (last 30 days)
+SimplySay reading estimate, from your local chat history since November 20, 2026
 
 Without SimplySay: 260 words to read per prompt (4,000 prompts)
 With SimplySay:    120 words to read per prompt (240 prompts)
@@ -98,6 +98,8 @@ Known blind spots:
 - Claude Code with SimplySay in `CLAUDE.md` (the `enable` method) leaves no trace in the log. When the global `CLAUDE.md`, or a `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` in a chat's folder, holds SimplySay now, that chat's unmarked prompts are left out and the result names how many. A file that held SimplySay in the past but no longer does cannot be seen.
 - The skill alone (`npx skills add`) only applies when the person types `/simplysay`, so those chats count as "with" only from that point.
 - In Claude Code, a host message in the prompt's place (a task notification, command output) ends the turn, and the replies after it are not counted. In Codex, context messages such as `<environment_context>` can come between the prompt and its reply, so they are skipped instead.
+- Words in Chinese, Japanese, Thai and similar scripts are counted with a word splitter (`Intl.Segmenter`), because they have no spaces.
+- Prompts sent more than three times are treated as scripts and left out, except slash commands, which people type.
 - Codex: the `# AGENTS.md` or older `<user_instructions>` message, or a `$simplysay` skill message, marks a chat. A continued or forked thread inherits from its own thread or its `history_base` thread. `archived_sessions` is read too.
 
 ### Why not OpenCode yet
@@ -115,7 +117,7 @@ Known blind spots:
 
 Run once on the owner's own logs (results not recorded here, by rule):
 
-- `/simplysay:simplysay-stats` ran in Claude Code 2.1.353 on Windows from `--plugin-dir`. The script ran before the model, and the model only repeated the result.
+- `/simplysay-stats` and `/simplysay:simplysay-stats` both ran in Claude Code 2.1.353 on Windows from `--plugin-dir`, also in the default permission mode. The script ran before the model, and the model only repeated the result.
 - About 30 seconds on 8 GB of Claude Code logs. Most of the time is reading the files. A pre-check skips tool results and other rows that cannot hold a reply before parsing them; that cut the time from 78 to 27 seconds.
 - Chats that another agent started (T3 Code delegated tasks and follow-ups) were a large share of all "with" prompts on both hosts. Their replies go to an agent, not a person, so they are now left out, together with host messages such as "[T3 Code: the agent …]" and "Background command …". The saving changed by only a few points, so the estimate is stable, but the counts are now honest.
 - The owner's private report also leaves out the SimplySay repository and temp folders. This command does not, because those are owner-specific.

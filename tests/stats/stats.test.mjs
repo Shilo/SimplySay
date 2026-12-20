@@ -303,3 +303,32 @@ test('The simplysay stats entry point and --days', () => {
     assert.throws(() => execFileSync(process.execPath, [tool, 'stats', '--days', 'x'], { encoding: 'utf8', env, stdio: 'pipe' }), /Usage: stats/);
   } finally { b.done(); }
 });
+
+test('Flash review cases: prompts starting with <, parent CLAUDE.md, repeated commands, CJK, --days and all left out', () => {
+  const b = box();
+  try {
+    b.write(['.claude', 'projects', 'p', 'tag.jsonl'], [cUser('first'), cText('a'), cUser('<Button> crashes the build'), cText(words(5))]);
+    assert.deepEqual(run(b.home).turns.sort((x, y) => x.at - y.at).map(turn => turn.read), [1, 5]);
+    rmSync(join(b.home, '.claude'), { recursive: true });
+    b.write(codexPath(ids[0]), [xMeta(), xContext('m'), xMessage('user', 'first'), xMessage('assistant', 'a'), xMessage('user', '<div> is not centered'), xMessage('assistant', words(5)), xMessage('user', '<environment_context>cwd</environment_context>'), xMessage('assistant', words(2))]);
+    assert.deepEqual(run(b.home).turns.sort((x, y) => x.at - y.at).map(turn => turn.read), [1, 7]);
+    rmSync(join(b.home, '.codex'), { recursive: true });
+
+    b.write(['.claude', 'projects', 'p', 'cmd.jsonl'], Array.from({ length: 5 }, () => [cUser('<command-name>/simplysay</command-name>\n<command-args></command-args>'), cUser(MARK, { isMeta: true }), cText('ok')]).flat());
+    assert.equal(run(b.home).turns.length, 5);
+
+    b.write(['work', 'CLAUDE.md'], [MARK]);
+    b.write(['.claude', 'projects', 'p', 'sub.jsonl'], claudeSession(false, 3, 10).map(row => ({ ...row, cwd: join(b.home, 'work', 'sub', 'deeper') })));
+    assert.equal(run(b.home).hidden, 3);
+    rmSync(join(b.home, '.claude', 'projects', 'p', 'cmd.jsonl'));
+    const found = run(b.home);
+    const text = render(found, summarize(found.turns));
+    assert.match(text, /No chats to count in Claude Code\./);
+    assert.doesNotMatch(text, /No chat history found/);
+
+    const old = collect({ home: b.home, env: {}, days: 1, now: Date.now() + 864e5 * 400 });
+    assert.match(render(old, summarize(old.turns)), /No chats to count in the last 1 day in Claude Code\./);
+  } finally { b.done(); }
+  assert.ok(countWords("这是一个很长的中文回答，包含了许多需要阅读的内容。") >= 10, "Chinese is split into words");
+  assert.equal(countWords('Run 测试 now'), 3);
+});

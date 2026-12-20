@@ -3,7 +3,7 @@
 // Reads only. Writes nothing, keeps nothing and sends nothing off the computer.
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const WORDS_PER_MINUTE = 240;
@@ -38,10 +38,25 @@ function packageMarker() {
 // Hosts and orchestrators that send an agent's message as a prompt. The reply goes to an agent, not a person.
 const fromAgent = /^\s*(\[T3 Code: the agent|Delegated task|\[Historical|Another Claude session|Context handoff|Background command|Update on pull request)/i;
 // Host text, not a person: system tags, interruptions, compaction, and this command's own run.
-const notPrompt = /^\s*(<(?!command-name|command-message)|\[Request interrupted|This session is being continued|<command-(name|message)>\/?(compact|clear|(simplysay:)?simplysay-stats)\b)/;
+// Host tags are lowercase words joined by - or _ (<local-command-stdout>, <environment_context>) or a few known words.
+// A person's own "<Button> crashes" stays a prompt.
+const notPrompt = /^\s*(<(?!command-name|command-message)([a-z]+[-_][\w-]*|image|skill|system|user_instructions)[\s>]|\[Request interrupted|This session is being continued|<command-(name|message)>\/?(compact|clear|(simplysay:)?simplysay-stats)\b)/;
 // IDE context blocks that come before the person's own words in the same prompt.
 const leadingContext = /^\s*(<(ide_[\w-]+|system-reminder)>[\s\S]*?<\/\2>\s*)+/;
-export const countWords = text => (String(text).replace(/```[\s\S]*?(```|$)/g, ' ').match(/[\p{L}\p{N}][\p{L}\p{N}'’./_-]*/gu) ?? []).length;
+// Chinese, Japanese, Thai and similar scripts have no spaces between words, so a word splitter counts them.
+const noSpaces = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const splitter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
+export const countWords = text => {
+  const prose = String(text).replace(/```[\s\S]*?(```|$)/g, ' ');
+  const spaced = prose.match(/[\p{L}\p{N}][\p{L}\p{N}'’./_-]*/gu) ?? [];
+  if (!splitter || !noSpaces.test(prose)) return spaced.length;
+  let count = 0;
+  for (const piece of spaced) {
+    if (!noSpaces.test(piece)) { count++; continue; }
+    for (const part of splitter.segment(piece)) if (part.isWordLike) count++;
+  }
+  return count;
+};
 
 // One turn is one prompt from the person and every text message the agent showed before the next prompt.
 class Chat {
@@ -88,15 +103,22 @@ function* lines(file) {
   let fd;
   try { fd = openSync(file, 'r'); } catch { return; }
   try {
-    const buffer = Buffer.alloc(1 << 20);
-    let rest = Buffer.alloc(0);
-    for (let size; (size = readSync(fd, buffer, 0, buffer.length, null)) > 0;) {
-      let chunk = Buffer.concat([rest, buffer.subarray(0, size)]);
+    // Pieces of a line that spans chunks are joined once, at its end, so a huge line costs no repeated copies.
+    let parts = [];
+    for (;;) {
+      const chunk = Buffer.allocUnsafe(1 << 20); // new each time: parts may still point into the last one
+      const size = readSync(fd, chunk, 0, chunk.length, null);
+      if (!size) break;
       let start = 0;
-      for (let end; (end = chunk.indexOf(10, start)) !== -1; start = end + 1) yield chunk.toString('utf8', start, end);
-      rest = chunk.subarray(start);
+      for (let end; (end = chunk.indexOf(10, start)) !== -1 && end < size; start = end + 1) {
+        if (!parts.length) { yield chunk.toString('utf8', start, end); continue; }
+        parts.push(chunk.subarray(start, end));
+        yield Buffer.concat(parts).toString('utf8');
+        parts = [];
+      }
+      if (start < size) parts.push(chunk.subarray(start, size));
     }
-    if (rest.length) yield rest.toString('utf8');
+    if (parts.length) yield Buffer.concat(parts).toString('utf8');
   } finally { closeSync(fd); }
 }
 function* rows(file, keep = () => true) {
@@ -116,8 +138,8 @@ function readClaude(folder, since, hasMark, turns, hiddenIn) {
   const seen = new Set(); // resumed sessions copy old rows into a new file
   let files = 0;
   for (const file of walk(folder)) {
+    files++; // found, even if too old for --days
     if (!modifiedSince(file, since)) continue;
-    files++;
     const chat = new Chat('Claude Code', turns, since);
     const first = turns.length;
     let hidden = false;
@@ -163,8 +185,8 @@ function readCodex(folders, since, hasMark, turns) {
   };
   let files = 0;
   for (const file of all) {
+    files++; // found, even if too old for --days
     if (!modifiedSince(file, since)) continue;
-    files++;
     const chat = new Chat('Codex', turns, since);
     for (const row of rows(file)) {
       const { type, payload } = row ?? {};
@@ -205,7 +227,11 @@ export function collect({ home = homedir(), env = process.env, days, now = Date.
   const checked = new Map();
   const hiddenIn = cwd => {
     if (global) return true;
-    if (!checked.has(cwd)) checked.set(cwd, ['CLAUDE.md', 'CLAUDE.local.md', join('.claude', 'CLAUDE.md')].some(name => holds(join(cwd, name))));
+    // Claude Code also loads CLAUDE.md files from every parent folder.
+    if (!checked.has(cwd)) {
+      const parent = dirname(cwd);
+      checked.set(cwd, ['CLAUDE.md', 'CLAUDE.local.md', join('.claude', 'CLAUDE.md')].some(name => holds(join(cwd, name))) || (parent !== cwd && hiddenIn(parent)));
+    }
     return checked.get(cwd);
   };
   if (readClaude(claudeDir, since, hasMark, turns, hiddenIn)) read.push('Claude Code');
@@ -222,14 +248,14 @@ export function collect({ home = homedir(), env = process.env, days, now = Date.
   const kept = [];
   const unique = new Set();
   for (const { text, ...turn } of turns) {
-    if (text.trim().length >= 25 && repeats.get(text) > 3) continue;
+    if (text.trim().length >= 25 && repeats.get(text) > 3 && !/^\s*(<command-name>|\/)/.test(text)) continue; // slash commands are typed by people
     const key = `${turn.host}|${turn.at}|${text.slice(0, 200)}`;
     if (unique.has(key)) continue;
     unique.add(key);
     kept.push(turn);
   }
   const hidden = kept.filter(turn => turn.on === null).length;
-  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden };
+  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days };
 }
 
 const mean = list => list.reduce((sum, turn) => sum + turn.read, 0) / list.length;
@@ -273,14 +299,16 @@ export function duration(minutes) {
 }
 const date = ms => new Date(ms).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
-export function render({ read, unsupported, hidden = 0 }, summary) {
+export function render({ read, unsupported, hidden = 0, days }, summary) {
   const out = [];
   const notes = [];
   if (hidden) notes.push(`${plural(hidden, 'Claude Code prompt')} left out: SimplySay is in a CLAUDE.md file there, and Claude Code does not log that file, so they cannot count as with or without.`);
   if (unsupported.length) notes.push(`Not read: ${unsupported.join(', ')}. ${unsupported.length === 1 ? 'This agent is' : 'These agents are'} not supported yet.`);
   const testLine = 'In our tests, replies with SimplySay had about half the words of replies without it. That is a test result, not your own chats.';
-  if (!read.length || !summary.total) {
+  if (!read.length) {
     out.push('No chat history found for Claude Code or Codex on this computer.');
+  } else if (!summary.total) {
+    out.push(`No chats to count${days ? ` in the last ${plural(days, 'day')}` : ''} in ${read.join(' or ')}.`);
   } else if (!summary.withCount) {
     out.push(`No chats with SimplySay found in your history since ${date(summary.since)}.`, '', 'Start a new session after setup, use it for a while, and then run this again.');
   } else if (!summary.overall || summary.overall.count < MIN_WITH) {
@@ -293,7 +321,7 @@ export function render({ read, unsupported, hidden = 0 }, summary) {
     const { count, withWords, withoutWords, withoutCount } = summary.overall;
     const change = withoutWords > 0 ? 1 - withWords / withoutWords : -Infinity;
     const percent = Math.round(Math.abs(change) * 100);
-    out.push(`SimplySay reading estimate, from your local chat history since ${date(summary.since)}`, '',
+    out.push(`SimplySay reading estimate, from your local chat history since ${date(summary.since)}${days ? ` (last ${plural(days, 'day')})` : ''}`, '',
       `Without SimplySay: ${number(withoutWords)} words to read per prompt (${plural(withoutCount, 'prompt')})`,
       `With SimplySay:    ${number(withWords)} words to read per prompt (${plural(count, 'prompt')})`);
     if (change > 0 && percent >= 1) out.push(`About ${percent}% less to read: about ${duration((withoutWords - withWords) * count / WORDS_PER_MINUTE)} saved over ${plural(count, 'prompt')} at ${WORDS_PER_MINUTE} words a minute.`);
@@ -304,7 +332,7 @@ export function render({ read, unsupported, hidden = 0 }, summary) {
       for (const host of summary.hosts) out.push(`${host.host}: ${number(host.withoutWords)} words without, ${number(host.withWords)} with (${plural(host.count, 'prompt')})`);
     }
     out.push('', 'This is an estimate. It compares your prompts with and without SimplySay on the same agent, model and kind of work (questions or tool tasks). Different work also changes the numbers.');
-    if (count < summary.withCount) notes.push(`${number(summary.withCount - count)} prompts with SimplySay had no similar chats without it and are not counted.`);
+    if (count < summary.withCount) notes.push(`${number(summary.withCount - count)} prompts with SimplySay had fewer than ${MIN_WITHOUT} similar prompts without it (same agent, model and kind of work) and are not counted.`);
   }
   if (notes.length) out.push('', ...notes);
   out.push('', 'Nothing was saved or sent. Code blocks, tool output and subagents are not counted.');
