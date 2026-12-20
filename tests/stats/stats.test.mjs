@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readVsCodeCopilot, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -1126,5 +1126,44 @@ test('Cursor IDE: chats from bubbles, split by the rules in the linked blobs; ch
     const cursor = all.turns.filter(turn => turn.host === 'Cursor');
     assert.equal(cursor.length, 3);
     assert.ok(cursor.every(turn => turn.model === 'cursor-big'));
+  } finally { b.done(); }
+});
+
+// Copilot Chat in VS Code: chatSessions as .json or as a .jsonl log of changes.
+const vRequest = (text, replyWords, { simplysay = false, tools = 1 } = {}) => ({ requestId: `q${uid++}`, timestamp: Date.parse(at()), modelId: 'copilot/gpt-6-luna',
+  message: { text, parts: [] }, variableData: { variables: simplysay ? [{ kind: 'promptFile', id: 'vscode.instructions.file.root__file:///home/pat/.copilot/instructions/simplysay.instructions.md' }] : [] },
+  response: [...Array.from({ length: tools }, () => ({ kind: 'toolInvocationSerialized', toolId: 'run' })), { kind: 'thinking', value: words(300) }, { value: words(replyWords) }, { kind: 'inlineReference', inlineReference: {} }] });
+test('Copilot in VS Code: replays .jsonl logs, keeps one copy per chat, a SimplySay instructions file shows on, CLI copies are skipped', () => {
+  const b = box();
+  try {
+    const user = join(b.home, 'Roaming', 'Code', 'User');
+    const space = ['Roaming', 'Code', 'User', 'workspaceStorage', 'w1'];
+    b.write([...space, 'workspace.json'], [{ folder: 'file:///c%3A/work/app' }]);
+    // A .jsonl log: the first state, a request pushed, its response set, a cut that drops a request, and a removed key.
+    const first = vRequest('First?', 40, { simplysay: true });
+    const dropped = vRequest('Dropped?', 999);
+    const third = vRequest('Third?', 20, { tools: 0 });
+    b.write([...space, 'chatSessions', 'on.jsonl'], [
+      { kind: 0, v: { version: 3, sessionId: 'on', creationDate: day, requests: [] } },
+      { kind: 2, k: ['requests'], v: [{ ...first, response: [] }] },
+      { kind: 1, k: ['requests', 0, 'response'], v: first.response },
+      { kind: 2, k: ['requests'], v: [dropped] },
+      { kind: 2, k: ['requests'], i: 1, v: [third] },
+      { kind: 3, k: ['customTitle'] },
+    ]);
+    // An older .json copy of the same chat with fewer requests, and a chat without SimplySay.
+    b.write([...space, 'chatSessions', 'on.json'], [{ version: 3, sessionId: 'on', creationDate: day, requests: [first] }]);
+    b.write([...space, 'chatSessions', 'plain.json'], [{ version: 3, sessionId: 'plain', creationDate: day, requests: [vRequest('Plain?', 10)] }]);
+    b.write(['Roaming', 'Code - Insiders', 'User', 'globalStorage', 'emptyWindowChatSessions', 'cli.json'], [{ version: 3, sessionId: 'cli', creationDate: day, requests: [vRequest('From the agent host?', 10, { simplysay: true })] }]);
+    const found = readVsCodeCopilot({ folders: [user, join(b.home, 'Roaming', 'Code - Insiders', 'User')], since: -Infinity, roots: ['/tmp'], skip: new Set(['cli']) });
+    assert.equal(found.found, true);
+    assert.equal(found.notSplit, true); // "plain": no record, no install times
+    assert.deepEqual(found.chats.map(chat => chat.session), ['copilot:on']);
+    const events = found.chats[0].events;
+    assert.deepEqual(found.chats[0].decision, { on: true });
+    assert.deepEqual(events.filter(e => e.k === 'prompt').map(e => e.text), ['First?', 'Third?']);
+    assert.deepEqual(events.filter(e => e.k === 'reply').map(e => e.words.words), [40, 20]); // thinking is not read
+    assert.equal(events.filter(e => e.k === 'tool').length, 1);
+    assert.ok(events.some(e => e.k === 'model' && e.model === 'gpt-6-luna'));
   } finally { b.done(); }
 });

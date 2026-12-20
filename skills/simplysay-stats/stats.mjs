@@ -772,7 +772,7 @@ export function readGemini({ home, since, list, roots, windows }) {
 // marker means off. user.message data.content is the typed prompt (transformedContent adds hook text);
 // assistant.message has content, toolRequests and model. Messages with parentToolCallId belong to a subagent.
 export function readCopilot({ home, since, list, roots, windows }) {
-  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const out = { chats: [], notSplit: false, failed: false, found: false, ids: new Set() };
   const state = join(home, 'session-state');
   let folders;
   try { folders = readdirSync(state, { withFileTypes: true }).filter(entry => entry.isDirectory()); } catch { return out; }
@@ -808,6 +808,7 @@ export function readCopilot({ home, since, list, roots, windows }) {
       }
     }
     if (!known) { out.failed = true; continue; }
+    out.ids.add(sessionId);
     if (cwd && insideAny(cwd, roots)) { out.chats.push({ automated: true }); continue; }
     const decision = decideOn({ recorded, windows, at: start });
     if (decision.on === null) { out.notSplit = true; continue; }
@@ -975,6 +976,87 @@ const editorUserFolders = (home, env, name) => [
   join(env.XDG_CONFIG_HOME || join(home, '.config'), name, 'User'),
 ];
 
+// Copilot Chat in VS Code (also Insiders and VSCodium) keeps each chat in <user folder>/workspaceStorage/<hash>/chatSessions
+// and globalStorage/emptyWindowChatSessions: <id>.json (the whole chat) or <id>.jsonl, a log VS Code replays the same way
+// as here: kind 0 is the first state, 1 sets the value at path k, 2 cuts the array at k to length i (when given) and
+// adds v, 3 removes the value at k. A chat is { sessionId, requests[] }; a request has message.text (the prompt),
+// timestamp (ms), modelId and response[] (parts without a kind whose value is text are visible Markdown;
+// toolInvocationSerialized parts are tool calls). The instruction text is not recorded, only the files applied:
+// variableData.variables[] with kind "promptFile". A SimplySay instructions file there shows "on"; its absence does not
+// show "off" (most requests list no files at all), and whether VS Code loads the file setup writes for the Copilot CLI
+// is not known, so install times are not used either. Chats with the same id as a Copilot CLI chat are read there.
+function replayVsCode(text) {
+  let state;
+  const parent = (path, make) => { let node = state; for (const key of path.slice(0, -1)) { if (node[key] == null) { if (!make) return null; node[key] = typeof key === 'number' ? [] : {}; } node = node[key]; } return node; };
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const entry = JSON.parse(line);
+    if (entry.kind === 0) { state = entry.v; continue; }
+    if (state === undefined || !Array.isArray(entry.k) || !entry.k.length) continue;
+    const last = entry.k.at(-1);
+    if (entry.kind === 1) parent(entry.k, true)[last] = entry.v;
+    else if (entry.kind === 3) { const node = parent(entry.k, false); if (node) node[last] = undefined; }
+    else if (entry.kind === 2) {
+      const node = parent(entry.k, true);
+      const list = Array.isArray(node[last]) ? node[last] : [];
+      if (entry.i !== undefined) list.length = entry.i;
+      if (Array.isArray(entry.v) && entry.v.length) list.push(...entry.v);
+      node[last] = list;
+    }
+  }
+  return state;
+}
+export function readVsCodeCopilot({ folders, since, roots, skip = new Set() }) {
+  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const files = [];
+  for (const user of folders) {
+    let spaces = [];
+    try { spaces = readdirSync(join(user, 'workspaceStorage'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(user, 'workspaceStorage', entry.name)); } catch {}
+    for (const folder of [...spaces.map(space => join(space, 'chatSessions')), join(user, 'globalStorage', 'emptyWindowChatSessions')]) {
+      let names = [];
+      try { names = readdirSync(folder).filter(name => /\.jsonl?$/.test(name)); } catch { continue; }
+      const space = basename(dirname(folder)) === 'globalStorage' ? null : dirname(folder);
+      for (const name of names) files.push({ file: join(folder, name), space });
+    }
+  }
+  if (!files.length) return out;
+  out.found = true;
+  const chats = new Map(); // one copy per chat id: the copy with the most requests
+  const folderOf = new Map();
+  for (const { file, space } of files) {
+    if (!(fileTime(file).mtime >= since)) continue;
+    let chat;
+    try { const text = readFileSync(file, 'utf8'); chat = file.endsWith('.jsonl') ? replayVsCode(text) : JSON.parse(text); } catch { out.failed = true; continue; }
+    if (typeof chat?.sessionId !== 'string' || !Array.isArray(chat.requests)) { out.failed = true; continue; }
+    const known = chats.get(chat.sessionId);
+    if (!known || chat.requests.length > known.requests.length) chats.set(chat.sessionId, chat);
+    if (space && !folderOf.has(space)) { try { folderOf.set(space, JSON.parse(readFileSync(join(space, 'workspace.json'), 'utf8'))?.folder ?? null); } catch { folderOf.set(space, null); } }
+    if (space) chat.space = chat.space ?? space;
+  }
+  for (const [id, chat] of chats) {
+    if (skip.has(id) || !chat.requests.length) continue;
+    const where = chat.space ? (() => { const uri = folderOf.get(chat.space); try { return typeof uri === 'string' && uri.startsWith('file:') ? decodeURIComponent(new URL(uri).pathname).replace(/^\/([a-z]:)/i, '$1') : null; } catch { return null; } })() : null;
+    if (where && insideAny(where, roots)) { out.chats.push({ automated: true }); continue; }
+    const variables = request => { const list = request?.variableData?.variables; return Array.isArray(list) ? list : list && typeof list === 'object' ? Object.values(list) : []; };
+    const recorded = chat.requests.some(request => variables(request).some(item => item?.kind === 'promptFile' && /simplysay/i.test(String(item.id ?? item.name ?? '')))) || undefined;
+    const decision = decideOn({ recorded, windows: null, at: Number(chat.creationDate ?? chat.requests[0]?.timestamp), recordedMayMiss: true });
+    if (decision.on === null) { out.notSplit = true; continue; }
+    const events = [];
+    chat.requests.forEach((request, index) => {
+      const prompt = String(request?.message?.text ?? '');
+      if (typeof request?.modelId === 'string') events.push({ k: 'model', model: request.modelId.replace(/^copilot\//, '') });
+      events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at: Number(request?.timestamp) });
+      const parts = Array.isArray(request?.response) ? request.response : [];
+      const tools = parts.filter(part => part?.kind === 'toolInvocationSerialized').length;
+      if (tools) events.push({ k: 'tool', count: tools });
+      const visible = parts.map(part => !part?.kind ? (typeof part?.value === 'string' ? part.value : typeof part?.value?.value === 'string' ? part.value.value : '') : part.kind === 'markdownContent' && typeof part.content?.value === 'string' ? part.content.value : '').join('');
+      events.push({ k: 'reply', id: `${id}:${index}`, words: wordsOf(visible) });
+    });
+    out.chats.push({ session: `copilot:${id}`, events, decision });
+  }
+  return out;
+}
+
 export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp } = {}) {
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -1010,7 +1092,11 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     failed: all.failed || result.failed, found: all.found || result.found, sqliteMissing: all.sqliteMissing || result.sqliteMissing }));
   const readOthers = () => ({
     OpenCode: readOpenCode({ file: openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), pluginFile: join(configHome, 'opencode', 'plugins', 'simplysay.js') }),
-    Copilot: readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') }),
+    Copilot: (() => {
+      const cli = readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') });
+      const editors = ['Code', 'Code - Insiders', 'VSCodium'].flatMap(name => editorUserFolders(home, env, name));
+      return joinResults(cli, readVsCodeCopilot({ folders: editors, since, roots, skip: cli.ids }));
+    })(),
     Cursor: joinResults(readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }),
       cursorIde ? readCursorIde({ file: cursorIde, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }) : null),
     'Gemini CLI': readGemini({ home: env.GEMINI_CLI_HOME || home, since, list, roots, windows: windows.get('gemini') }),
