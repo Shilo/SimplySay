@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -85,11 +85,17 @@ test('CLI edits only the selected instruction file and removes its own newly cre
   const lock = agents + '.simplysay.tmp';
   writeFileSync(lock, 'busy');
   try {
-    assert.throws(() => run('enable', agents), /inspect .*simplysay\.tmp/);
+    assert.throws(() => run('enable', agents), /simplysay\.tmp exists\)\. Retry in a minute/);
     assert.equal(readFileSync(lock, 'utf8'), 'busy');
     assert.deepEqual(readFileSync(agents), existing);
+    // A staging file older than a minute was left by a run that stopped, so enable removes it.
+    const old = new Date(Date.now() - 5 * 60 * 1000);
+    utimesSync(lock, old, old);
+    run('enable', agents);
+    assert.equal(existsSync(lock), false);
+    run('disable', agents);
   } finally {
-    unlinkSync(lock);
+    if (existsSync(lock)) unlinkSync(lock);
   }
   assert.throws(() => run('enable', join(folder, 'other.md')));
   assert.throws(() => run('enable', join(folder, 'copilot-instructions.md')));
@@ -402,27 +408,33 @@ test('remove takes only what the receipt lists and leaves folders and files the 
   box.run('remove');
   assert.deepEqual(box.files(), ['.agents/skills/shorter/LICENSE']);
   assert.deepEqual(readFileSync(box.path('.agents/skills/shorter/LICENSE')), license);
-  // A receipt that is not valid JSON stops setup before it changes anything.
-  box.write('{', receiptFile);
-  const broken = box.run('setup', 'codex');
-  assert.equal(broken.status, 1);
-  assert.match(broken.stderr, /setup\.json is not a valid SimplySay receipt/);
-  assert.equal(existsSync(box.path('.codex', 'AGENTS.md')), false);
-  // A receipt with the wrong shape also stops setup before it writes anything.
-  box.write('{"version":2,"files":[],"dirs":[],"users":null,"claude":{}}', receiptFile);
-  assert.match(box.run('setup', 'codex').stderr, /not a valid SimplySay receipt/);
-  assert.equal(existsSync(box.path('.codex', 'AGENTS.md')), false);
-  unlinkSync(box.path(receiptFile));
-  // One setup or remove at a time. A lock left by a stopped run is named.
-  box.write(JSON.stringify({ pid: process.pid }), '.config/simplysay/setup.lock');
+  rmSync(box.path('.agents/skills'), { recursive: true });
+  // A receipt that is not valid is saved aside. It proves nothing, so the run goes on with a new one.
+  for (const bad of ['{', '{"version":2,"files":[],"dirs":[],"users":null,"claude":{}}', '']) {
+    box.write(bad, receiptFile);
+    assert.match(box.run('status', 'codex').stdout, /not a valid SimplySay receipt\. The next setup or remove saves it aside/);
+    const fixed = box.run('setup', 'codex');
+    assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+    assert.match(fixed.stdout, /not a valid SimplySay receipt\. Saved it as .*setup\.json\.simplysay-backup/);
+    assert.ok(box.read('.codex', 'AGENTS.md').includes(instructions));
+    assert.equal(box.run('remove').status, 0);
+    rmSync(box.path('.config'), { recursive: true });
+  }
+  // One setup or remove at a time. A lock from a run that is still going stops the next run.
+  box.write(JSON.stringify({ pid: process.pid, started: Date.now() }), '.config/simplysay/setup.lock');
   const busy = box.run('setup', 'codex');
   assert.equal(busy.status, 1);
   assert.match(busy.stderr, /Another setup or remove is running/);
-  box.write(JSON.stringify({ pid: 2 ** 22 + 7 }), '.config/simplysay/setup.lock');
-  assert.match(box.run('remove').stderr, /stopped without finishing and left .*setup\.lock/);
-  assert.equal(existsSync(box.path('.codex', 'AGENTS.md')), false);
-  unlinkSync(box.path('.config/simplysay/setup.lock'));
-  rmSync(box.path('.agents/skills'), { recursive: true });
+  // A lock from a process that is gone, or one too old to be a real run, is taken over.
+  for (const stale of [{ pid: 2 ** 22 + 7, started: Date.now() }, { pid: process.pid, started: Date.now() - 60 * 60 * 1000 }, 'not json']) {
+    box.write(typeof stale === 'string' ? stale : JSON.stringify(stale), '.config/simplysay/setup.lock');
+    if (typeof stale === 'string') utimesSync(box.path('.config/simplysay/setup.lock'), new Date(0), new Date(0));
+    const taken = box.run('setup', 'codex');
+    assert.equal(taken.status, 0, taken.stderr);
+    assert.match(taken.stdout, /Removed the lock left by a setup or remove that stopped/);
+    assert.equal(existsSync(box.path('.config/simplysay/setup.lock')), false);
+    box.run('remove');
+  }
   // A file setup wrote under an earlier CODEX_HOME is still removed.
   box.env.CODEX_HOME = box.path('codex one');
   mkdirSync(box.env.CODEX_HOME);
@@ -493,24 +505,35 @@ test('ownership needs evidence: same-text files stay, and setup records each cha
   box.run('remove');
   rmSync(box.path('.codex'), { recursive: true });
   // If the receipt cannot be written, setup changes nothing.
-  mkdirSync(box.path('.config/simplysay/setup.json.simplysay.tmp'), { recursive: true });
+  for (const name of ['setup.json.simplysay.tmp', 'setup.json.simplysay-2.tmp']) box.write('mine', '.config/simplysay', name, 'file');
   mkdirSync(box.path('.codex'));
   assert.equal(box.run('setup', 'codex').status, 1);
-  assert.deepEqual(box.files(), []);
+  assert.deepEqual(box.files(), ['.config/simplysay/setup.json.simplysay-2.tmp/file', '.config/simplysay/setup.json.simplysay.tmp/file']);
   assert.deepEqual(readdirSync(box.path('.codex')), []);
-  rmSync(box.path('.config'), { recursive: true });
-  // An empty receipt is not valid.
-  box.write('', receiptFile);
-  assert.match(box.run('setup', 'codex').stderr, /not a valid SimplySay receipt/);
   rmSync(box.path('.config'), { recursive: true });
   // Status names a stale lock and files that are not on setup's list.
   assert.equal(box.run('setup', 'codex').status, 0);
   rmSync(box.path(receiptFile));
   box.write(JSON.stringify({ pid: 2 ** 22 + 7 }), '.config/simplysay/setup.lock');
   const status = box.run('status', 'codex');
-  assert.equal(status.status, 1);
-  assert.match(status.stdout, /stopped without finishing and left .*setup\.lock/);
+  assert.match(status.stdout, /stopped and left .*setup\.lock\. The next setup or remove removes it/);
   assert.match(status.stdout, /Not on setup's list, maybe from an older version: .*\.agents.skills.shorter.SKILL\.md.*\.codex.AGENTS\.md/);
+  // The next setup takes over the lock and adds those files to its list.
+  assert.equal(box.run('setup', 'codex').status, 0);
+  assert.doesNotMatch(box.run('status', 'codex').stdout, /Not on setup's list|setup\.lock/);
+});
+
+test('a folder in the way of a staging file is removed if empty, and kept and named if not', t => {
+  const box = isolatedHome(t);
+  mkdirSync(box.path('.codex/AGENTS.md.simplysay.tmp'), { recursive: true });
+  assert.equal(box.run('setup', 'codex').status, 0);
+  assert.equal(existsSync(box.path('.codex/AGENTS.md.simplysay.tmp')), false);
+  box.write('mine', '.codex', 'AGENTS.md.simplysay.tmp', 'file');
+  const kept = box.run('remove', 'codex');
+  assert.equal(kept.status, 0, kept.stdout);
+  assert.match(kept.stdout, /Kept the folder .*AGENTS\.md\.simplysay\.tmp, because it has files in it/);
+  assert.equal(existsSync(box.path('.codex/AGENTS.md')), false);
+  assert.equal(box.read('.codex/AGENTS.md.simplysay.tmp/file'), 'mine');
 });
 
 test('a run that stopped leaves staging files and second links, which the next run cleans up', t => {
@@ -817,11 +840,11 @@ test('Codex removal names a saved backup even if the second file fails', t => {
   const box = isolatedHome(t);
   const edited = configure('', 'enable').replace('# SimplySay', '# Mine');
   for (const name of ['AGENTS.override.md', 'AGENTS.md']) box.write(edited, `.codex/${name}`);
-  // A folder in the way of the staging file stops the second file.
-  mkdirSync(box.path('.codex/AGENTS.md.simplysay.tmp'));
+  // Folders with files in them, in the way of both staging names, stop the second file.
+  for (const name of ['AGENTS.md.simplysay.tmp', 'AGENTS.md.simplysay-2.tmp']) box.write('mine', '.codex', name, 'file');
   const result = box.run('remove', 'codex');
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /simplysay\.tmp exists.*AGENTS\.override\.md\.simplysay-backup/);
+  assert.match(result.stdout, /cannot stage .*AGENTS\.md.*AGENTS\.override\.md\.simplysay-backup/);
   assert.equal(box.read('.codex/AGENTS.override.md.simplysay-backup'), edited);
   assert.equal(box.read('.codex/AGENTS.md'), edited);
 });

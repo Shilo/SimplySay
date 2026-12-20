@@ -98,15 +98,20 @@ function retry(change) {
 function editFile(path, transform) {
   if (hostMode) checkLinks(path);
   // The staging file also excludes concurrent setup commands for this target.
-  const temp = path + '.simplysay.tmp';
+  let temp = path + '.simplysay.tmp';
   let fd;
-  // Host setup holds setup.lock, so a staging file here was left by a run that stopped.
-  if (hostMode && lstatSync(temp, { throwIfNoEntry: false })?.isFile()) retry(() => unlinkSync(temp));
+  // Host setup holds setup.lock, so anything at the staging path was left by a run that stopped.
+  if (hostMode) temp = clearStaging(path);
+  else {
+    // enable and disable take no lock. A staging file older than a minute was left by a run that stopped.
+    const stat = lstatSync(temp, { throwIfNoEntry: false });
+    if (stat?.isFile() && Date.now() - stat.mtimeMs > 60 * 1000) unlinkSync(temp);
+  }
   try {
     fd = openSync(temp, 'wx', 0o600);
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
-    throw new Error(`${temp} exists. If no SimplySay command is running, inspect ${temp}, delete it and retry.`);
+    throw new Error(`Another SimplySay command is writing ${path} now (${temp} exists). Retry in a minute.`);
   }
   let renamed = false;
   try {
@@ -277,7 +282,7 @@ function loadReceipt() {
   const text = snapshot(receiptPath).text;
   receipt = emptyReceipt();
   if (text === null) return;
-  const bad = () => new Error(`${receiptPath} is not a valid SimplySay receipt. Fix or delete it, then retry.`);
+  const bad = () => Object.assign(new Error(`${receiptPath} is not a valid SimplySay receipt.`), { invalid: true });
   let data;
   try {
     data = migrate(JSON.parse(text));
@@ -359,42 +364,70 @@ function removeDir(item) {
   return true;
 }
 
-function lockMessage() {
-  let pid;
+// A lock is stale if its process is gone, or if it is older than any real run (its process id may be reused).
+const lockLimit = 10 * 60 * 1000;
+function lockState() {
+  const stat = lstatSync(lockPath, { throwIfNoEntry: false });
+  if (!stat) return null;
+  let pid, started;
   try {
-    pid = JSON.parse(readFileSync(lockPath, 'utf8')).pid;
+    ({ pid, started } = JSON.parse(readFileSync(lockPath, 'utf8')));
   } catch {}
-  let running = false;
+  const age = Date.now() - (Number.isFinite(started) ? started : stat.mtimeMs);
+  // A lock with no process id yet is a run that just started, unless it is old.
+  if (!Number.isInteger(pid)) return { pid, running: age < 10 * 1000 };
+  let alive = false;
   try {
     process.kill(pid, 0);
-    running = true;
+    alive = true;
   } catch (failure) {
-    running = failure.code === 'EPERM';
+    alive = failure.code === 'EPERM';
   }
-  return running
-    ? `Another setup or remove is running (process ${pid}). Wait for it to finish, then retry.`
-    : `A setup or remove stopped without finishing and left ${lockPath}. If no setup is running, delete that file and retry.`;
+  return { pid, running: alive && age < lockLimit };
 }
+const lockMessage = pid => `Another setup or remove is running (process ${pid}). Wait for it to finish, then retry.`;
 // A run that stopped can leave a staging file next to a file, which may also be a second link to it.
 // Inside the lock, no other run uses it, so it goes.
-function cleanStaging(path) {
-  const temp = path + '.simplysay.tmp';
-  if (!lstatSync(temp, { throwIfNoEntry: false })?.isFile()) return;
-  checkLinks(temp);
-  retry(() => unlinkSync(temp));
+// A file there goes. An empty folder goes. A folder with files in it may be the person's, so it stays and
+// setup stages under a second name instead.
+function clearStaging(path) {
+  for (const temp of [path + '.simplysay.tmp', path + '.simplysay-2.tmp']) {
+    const stat = lstatSync(temp, { throwIfNoEntry: false });
+    if (!stat) return temp;
+    checkLinks(temp);
+    if (stat.isFile()) {
+      retry(() => unlinkSync(temp));
+      return temp;
+    }
+    if (stat.isDirectory() && !readdirSync(temp).length) {
+      retry(() => rmdirSync(temp));
+      return temp;
+    }
+    if (!notes.some(note => note.includes(temp))) notes.push(`Kept the folder ${temp}, because it has files in it. Setup used another name for its staging file.`);
+  }
+  throw new Error(`${path}.simplysay.tmp and ${path}.simplysay-2.tmp are folders with files in them, so setup cannot stage ${path}. Move one of them away, then retry.`);
 }
+const cleanStaging = path => { clearStaging(path); };
 // One setup or remove at a time. A second one stops before it reads the receipt.
 function lock() {
   const made = [];
   makeDir(dirname(lockPath), made);
   let fd;
-  try {
-    fd = openSync(lockPath, 'wx', 0o600);
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    throw new Error(lockMessage());
+  for (let attempt = 1; ; attempt++) {
+    try {
+      fd = openSync(lockPath, 'wx', 0o600);
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const state = lockState();
+      if (state?.running || attempt > 1) throw new Error(lockMessage(state?.pid));
+      // A run that stopped left this lock. Take it over.
+      checkLinks(lockPath);
+      if (state) retry(() => unlinkSync(lockPath));
+      console.log(`Removed the lock left by a setup or remove that stopped (${lockPath}).`);
+    }
   }
-  writeFileSync(fd, JSON.stringify({ pid: process.pid }) + '\n');
+  writeFileSync(fd, JSON.stringify({ pid: process.pid, started: Date.now() }) + '\n');
   closeSync(fd);
   return made;
 }
@@ -1035,7 +1068,19 @@ function runHosts(action, names) {
   const made = action === 'status' ? null : lock();
   try {
     if (made) cleanStaging(receiptPath);
-    loadReceipt();
+    try {
+      loadReceipt();
+    } catch (error) {
+      if (!error.invalid) throw error;
+      // An empty receipt proves nothing, so this is safe: remove then keeps what it cannot prove.
+      receipt = emptyReceipt();
+      if (!made) console.log(`${error.message} The next setup or remove saves it aside and starts a new one.`);
+      else {
+        const aside = saveBackup(receiptPath, readFileSync(receiptPath, 'utf8'));
+        retry(() => unlinkSync(receiptPath));
+        console.log(`${error.message} Saved it as ${aside} and started a new one.`);
+      }
+    }
     if (made) {
       receipt.files.forEach(item => cleanStaging(item.path));
       for (const folder of [...skillRoots.map(root => root.folder), ...oldSkillRoots, ...Object.keys(receipt.users)]) {
@@ -1043,7 +1088,7 @@ function runHosts(action, names) {
           const skillFolder = join(folder, name);
           if (!folderId(skillFolder)) continue;
           checkLinks(skillFolder);
-          listFiles(skillFolder).filter(file => file.endsWith('.simplysay.tmp')).forEach(file => cleanStaging(join(skillFolder, file.slice(0, -'.simplysay.tmp'.length))));
+          listFiles(skillFolder).filter(file => /\.simplysay(-2)?\.tmp$/.test(file)).forEach(file => cleanStaging(join(skillFolder, file.replace(/\.simplysay(-2)?\.tmp$/, ''))));
         }
       }
     }
@@ -1056,10 +1101,9 @@ function runHosts(action, names) {
   if (action === 'status') {
     const unproven = receipt.dirs.filter(item => item.id === null && exists(item.path)).map(item => item.path);
     if (unproven.length) console.log(`Setup cannot prove it made these folders, so remove will keep them: ${unproven.join(', ')}`);
-    if (exists(lockPath)) {
-      process.exitCode = 1;
-      console.log(lockMessage());
-    }
+    const state = lockState();
+    if (state?.running) console.log(lockMessage(state.pid));
+    else if (state) console.log(`A setup or remove stopped and left ${lockPath}. The next setup or remove removes it.`);
     const untracked = untrackedFiles();
     if (untracked.length) console.log(`Not on setup's list, maybe from an older version: ${untracked.join(', ')}. Run "setup" to add them, or "remove" to take them away.`);
   }
