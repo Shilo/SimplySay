@@ -9,7 +9,7 @@
   <a href="docs/real-use-results.md#how-we-counted">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/brand/shilo-stats-dark.svg">
-      <img src="docs/brand/shilo-stats-light.svg" width="380" alt="Shilo&apos;s SimplySay stats, Dec 20: 39% shorter (21–50% estimated), 3 hours 40 minutes saved, 53,200 words saved.">
+      <img src="docs/brand/shilo-stats-light.svg" width="380" alt="Shilo&apos;s SimplySay stats, Dec 20: 39% shorter (23–49% estimated), 3 hours 40 minutes saved, 54,600 words saved.">
     </picture>
   </a>
 </p>

@@ -11,7 +11,7 @@ December 19, 2026 · [Invented test cases, replies and grades](../tests/realuse/
 <!-- stats-badge:begin -->
 Updated December 20, 2026. Matched prompts with SimplySay span December 12, 2026 to December 20, 2026. Agents counted: Claude Code, Codex, OpenCode.
 
-Prompts compared: Original 5,565 · SimplySay 646. 39% shorter (21–50% estimated range). About 3 hours 40 minutes saved. 53,200 words saved.
+Prompts compared: Original 5,565 · SimplySay 658. 39% shorter (23–49% estimated range). About 3 hours 40 minutes saved. 54,600 words saved.
 <!-- stats-badge:end -->
 
 The badge compares the maintainer’s chats with and without SimplySay. Stats matches prompts by agent, model and kind of work. The period covers matched prompts with SimplySay. Codex recorded an early copy of the SimplySay instructions on December 12, 2026, before the December 17 installation in the study below.
