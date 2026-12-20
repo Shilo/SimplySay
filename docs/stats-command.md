@@ -34,7 +34,7 @@ What the lines mean:
 - Each agent's range uses exactly the same bootstrap as the total (the same function: same seed, 400 rounds, 95%, whole chats resampled), over that agent's own groups. There is no weaker method: when the bootstrap returns no range (fewer than half the rounds usable), when the agent has fewer than 5 chats with SimplySay, or when every chat gives the same number, the line shows only the point value. "Other agents" merges agents after the fifth and shows only the point value. Label the result as an estimate: the ranges do it, or "estimate" in the top line's brackets when there is no range (every chat gives the same number): "**60% reading time** (4 minutes saved, estimate)".
 - "Prompts calculated: N with SimplySay + M without SimplySay" counts the matched prompts with SimplySay and the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".
 - Code-block words count in every number (the top line, the bar, the ranges and the agents), because people read commands and code too. Then no line is needed to explain an exclusion. On one real history, more words moved into code blocks with SimplySay, so code now counts (numbers not recorded here, by rule).
-- Each line shows only when it applies. Agent lines need two or more agents: one line each, at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "No data yet: …" names another agent only when its chat folder exists. The "Data" list holds the prompts counted, the agents with no data and the data warnings: "Warning: replies were already changing before SimplySay, so treat the result with care" (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md" and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later".
+- Each line shows only when it applies. Agent lines need two or more agents: one line each, at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "No data yet: …" names another agent only when its chat folder exists. The "Data" list holds the prompts counted, the agents with no data and the data warnings: "Warning: replies were already changing before SimplySay, so treat the result with care", or "Change check: incomplete, older Codex chats not read" (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md" and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later".
 - Not shown, but still applied: tool output, subagents, automated chats and prompts with nothing similar to compare are left out of the numbers.
 - No "Since <date>": it looked like the install date. No "Local only": the command text and the README say it.
 - Below 20 matched prompts in 5 chats: "Not enough data yet" (no bar), then "So far: N comparable prompts in M chats with SimplySay. It needs 20 prompts in 5 chats."
@@ -131,7 +131,7 @@ Known blind spots:
   1. The start of each one: zstd can decompress the first bytes of a file on their own, so the command reads 16 KB (then 4 times more, as needed) up to the first prompt. That shows a subagent, a script, a chat another agent started, or SimplySay, and those are done. A chat without SimplySay waits.
   2. A waiting chat is read in full if its file changed inside the baseline window (30 days before the first prompt with SimplySay) or later. A file's modified time is at or after every row in it, so an older file holds only older prompts.
   3. Older waiting chats are read newest first, only while a Codex group still has fewer than 30 baseline prompts newer than every unread file.
-  - Blind spot: an old compressed chat without SimplySay at its start that turned it on later with `$simplysay` is read only in step 3. Those prompts then count as without SimplySay unless step 3 reads it.
+  - Blind spot: an old compressed chat without SimplySay at its start that turned it on later with `$simplysay` is read only in step 3. Those prompts then count as without SimplySay unless step 3 reads it. When no chat at all has SimplySay after step 1, the waiting chats are read newest first until one turns it on, so such a person still gets a result.
   - Up to 32 MB a compressed file is decompressed at once; a larger one goes through a stream, so memory stays bounded.
   - On one real machine with many compressed Codex chats, reading them made the run slower, but it stayed under the 5 s goal. The result moved by about 1 point: a few more prompts with SimplySay, many more baseline prompts, and more automated chats left out (numbers not recorded here, by rule).
 
@@ -205,11 +205,13 @@ An earlier version of this page compared sample caps with the full-scan result, 
 
 ### Range
 
-The ranges in "Reading time" are 95% ranges from a bootstrap that resamples whole chats (sessions, one per log file), because prompts in one chat are not independent. It uses 400 rounds and a fixed seed, so the same logs give the same range. On synthetic histories the range covers the true effect in 88–98% of histories when the work does not change (table above).
+The ranges in "Reading time" are 95% ranges from a bootstrap that resamples whole chats (sessions), because prompts in one chat are not independent. A chat is one log file, except that a Codex thread with its continuations and forks (`history_base`) is one chat, and a resumed Claude Code file joins the chat it resumes. So the 5-chat minimum counts real chats. A resampled draw whose baseline has no words counts as more reading; if that makes a range unbounded, the line shows only the point value. A group that misses one of its two arms in a draw is left out of that draw: this is the usual limit of resampling chats across groups, and the group minimums keep it rare. It uses 400 rounds and a fixed seed, so the same logs give the same range. On synthetic histories the range covers the true effect in 88–98% of histories when the work does not change (table above).
 
 ### Placebo check
 
 The check moves the start date back to the start of the baseline window, and compares the window with the history before it, both without SimplySay. If that fake start shows a change of 10 points or more, and its own range does not include zero, the result warns: "Replies were already changing before SimplySay, so treat this with care." On stable synthetic histories it warns in 0–10% of them.
+
+The check needs at least 10 prompts per Codex group from before the baseline window. Old compressed Codex chats are read only while the baseline needs them; reading them all for this check took more than twice the 5 s limit on a large history. So when a group has too few such prompts and old chats were left unread, the Data list says "Change check: incomplete, older Codex chats not read".
 
 ### Math review by Opus 5.5, GPT Sol 6.2 and DeepSeek 4.1 Flash
 
@@ -253,6 +255,28 @@ Not changed:
 - A Codex fork made before its parent turned SimplySay on: the instructions message comes at the start of a thread, before any fork point.
 - A prompt that starts with a lowercase tag such as `<my-widget>`, and real work in a system temp folder: rare, and the general rules for host text and test runs are worth more.
 - Other Claude Code or Codex profiles: only the active `CLAUDE_CONFIG_DIR` and `CODEX_HOME` can be known.
+
+## Third review by GPT Sol 6.2
+
+The owner asked for a full review of the calculation and the display. Kept and fixed:
+
+- Decisions use raw values; only the display rounds. A range of −0.05% to +0.05% is "No clear change in reading time", not "100% reading time". A small clear saving keeps its time, and the percent shows one decimal when rounding would hide the change ("99.6% reading time").
+- The bar and the percent come from the raw ratio: 1 word against 40 leaves 2.5%, which fills 1 of 40 cells.
+- The language share (no time for mostly Chinese, Japanese or Thai) comes from the matched replies, not from every reply, and code blocks count toward it.
+- A resumed Claude Code file can repeat a tool call. The tool call's own id is near the start of the row, so the copy is found and counted once; before, it could move a turn into another kind of work.
+- In Codex, a host message that starts separate work (`<task-notification>`, `<turn_aborted>`, `<subagent_notification>`) ends the open turn, so the agent's reply to it is not added to the person's prompt. Other Codex host text is context and is still skipped.
+- Bootstrap: draws whose baseline has no words count as more reading, and continued or forked Codex threads and resumed Claude Code files count as one chat (see "Range").
+- A compressed chat that turns SimplySay on later is read when nothing else has SimplySay (see the staged reading).
+- The change check says when it is incomplete (see "Placebo check").
+
+Rejected:
+
+- Two independent Codex chats with the same prompt text in the same millisecond: one is dropped as a copy. Forks copy rows exactly, and a real collision is not worth tracking chat lineage.
+- "(estimate)" with a range: the range is the estimate label, by the owner's rule.
+- Fences inside block quotes or list items indented 4 spaces: code counts as read words now, so the only error is one fence label word.
+- A group missing one arm in a bootstrap draw: documented under "Range".
+
+Confirmed correct by the review: the matched estimator, the group minimums and weights, one bootstrap for the total and each agent, the percentile indices, the time formula and its rounding, and the one-agent, "All agents", "Other agents" and not-enough-data output.
 
 ## Owner's private tracking, compared
 

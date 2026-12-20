@@ -55,6 +55,9 @@ const fromAgent = /^\s*(\[T3 Code: the agent|Delegated task|\[Historical|Another
 // Host tags are lowercase words joined by - or _ (<local-command-stdout>, <environment_context>) or a few known words.
 // A person's own "<Button> crashes" stays a prompt.
 const notPrompt = /^\s*(<(?!command-name|command-message)([a-z]+[-_][\w-]*|image|skill|system|user_instructions)[\s>]|\[Request interrupted|This session is being continued|<command-(name|message)>\/?(compact|clear|(simplysay:)?simplysay-stats)\b)/;
+// Host messages that start separate work (a background task's result, an interruption). In Codex they end the open
+// turn, so the agent's reply to them is not added to the person's prompt. Other Codex host text is context and is skipped.
+const separateWork = /^\s*<(task-notification|turn_aborted|subagent_notification)\b/;
 // IDE context blocks that come before the person's own words in the same prompt.
 const leadingContext = /^\s*(<(ide_[\w-]+|system-reminder)>[\s\S]*?<\/\2>\s*)+/;
 const noSpaces = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
@@ -69,8 +72,8 @@ const wordy = /[\p{L}\p{N}]/u;
 const listMark = /^[ \t]*(?:\d+[.)]|[-*+])[ \t]+/gm;
 const linkTarget = /\]\([^)\s]*(?:\s+"[^"]*")?\)/g;
 export function measure(text) {
-  let code = 0;
-  const prose = String(text).replace(fence, block => { for (const piece of block.replace(/^[^\n]*\n?/, '').replace(/\n? {0,3}[`~]{3,}[ \t]*$/, '').match(chunk) ?? []) if (wordy.test(piece)) code++; return '\n'; })
+  let code = 0, codeCjk = 0;
+  const prose = String(text).replace(fence, block => { for (const piece of block.replace(/^[^\n]*\n?/, '').replace(/\n? {0,3}[`~]{3,}[ \t]*$/, '').match(chunk) ?? []) if (wordy.test(piece)) { code++; if (noSpaces.test(piece)) codeCjk++; } return '\n'; })
     .replace(linkTarget, ']').replace(listMark, '');
   let words = 0;
   let cjk = 0;
@@ -79,7 +82,7 @@ export function measure(text) {
     if (!splitter || !noSpaces.test(piece)) { words++; continue; }
     for (const part of splitter.segment(piece)) if (part.isWordLike) { words++; if (noSpaces.test(part.segment)) cjk++; }
   }
-  return { words, code, cjk };
+  return { words, code, cjk: cjk + codeCjk };
 }
 export const countWords = text => measure(text).words;
 
@@ -89,10 +92,10 @@ class Chat {
   constructor(host, turns, since, session) { Object.assign(this, { host, turns, since, session, on: false, turn: null, model: undefined, agentChat: false, prompts: 0 }); }
   // In Claude Code, host text in the prompt's place (a task notification, command output) ends the open turn,
   // so the replies after it are not added to the person's prompt. Codex sends context such as
-  // <environment_context> between the prompt and its reply, so there it is only skipped.
+  // <environment_context> between the prompt and its reply, so there only host text that starts separate work ends it.
   prompt(text, at, sig = text) {
     text = text.replace(leadingContext, '');
-    if (!text.trim() || notPrompt.test(text)) return this.host === 'Claude Code' ? this.close() : undefined;
+    if (!text.trim() || notPrompt.test(text)) return this.host === 'Claude Code' || separateWork.test(text) ? this.close() : undefined;
     // A chat that an agent started (a delegated task) never reaches a person directly.
     if (fromAgent.test(text)) { if (!this.prompts++) this.agentChat = true; return this.close(); }
     this.prompts++;
@@ -104,6 +107,7 @@ class Chat {
   // A resumed Claude Code file repeats a prompt that an earlier file already counted. Its new replies belong to that turn.
   reopen(turn) {
     this.close();
+    this.session = turn.session; // the resumed chat: its new turns join the same session
     if (turn.result) { turn.result.dropped = true; turn.result = null; }
     this.turn = turn;
   }
@@ -246,12 +250,22 @@ const automatedEntry = entry => /^sdk/.test(entry ?? '');
 
 // Reading a file and replaying it are split, so files can be read in parallel worker threads and then
 // replayed in a fixed order. Extraction keeps only what the replay needs: prompts, reply text and a few flags.
+// A tool call's own id, read from the bytes. It comes right after the block type, near the start of the row,
+// so it is inside the first 4 KB even when the tool input is huge.
+const TOOL_ID = '"type":"tool_use","id":"';
+const toolId = bytes => {
+  const at = bytes.indexOf(TOOL_ID);
+  if (at === -1) return undefined;
+  const start = at + TOOL_ID.length, end = bytes.indexOf('"', start);
+  return end > start && end - start < 80 ? 'tool:' + bytes.toString('latin1', start, end) : undefined;
+};
 export function extractClaude(file, markers, roots) {
   const hasMark = text => markers.some(marker => text.includes(marker));
   const events = [];
   let cwd;
   for (const { kind, bytes } of lines(file, claudeKind)) {
-    if (kind === 'tool') { if (!has(bytes, '"isSidechain":true')) events.push({ k: 'tool' }); continue; }
+    // A tool call: only the fact and its id, so a resumed file's copy counts once.
+    if (kind === 'tool') { if (!has(bytes, '"isSidechain":true')) events.push({ k: 'tool', uuid: toolId(bytes) }); continue; }
     if (kind !== 'parse') continue;
     const row = parse(bytes);
     if (!row || row.isSidechain) continue;
@@ -278,7 +292,7 @@ function replayClaude({ cwd, events }, since, turns, seen, openTurns, hiddenIn, 
   const chat = new Chat('Claude Code', turns, since, session);
   const first = turns.length;
   for (const event of events) {
-    if (event.k === 'tool') { if (chat.turn) chat.turn.tools++; continue; }
+    if (event.k === 'tool') { if (event.uuid) { if (seen.has(event.uuid)) continue; seen.add(event.uuid); } if (chat.turn) chat.turn.tools++; continue; }
     if (event.k === 'on') { chat.on = true; continue; }
     // Before the duplicate check: a resumed file copies this row, and the new turns still had SimplySay.
     if (event.k === 'meta') { chat.on = true; if (chat.turn) chat.turn.on = true; continue; }
@@ -526,6 +540,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const pool = workerPool(list, roots);
   let results;
   let build;
+  let placeboIncomplete = false;
   try {
     // Pass 1: every plain file in full, and only the start of each compressed Codex chat. That start shows a subagent,
     // a script, a chat another agent started, or SimplySay; such chats are done. A compressed chat without SimplySay
@@ -540,7 +555,17 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     // Pass 2: deferred chats whose last change is inside the baseline window (or later) can hold baseline prompts.
     // A file's modified time is at or after every row in it, so an older file holds only older prompts.
     const firstWith = turns => turns.reduce((low, turn) => turn.on ? Math.min(low, turn.at) : low, Infinity);
-    const start = firstWith(build().turns);
+    let start = firstWith(build().turns);
+    // No prompt with SimplySay at all: a waiting chat may turn it on later ($simplysay). Read them newest first until one does.
+    if (!Number.isFinite(start)) {
+      const waiting = deferred().sort((a, b) => jobs[b].mtime - jobs[a].mtime);
+      for (let next = 0; next < waiting.length && !Number.isFinite(start);) {
+        const batch = waiting.slice(next, next + 64);
+        next += batch.length;
+        await readFull(batch);
+        start = firstWith(build().turns);
+      }
+    }
     if (Number.isFinite(start)) await readFull(deferred().filter(index => jobs[index].mtime >= start - WINDOW_DAYS * DAY));
     // Pass 3: older deferred chats, newest first, only while a Codex group still has fewer than 30 baseline prompts
     // that are newer than every unread file.
@@ -554,6 +579,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
         await readFull(batch);
       }
     }
+    placeboIncomplete = deferred().length > 0 && placeboShort(build().turns);
   } finally { pool.close(); }
 
   function replayAll(jobs, results) {
@@ -567,24 +593,41 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     for (const file of codexFiles) { const id = threadId(file); if (id) threadFiles.set(id, [...(threadFiles.get(id) ?? []), file]); }
     const extracted = new Map(jobs.map((job, index) => [job.file, results[index]]));
     const threadOn = new Map();
+    const threadResults = new Map();
+    const resultsOf = id => {
+      if (!threadResults.has(id)) threadResults.set(id, (threadFiles.get(id) ?? []).map(file => extracted.get(file) ?? extractOneSync('codex', file, list, roots)));
+      return threadResults.get(id);
+    };
     // A fork of a fork inherits through every base thread. Cycles count as not marked.
     const markedThread = id => {
       if (!id) return false;
       if (!threadOn.has(id)) {
         threadOn.set(id, false);
-        const found = (threadFiles.get(id) ?? []).map(file => extracted.get(file) ?? extractOneSync('codex', file, list, roots));
+        const found = resultsOf(id);
         threadOn.set(id, found.some(result => result.marked) || found.some(result => result.base && result.base !== id && markedThread(result.base)));
       }
       return threadOn.get(id);
+    };
+    // The first thread of a chain of continued or forked threads. They are one chat, so the range resamples them together.
+    const rootThread = (id, visited = new Set()) => {
+      if (!id || visited.has(id)) return id;
+      visited.add(id);
+      const base = resultsOf(id).map(result => result.base).find(other => other && other !== id);
+      return base ? rootThread(base, visited) : id;
     };
     jobs.forEach((job, index) => {
       const result = results[index];
       if (result.automated) { automated++; return; }
       if (result.failed) { failed++; return; }
       if (result.subagent || result.agentChat || result.deferred) return;
-      // One session per file: prompts in one chat are not independent, so the range resamples whole sessions.
+      // One session per chat: prompts in one chat are not independent, so the range resamples whole sessions. A Codex
+      // chat is a thread with its continuations and forks; a resumed Claude Code file joins the chat it resumes.
       if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, hiddenIn, index);
-      else replayCodex(result, since, turns, () => markedThread(threadId(job.file)) || markedThread(result.base), index);
+      else {
+        const thread = threadId(job.file);
+        const root = rootThread(thread ?? result.base) ?? result.base;
+        replayCodex(result, since, turns, () => markedThread(thread) || markedThread(result.base), root ? `codex:${root}` : index);
+      }
     });
     // Scripts are found by their entry point and folder above, not by repeated prompts: a person may ask the same thing every week.
     const kept = [];
@@ -611,7 +654,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   ].filter(([, path]) => existsSync(path)).map(([name]) => name);
 
   const hidden = kept.filter(turn => turn.on === null).length;
-  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated, failed, zstSkipped };
+  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated, failed, zstSkipped, placeboIncomplete };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -633,6 +676,20 @@ function needsOlder(turns, boundary) {
     else if (turn.at >= boundary) group.newer++;
   }
   return [...groups.values()].some(group => group.on >= MIN_GROUP_WITH && group.newer < BASE_TARGET);
+}
+// The placebo check compares the baseline with the prompts before it (older than 30 days before the first prompt
+// with SimplySay). Reading every old compressed chat for it takes too long, so when a Codex group has fewer than
+// 10 such prompts and older chats were left unread, the result says the check is incomplete.
+function placeboShort(turns) {
+  const groups = new Map();
+  for (const turn of turns) {
+    if (turn.host !== 'Codex' || turn.on === null) continue;
+    const key = [turn.model, workKind(turn.tools)].join('|');
+    if (!groups.has(key)) groups.set(key, { on: 0, first: Infinity, off: [] });
+    const group = groups.get(key);
+    if (turn.on) { group.on++; group.first = Math.min(group.first, turn.at); } else group.off.push(turn.at);
+  }
+  return [...groups.values()].some(group => group.on >= MIN_GROUP_WITH && group.off.filter(at => at < group.first - WINDOW_DAYS * DAY).length < MIN_WITHOUT);
 }
 function matchGroups(turns) {
   const groups = new Map();
@@ -693,7 +750,9 @@ function range(groups, rounds = BOOTSTRAP_ROUNDS) {
     }
     let count = 0, withSum = 0, withoutSum = 0;
     for (const [onWords, onCount, offWords, offCount] of totals) if (onCount && offCount) { count += onCount; withSum += onWords; withoutSum += offWords / offCount * onCount; }
-    if (count && withoutSum > 0) results.push((1 - withSum / withoutSum) * 100);
+    // A draw whose baseline has no words still counts: more reading (or no change when both are empty). Dropping it
+    // would lean the range toward a saving. A group without one of its arms in a draw is left out of that draw.
+    if (count) results.push(withoutSum > 0 ? (1 - withSum / withoutSum) * 100 : withSum > 0 ? -Infinity : 0);
   }
   if (results.length < rounds / 2) return null;
   results.sort((a, b) => a - b);
@@ -725,8 +784,10 @@ export function summarize(turns) {
   const placeboSide = side(placeboGroups);
   let placebo = null;
   if (placeboSide && placeboSide.sessions >= MIN_SESSIONS) placebo = { percent: percentLess(placeboSide), ...(range(placeboGroups) ?? {}) };
-  const cjk = turns.reduce((sum, turn) => sum + (turn.cjk ?? 0), 0);
-  const words = turns.reduce((sum, turn) => sum + turn.read, 0);
+  // The language share comes from the replies the estimate uses: the matched turns, with and without SimplySay.
+  const used = matched.flatMap(group => [...group.on, ...group.off]);
+  const cjk = used.reduce((sum, turn) => sum + (turn.cjk ?? 0), 0);
+  const words = used.reduce((sum, turn) => sum + turn.read, 0);
   return {
     total: turns.length,
     withCount: on.length,
@@ -757,6 +818,13 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
   return platform === 'win32' || !locale || /utf-?8/i.test(locale);
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+// A reading-time percent for display: whole numbers, but one decimal when rounding would hide a change ("99.6").
+const percentText = value => {
+  const whole = Math.round(value);
+  if (whole !== 100 || value === 100) return String(whole);
+  const tenth = Math.round(value * 10) / 10;
+  return tenth === 100 ? '100' : tenth.toFixed(1);
+};
 // The name shown for an agent: "Claude" for Claude Code. Only the output changes.
 const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // The lists use the summary's measure: the reading time that remains, 100 − the percent of words saved.
@@ -768,7 +836,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0, placeboIncomplete = false }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const dash = unicode ? '–' : '-';
@@ -788,19 +856,18 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     else parts.push(`So far${inDays}: ${plural(overall?.count ?? 0, 'comparable prompt')} in ${plural(overall?.sessions ?? 0, 'chat')} with SimplySay. It needs ${MIN_WITH} prompts in ${MIN_SESSIONS} chats.`);
   } else {
     const { count, withWords, withoutWords, withoutCount, low, high } = overall;
-    const ranged = low != null && high != null && Math.round(low) !== Math.round(high);
-    const point = Math.round(overall.percent);
-    const lo = Math.round(low), hi = Math.round(high);
-    const clear = ranged ? lo >= 1 || hi <= -1 : true;
-    const saving = clear && Number.isFinite(overall.percent) && point >= 1;
-    const remaining = withoutWords > 0 ? 100 - point : withWords > 0 ? Infinity : 100;
+    // Decisions use the raw numbers; only the display rounds.
+    const ranged = low != null && high != null && low !== high;
+    const clear = ranged ? low > 0 || high < 0 : true;
+    const saving = clear && Number.isFinite(overall.percent) && overall.percent > 0;
+    const remaining = withoutWords > 0 ? 100 - overall.percent : withWords > 0 ? Infinity : 100;
     // The top line: the reading time that remains in bold, or "No clear change", then in brackets the time saved (or
     // the extra time), read at 238 words a minute (see the docs). No time when the change is unclear, or for chats
     // mostly in Chinese, Japanese or Thai, because the reading rate is for English. Then the bar.
     const saved = (withoutWords - withWords) * count;
     const time = duration(Math.abs(saved) / READING_RATE).replace(/^./, c => c.toUpperCase());
     const english = summary.cjkShare < 0.5;
-    const head = !clear ? 'No clear change in reading time' : Number.isFinite(remaining) ? `${remaining}% reading time` : 'More reading time';
+    const head = !clear ? 'No clear change in reading time' : Number.isFinite(remaining) ? `${percentText(remaining)}% reading time` : 'More reading time';
     const note = [];
     if (clear && english && saving) note.push(`${time} saved`);
     else if (clear && english && saved < 0 && remaining > 100) note.push(`${time} more reading`);
@@ -816,10 +883,11 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     // The point value, then the 95% range in brackets, both as reading time, from the same bootstrap as the total (range():
     // same seed, rounds and session resampling). No range when it is null or the agent has fewer than 5 chats.
     // In Markdown, every number in the lists is bold, except the range in brackets.
+    // An unbounded range (a resampled baseline with no words) shows only the point value.
     const withRange = row => {
-      const point = Number.isFinite(row.percent) ? bold(`${100 - Math.round(row.percent)}%`) : 'more';
-      if (!Number.isFinite(row.percent) || row.low == null || row.high == null || !(row.sessions >= MIN_SESSIONS)) return point;
-      const a = 100 - Math.round(row.high), b = 100 - Math.round(row.low);
+      const point = Number.isFinite(row.percent) ? bold(`${percentText(100 - row.percent)}%`) : 'more';
+      if (!Number.isFinite(row.percent) || !Number.isFinite(row.low) || !Number.isFinite(row.high) || !(row.sessions >= MIN_SESSIONS)) return point;
+      const a = Math.round(100 - row.high), b = Math.round(100 - row.low);
       return a === b ? point : `${point} (${a}${dash}${b}%)`;
     };
     // With one agent, only its line. With more: "All agents", then one line per agent, most prompts with SimplySay
@@ -840,6 +908,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     }
     details.push(`Prompts calculated: ${bold(number(count))} with SimplySay + ${bold(number(withoutCount))} without SimplySay`);
     if (summary.changing) details.push('Warning: replies were already changing before SimplySay, so treat the result with care');
+    else if (placeboIncomplete) details.push('Change check: incomplete, older Codex chats not read');
   }
 
   const notCounted = [];

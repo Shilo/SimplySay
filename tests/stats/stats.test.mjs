@@ -32,7 +32,7 @@ function box() {
 let uid = 0;
 const cUser = (text, extra = {}) => ({ type: 'user', uuid: `u${uid++}`, timestamp: at(), entrypoint: 'cli', message: { role: 'user', content: text }, ...extra });
 const cText = (text, extra = {}) => ({ type: 'assistant', uuid: `u${uid++}`, timestamp: at(), message: { id: `m${uid}`, model: extra.model ?? 'claude-opus-5-5', content: [{ type: 'text', text }] }, ...extra.row });
-const cTool = (model = 'claude-opus-5-5') => ({ type: 'assistant', uuid: `u${uid++}`, timestamp: at(), message: { id: `m${uid}`, model, content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'ls' } }] } });
+const cTool = (model = 'claude-opus-5-5') => ({ type: 'assistant', uuid: `u${uid++}`, timestamp: at(), message: { id: `m${uid}`, model, content: [{ type: 'tool_use', id: `t${uid}`, name: 'Bash', input: { command: 'ls' } }] } });
 const cResult = () => ({ type: 'user', uuid: `u${uid++}`, timestamp: at(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: words(500) }] } });
 const cHook = (text, hookEvent = 'SessionStart') => ({ type: 'attachment', uuid: `u${uid++}`, timestamp: at(), attachment: { type: 'hook_success', hookEvent, hookName: hookEvent + ':startup', stdout: text, content: text } });
 const claudeSession = (on, count, replyWords, { model, prefix = 'question' } = {}) => [
@@ -684,4 +684,81 @@ test('Codex: compressed chats (.jsonl.zst) are read in stages, or named when Nod
 test('Older Codex chats are named when this Node cannot read them', () => {
   const text = render({ read: ['Codex'], unsupported: [], zstSkipped: 12 }, summarize([turn('Codex', false, 10)]));
   assert.match(text, /\n- Older Codex chats not read: needs Node 22\.15 or later$/);
+});
+
+test('Sol review 3: raw values decide, the bar from the raw ratio, and the language share from the matched replies', () => {
+  const found = { read: ['Codex'], unsupported: [] };
+  const summary = (overall, extra = {}) => ({ total: 100, withCount: 50, withoutCount: 50, overall: { count: 2000, sessions: 10, withoutCount: 50, ...overall }, hosts: [{ host: 'Codex', total: 50 }], cjkShare: 0, ...extra });
+  // A range that crosses zero is no clear change, even when both ends round to 0.
+  assert.match(render(found, summary({ withWords: 99.99, withoutWords: 100, percent: 0.01, low: -0.05, high: 0.05 })), /^No clear change in reading time\n/);
+  // A small clear saving keeps its time, and one decimal shows it.
+  assert.match(render(found, summary({ withWords: 996, withoutWords: 1000, percent: 0.4, low: 0.2, high: 0.6 })), /^99\.6% reading time \(34 minutes saved\)\n/);
+  // 1 word against 40: 2.5% remains, which fills 1 of 40 cells.
+  assert.match(render(found, summary({ withWords: 1, withoutWords: 40, percent: 97.5, low: 97, high: 98 })), /^3% reading time \(.+\)\n\n\[█ {39}\]\n/);
+  // Unmatched replies in Chinese do not hide the time for a matched sample in English.
+  const english = [...many(20, () => turn('Codex', false, 100)), ...many(20, i => turn('Codex', true, 50, { session: `e${i % 5}` }))];
+  const chinese = many(60, () => turn('Codex', false, 100, { model: 'other', cjk: 100 }));
+  assert.equal(summarize([...english, ...chinese]).cjkShare, 0);
+  assert.match(render(found, summarize([...english, ...chinese])), /saved/);
+  // Chinese inside a code block counts toward the share too.
+  assert.deepEqual(measure('```\n中文 中文\n```'), { words: 0, code: 2, cjk: 2 });
+});
+
+test('Sol review 3: a draw whose baseline has no words counts as more reading, so the range is not leaned toward a saving', () => {
+  const off = [...many(9, i => turn('Codex', false, 0, { session: `z${i}` })), turn('Codex', false, 100, { session: 'big' })];
+  const on = many(20, i => turn('Codex', true, 1, { session: `o${i}` }));
+  const summary = summarize([...off, ...on]);
+  assert.equal(summary.overall.low, -Infinity);
+  const text = render({ read: ['Codex'], unsupported: [] }, summary, { unicode: true });
+  assert.match(text, /^No clear change in reading time\n/);
+  assert.match(text, /\n- Codex: 10%\n/); // an unbounded range shows only the point value
+});
+
+test('Sol review 3: tool copies, Codex host messages, continued chats and late $simplysay', async () => {
+  const b = box();
+  try {
+    // A resumed Claude Code file repeats a tool call with a large input. Its id sits near the start of the row
+    // (the row id comes after the message in real logs), so the copy counts once.
+    const bigTool = () => { const row = cTool(); row.message.content[0].input = { content: words(1500) }; const { uuid, ...rest } = row; return { ...rest, uuid }; };
+    const first = [cUser('please write it'), bigTool(), cResult(), cText('Written.')];
+    b.write(['.claude', 'projects', 'p', 'a.jsonl'], first);
+    b.write(['.claude', 'projects', 'p', 'b.jsonl'], [...first, cUser('next one'), cText('Done.')]);
+    let { turns } = await run(b.home);
+    const write = turns.find(t => t.read === 1);
+    assert.equal(write.tools, 1);
+    // The resumed file's new turn joins the same chat (session).
+    assert.equal(new Set(turns.map(t => t.session)).size, 1);
+    rmSync(join(b.home, '.claude'), { recursive: true });
+    // Codex: the agent's reply to a background task's result is not added to the person's turn.
+    b.write(codexPath(ids[0]), [xMeta(), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', 'one'), xMessage('assistant', 'word'),
+      xMessage('user', '<task-notification>done</task-notification>'), xMessage('assistant', 'two words')]);
+    // A continued thread (history_base) is the same chat as its base.
+    b.write(codexPath(ids[1]), [xMeta(), xContext('gpt-6.2-sol'), xAgents(true), xMessage('user', 'start'), xMessage('assistant', words(5))]);
+    b.write(codexPath(ids[2], '02'), [xMeta({ history_base: { thread_id: ids[1] } }), xContext('gpt-6.2-sol'), xMessage('user', 'go on'), xMessage('assistant', words(5))]);
+    ({ turns } = await run(b.home));
+    assert.deepEqual(turns.filter(t => !t.on).map(t => t.read), [1]);
+    const continued = turns.filter(t => t.on);
+    assert.equal(continued.length, 2);
+    assert.equal(new Set(continued.map(t => t.session)).size, 1);
+  } finally { b.done(); }
+});
+
+test('Sol review 3: a compressed chat that turns SimplySay on later is read when nothing else has it, and an incomplete change check is named', { skip: !canReadZstd && 'needs Node 22.15 or later' }, async () => {
+  const b = box();
+  try {
+    const zst = (id, rows) => {
+      const plain = b.write(codexPath(id).map((part, i, all) => i === all.length - 1 ? part.replace('.jsonl', '.txt') : part), rows);
+      writeFileSync(plain.replace(/\.txt$/, '.jsonl.zst'), zlib.zstdCompressSync(readFileSync(plain)));
+      rmSync(plain);
+    };
+    zst(ids[0], [xMeta(), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', 'before'), xMessage('assistant', words(50)),
+      xMessage('user', '$simplysay'), xMessage('user', `<skill>\n${MARK}\n</skill>`), xMessage('assistant', words(5)), xMessage('user', 'after'), xMessage('assistant', words(5))]);
+    const { turns } = await run(b.home);
+    assert.ok(turns.some(t => t.on), 'the later $simplysay is found');
+    assert.ok(turns.some(t => !t.on), 'and the prompt before it counts without');
+    // The change check needs 10 prompts from before the baseline. With an unread old compressed chat it is incomplete.
+    const found = { read: ['Codex'], unsupported: [], placeboIncomplete: true };
+    const steady = [...many(30, i => turn('Codex', false, 100, { session: `s${i % 10}` })), ...many(20, i => turn('Codex', true, 50, { session: `w${i % 5}` }))];
+    assert.match(render(found, summarize(steady)), /\n- Change check: incomplete, older Codex chats not read(\n|$)/);
+  } finally { b.done(); }
 });
