@@ -1037,7 +1037,7 @@ test('Copilot CLI: the recorded system prompt splits chats; subagent replies, te
 });
 
 // Cursor CLI: store.db with content-addressed blobs and a protobuf root that lists the message blobs in order.
-function cursorChat(b, id, { rules, cwd = '/work/app', subagent = false, prompts = ['Fix the bug.'], replyWords = 50, created = day, corrupt = false } = {}) {
+function cursorChat(b, id, { rules, cwd = '/work/app', subagent = false, prompts = ['Fix the bug.'], replyWords = 50, created = day, corrupt = false, mirror = false } = {}) {
   const folder = join(b.home, '.cursor', 'chats', 'h1', id);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'meta.json'), JSON.stringify({ schemaVersion: 1, createdAtMs: created, updatedAtMs: created + 1000, cwd, hasConversation: true }));
@@ -1051,6 +1051,7 @@ function cursorChat(b, id, { rules, cwd = '/work/app', subagent = false, prompts
     { role: 'tool', content: [{ type: 'tool-result', result: words(300) }] },
     { role: 'assistant', id: `a${uid++}`, content: [{ type: 'text', text: words(replyWords) }] });
   const hashes = messages.map(put);
+  if (mirror) hashes.push(...hashes); // the root lists every message blob twice
   const root = Buffer.concat([...hashes.map(hash => Buffer.concat([Buffer.from([0x0a, 0x20]), hash])), Buffer.from([0x2a, 0x03, 1, 2, 3, 0x50, 0x01])]);
   const rootId = createHash('sha256').update(root).digest('hex');
   db.prepare('insert into blobs values (?, ?)').run(rootId, corrupt ? Buffer.from([0x0a, 0x40, 1]) : root);
@@ -1115,7 +1116,7 @@ function cursorIdeStore(file, chats) {
       put(`bubbleId:${chat.id}:${r}`, { type: 2, bubbleId: r, text: words(chat.words ?? 50), createdAt: new Date(chat.created + n++ * 1000).toISOString() });
       headers.push({ bubbleId: u, type: 1 }, { bubbleId: tool, type: 2 }, { bubbleId: r, type: 2 });
     }
-    put(`composerData:${chat.id}`, { _v: 14, composerId: chat.id, createdAt: chat.created, lastUpdatedAt: chat.created + 1e5, fullConversationHeadersOnly: headers,
+    put(`composerData:${chat.id}`, { _v: 14, composerId: chat.id, createdAt: chat.created, lastUpdatedAt: chat.created + 1e5, fullConversationHeadersOnly: chat.mirror ? [...headers, ...headers] : headers,
       subagentComposerIds: chat.children ?? [], conversationState: state, ...(chat.background ? { createdFromBackgroundAgent: true } : {}) });
   }
   db.close();
@@ -1737,5 +1738,23 @@ test('Faults: an interrupted run writes nothing; --debug goes to stderr without 
     assert.equal(usage.status, 2);
     assert.match(usage.stderr, /^Usage: stats/);
     assert.deepEqual(list(b.home), before);
+  } finally { b.done(); }
+});
+
+test('Cursor: a message blob or bubble listed twice counts once (CLI root and IDE headers)', { skip: !Database && 'needs Node 22.13 or later' }, () => {
+  const b = box();
+  try {
+    cursorChat(b, 'on', { rules: MARK, prompts: ['One.', 'Two.'], replyWords: 30, mirror: true });
+    const cli = readCursorCli({ home: b.home, Database, since: -Infinity, list: [MARK], roots: [] });
+    const events = cli.chats[0].events;
+    assert.deepEqual(events.filter(e => e.k === 'prompt').map(e => e.text), ['One.', 'Two.']);
+    assert.deepEqual(events.filter(e => e.k === 'reply').map(e => e.words?.words ?? null), [null, 30, null, 30]);
+    const file = join(b.home, 'ide', 'state.vscdb');
+    cursorIdeStore(file, [{ id: 'm', rules: MARK, created: day, prompts: 2, words: 20, mirror: true }]);
+    const ide = readCursorIde({ file, Database, since: -Infinity, list: [MARK], roots: [] });
+    const ideEvents = ide.chats[0].events;
+    assert.equal(ideEvents.filter(e => e.k === 'prompt').length, 2);
+    assert.deepEqual(ideEvents.filter(e => e.k === 'reply').map(e => e.words.words), [20, 20]);
+    assert.equal(ideEvents.filter(e => e.k === 'tool').length, 2);
   } finally { b.done(); }
 });
