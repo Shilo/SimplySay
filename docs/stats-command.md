@@ -6,7 +6,7 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints one bar, a title with the main result under it, and two short lists, "Reading time" and "Details", each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: the title and the list titles are bold, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**` and without the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout after checking it in T3 Code. An example with made-up numbers:
+The script prints one bar, a title with the main result under it, and two short lists, "Reading time" and "Details", each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: the title, the list titles and every number in the lists are bold, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**` and without the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout after checking it in T3 Code. An example with made-up numbers:
 
 ```
 [█████████           ] 46% reading time
@@ -15,12 +15,12 @@ The script prints one bar, a title with the main result under it, and two short 
 **2 hours 20 minutes saved**
 
 **Reading time**
-- Estimated: 40–55%
-- Claude Code: 50%
-- Codex: 37%
+- All agents: **46%** (**40–55%**)
+- Claude Code: **50%** (**41–60%**)
+- Codex: **37%** (**28–49%**)
 
 **Details**
-- Prompts calculated: 240 with SimplySay + 2,600 without SimplySay
+- Prompts calculated: **240** with SimplySay + **2,600** without SimplySay
 - No data yet: OpenCode
 
 What the lines mean:
@@ -29,7 +29,8 @@ What the lines mean:
 - The bar is 20 cells in brackets, with the reading time to its right, inside the code block: "46% reading time". Its filled part is the reading time that remains: round(20 × remaining ÷ 100) cells of `█`, where remaining = 100 − the percent of words saved. The rest are spaces, which keep the width of a full cell in every monospace font. With more words than before, the bar is full. With no clear change, it still shows the point estimate. Without UTF-8, the fill is `#`.
 - With more words, the label keeps the true percent ("112% reading time"), or says "more reading time" when there were no words before. The percent comes from words per answer. "Words per answer" is all the words the agent wrote for one prompt, including its progress messages before the final reply and its code blocks. Tool output and subagents are not counted.
 - Every line in the two lists is "Label: value", with no final period.
-- "Reading time" uses the same measure as the title and the bar, so nothing switches between "fewer words" and "reading time". "Estimated: 40–55%" is the 95% range from the session bootstrap, as reading time: 100 − the upper and lower bounds of the saving, lowest first. With more words, the numbers go above 100%: "Estimated: 92–118%". Each agent line is 100 − that agent's saving: "Codex: 37%". Label the result as an estimate: this line does it, or "(estimate)" after the title when there is no range (every chat gives the same number): "**4 minutes saved** (estimate)".
+- "Reading time" uses the same measure as the title and the bar, so nothing switches between "fewer words" and "reading time". Each line is the point value, then the 95% range from the session bootstrap in brackets, both as reading time: 100 − the saving, and 100 − the upper and lower bounds of the saving, lowest first. "All agents: 46% (40–55%)" shows only with two or more agents; with one agent, only its own line shows. With more words, the numbers go above 100%: "Codex: 108% (92–118%)".
+- Each agent's range uses exactly the same bootstrap as the total (the same function: same seed, 400 rounds, 95%, whole chats resampled), over that agent's own groups. There is no weaker method: when the bootstrap returns no range (fewer than half the rounds usable), when the agent has fewer than 5 chats with SimplySay, or when every chat gives the same number, the line shows only the point value. "Other agents" merges agents after the fifth and shows only the point value. Label the result as an estimate: the ranges do it, or "(estimate)" after the title when there is no range (every chat gives the same number): "**4 minutes saved** (estimate)".
 - "Prompts calculated: N with SimplySay + M without SimplySay" counts the matched prompts with SimplySay and the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".
 - Code-block words count in every number (the title, the bar, the range and the agents), because people read commands and code too. Then no line is needed to explain an exclusion. On one real history, more words moved into code blocks with SimplySay, so code now counts (numbers not recorded here, by rule).
 - Each line shows only when it applies. Agent lines need two or more agents: one line each, at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "No data yet: …" names another agent only when its chat folder exists. Warnings go under "Details": "Warning: replies were already changing before SimplySay, so treat the result with care" (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md" and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later".
@@ -203,7 +204,7 @@ An earlier version of this page compared sample caps with the full-scan result, 
 
 ### Range
 
-The "Estimated" line shows a 95% range from a bootstrap that resamples whole chats (sessions, one per log file), because prompts in one chat are not independent. It uses 400 rounds and a fixed seed, so the same logs give the same range. On synthetic histories the range covers the true effect in 88–98% of histories when the work does not change (table above).
+The ranges in "Reading time" are 95% ranges from a bootstrap that resamples whole chats (sessions, one per log file), because prompts in one chat are not independent. It uses 400 rounds and a fixed seed, so the same logs give the same range. On synthetic histories the range covers the true effect in 88–98% of histories when the work does not change (table above).
 
 ### Placebo check
 
@@ -229,7 +230,7 @@ Rejected or changed:
 - Characters ÷ 5.7 as words: the space-separated count already gives a path or URL one word, as a reader sees it.
 - A winsorized mean in the result: the total time needs the plain mean. Checked once instead: on one real history, capping each group at its 95th percentile lowered the result by a few points, inside the range.
 - Prompts per chat, before and after: checked once with a matched check, not shown. Shorter replies could cause more follow-up prompts, which would eat part of the saving. On one real history (numbers not recorded here, by rule), the raw words per chat fell only a little, because chats with SimplySay were longer on average and used other models. Matched by agent, model and chat length (1, 2, 3–4, 5–8, 9–16, 17–32, 33+ prompts), words per chat fell by about as much as words per prompt (within about 2 points, with or without the 30-day window). The median chat length was the same with and without SimplySay for each agent and model; only a few long working chats with SimplySay raised the mean. So the small raw drop came from different chat lengths and models, not from extra follow-ups, and the result shows no line about it. With few chats with SimplySay, this is a weak check: matching by length cannot show whether SimplySay itself makes chats longer.
-- A range that also includes the uncertainty of the percent in the time: the time is one number at the mean rate; the "Estimated" line already shows the percent range.
+- A range that also includes the uncertainty of the percent in the time: the time is one number at the mean rate; the "Reading time" list already shows the percent ranges.
 
 ## Second review by GPT Sol 6.2
 

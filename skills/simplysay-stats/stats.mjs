@@ -706,8 +706,11 @@ export function summarize(turns) {
   const overall = side(matched);
   if (overall) { overall.percent = percentLess(overall); Object.assign(overall, range(matched) ?? {}); }
   // One row per agent that had prompts with SimplySay. An agent with too few matched prompts still gets a row.
+  // Each agent gets its own range from the same session bootstrap, over its own groups.
   const hosts = [...new Set(on.map(turn => turn.host))].map(host => {
-    const result = side(matched.filter(group => group.host === host)) ?? { count: 0 };
+    const groups = matched.filter(group => group.host === host);
+    const result = side(groups) ?? { count: 0 };
+    if (result.count) Object.assign(result, range(groups) ?? {});
     return { host, ...result, percent: result.count ? percentLess(result) : NaN, total: on.filter(turn => turn.host === host).length };
   });
   // Placebo check: move the start date back to where the baseline begins, and compare the baseline with what came
@@ -755,7 +758,6 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 // Details use the summary's measure: the reading time that remains, 100 − the percent of words saved.
-const readingTime = percent => Number.isFinite(percent) ? `${100 - Math.round(percent)}%` : 'more';
 
 // The layout: one bar with the reading time that remains, a bold title under it with the main result (the time saved),
 // then two short lists, "Reading time" (the range and each agent) and "Details" (what was counted, warnings). Each line
@@ -809,9 +811,20 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     // The "Estimated" range labels the result as an estimate; with no range, the title says it.
     parts.push(bold(title) + (ranged ? '' : ' (estimate)'));
 
-    if (ranged) reading.push(`Estimated: ${100 - hi}${dash}${100 - lo}%`);
-    // One line per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
-    if (summary.hosts.length > 1) {
+    // The point value, then the 95% range in brackets, both as reading time, from the same bootstrap as the total (range():
+    // same seed, rounds and session resampling). No range when it is null or the agent has fewer than 5 chats.
+    // In Markdown, every number in the lists is bold.
+    const withRange = row => {
+      const point = Number.isFinite(row.percent) ? bold(`${100 - Math.round(row.percent)}%`) : 'more';
+      if (!Number.isFinite(row.percent) || row.low == null || row.high == null || !(row.sessions >= MIN_SESSIONS)) return point;
+      const a = 100 - Math.round(row.high), b = 100 - Math.round(row.low);
+      return a === b ? point : `${point} (${bold(`${a}${dash}${b}%`)})`;
+    };
+    // With one agent, only its line. With more: "All agents", then one line per agent, most prompts with SimplySay
+    // first, at most 5 (the rest merge into "Other agents", which shows no range).
+    if (summary.hosts.length === 1) reading.push(`${summary.hosts[0].host}: ${withRange(overall)}`);
+    else if (summary.hosts.length > 1) {
+      reading.push(`All agents: ${withRange(overall)}`);
       const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
       const rows = hosts.slice(0, 5);
       if (hosts.length > 5) {
@@ -821,15 +834,15 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
         const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      for (const host of rows) reading.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : readingTime(host.percent)}`);
+      for (const host of rows) reading.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : withRange(host)}`);
     }
-    details.push(`Prompts calculated: ${number(count)} with SimplySay + ${number(withoutCount)} without SimplySay`);
+    details.push(`Prompts calculated: ${bold(number(count))} with SimplySay + ${bold(number(withoutCount))} without SimplySay`);
     if (summary.changing) details.push('Warning: replies were already changing before SimplySay, so treat the result with care');
   }
 
   const notCounted = [];
-  if (hidden) notCounted.push(`${plural(hidden, 'prompt')} with SimplySay in CLAUDE.md`);
-  if (failed) notCounted.push(plural(failed, 'unreadable file'));
+  if (hidden) notCounted.push(`${bold(number(hidden))} ${hidden === 1 ? 'prompt' : 'prompts'} with SimplySay in CLAUDE.md`);
+  if (failed) notCounted.push(`${bold(number(failed))} unreadable ${failed === 1 ? 'file' : 'files'}`);
   if (notCounted.length) details.push(`Not counted: ${list(notCounted)}`);
   if (unsupported.length) details.push(`No data yet: ${unsupported.join(', ')}`);
   if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later');
