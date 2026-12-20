@@ -88,6 +88,7 @@ test('Claude Code: compares chats with and without SimplySay and shows the savin
       '',
       'Time saved',
       '- 5 minutes (estimate)',
+      '- 1,200 fewer words',
       '- Enough time to brew a cup of tea.',
       '',
       'Prompts calculated',
@@ -195,7 +196,7 @@ test('Messages for no history, no SimplySay chats, nothing to compare and more r
     assert.doesNotMatch(nothing, /saved|%/);
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 30, 20));
     const more = await report(b.home);
-    assert.match(more, /^\[█{40}\]\n\n200% reading time \(estimate\)\n\nExtra reading\n- 2 minutes \(estimate\)\n\n/); // the bar is capped at full
+    assert.match(more, /^\[█{40}\]\n\n200% reading time \(estimate\)\n\nExtra reading\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/); // the bar is capped at full
     assert.doesNotMatch(more, /saved/);
   } finally { b.done(); }
 });
@@ -217,7 +218,7 @@ test('The command writes nothing and uses no network module', async () => {
     const list = dir => readdirSync(dir, { recursive: true }).sort().map(name => [name, statSync(join(dir, name)).mtimeMs]);
     const before = list(b.home);
     const output = execFileSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, HOME: b.home, USERPROFILE: b.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_DATA_HOME: '' } });
-    assert.match(output, /^\[█{16} {24}\]\n\n40% reading time \(estimate\)\n\nTime saved\n- 5 minutes \(estimate\)\n- Enough time to brew a cup of tea\.\n\n/);
+    assert.match(output, /^\[█{16} {24}\]\n\n40% reading time \(estimate\)\n\nTime saved\n- 5 minutes \(estimate\)\n- 1,200 fewer words\n- Enough time to brew a cup of tea\.\n\n/);
     assert.deepEqual(list(b.home), before);
     const imports = [...readFileSync(script, 'utf8').matchAll(/from '([^']+)'/g)].map(match => match[1]).sort();
     assert.deepEqual(imports, ['node:fs', 'node:os', 'node:path', 'node:url', 'node:worker_threads', 'node:zlib']);
@@ -324,7 +325,7 @@ test('A very long line and a large history are handled', async () => {
 test('Odd results read plainly: no Infinity, no "0% less", and nothing to compare', async () => {
   const found = { read: ['Codex'], unsupported: [] };
   const turns = (on, count, read) => many(count, () => turn('Codex', on, read));
-  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^\[█{40}\]\n\nMore reading time \(estimate\)\n\nExtra reading\n- 2 minutes \(estimate\)\n\n/);
+  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^\[█{40}\]\n\nMore reading time \(estimate\)\n\nExtra reading\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/);
   assert.match(render(found, summarize([...turns(false, 20, 100), ...turns(true, 20, 100)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
   assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 0)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
   const nothing = render(found, summarize(turns(true, 20, 30)));
@@ -483,16 +484,16 @@ test('Template: by agent, sorted, merged after five, "too few prompts yet", and 
   for (const [host, withCount] of agents) turns.push(...many(20, () => turn(host, false, 200)), ...many(withCount, () => turn(host, true, 100)));
   const text = render({ read: ['Claude Code', 'Codex'], unsupported: [] }, summarize(turns), { unicode: true });
   // Five, Six and Seven merge into "Other agents".
-  assert.match(text, /\n- Claude: 50%\n- Codex: 50%\n- A very long agent name: 50%\n- Four: 50%\n- Other agents: 50%\n\nTime saved\n- 1 hour 30 minutes \(estimate\)\n- Enough time to watch 4 episodes of a show\.\n\nPrompts calculated\n/);
+  assert.match(text, /\n- Claude: 50%\n- Codex: 50%\n- A very long agent name: 50%\n- Four: 50%\n- Other agents: 50%\n\nTime saved\n- 1 hour 30 minutes \(estimate\)\n- 23,300 fewer words\n- Enough time to watch 4 episodes of a show\.\n\nPrompts calculated\n/);
   assert.doesNotMatch(text, /All agents/);
   assert.ok(text.split('\n').every(line => [...line].length <= 72), 'every line fits in 72 characters');
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => !['Four', 'Five', 'Six'].includes(t.host))), { unicode: false });
   assert.match(few, /\n- Seven: too few prompts yet(\n|$)/);
-  assert.match(few, /^\[#{20} {20}\]\n\n50% reading time \(estimate\)\n(- [^\n]+\n)+\nTime saved\n- 1 hour \(estimate\)\n- Enough time to watch 2 episodes of a show\.\n\n/);
+  assert.match(few, /^\[#{20} {20}\]\n\n50% reading time \(estimate\)\n(- [^\n]+\n)+\nTime saved\n- 1 hour \(estimate\)\n- 16,500 fewer words\n- Enough time to watch 2 episodes of a show\.\n\n/);
   assert.doesNotMatch(few, /[^\x00-\x7f]/);
   // With one agent, no agent line: the header is that agent's result.
   const one = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => t.host === 'Codex')), { unicode: true });
-  assert.match(one, /\n\n50% reading time \(estimate\)\n\nTime saved\n- [^\n]+ \(estimate\)\n(- Enough time [^\n]+\n)?\nPrompts calculated\n/);
+  assert.match(one, /\n\n50% reading time \(estimate\)\n\nTime saved\n- [^\n]+ \(estimate\)\n- [\d,]+ fewer words\n(- Enough time [^\n]+\n)?\nPrompts calculated\n/);
   assert.doesNotMatch(one, /- Codex:/);
   assert.equal(unicodeOutput({ LANG: 'C' }, 'linux'), false);
   assert.equal(unicodeOutput({ LANG: 'en_US.UTF-8' }, 'linux'), true);
@@ -544,6 +545,7 @@ test('Markdown mode: bold title, list titles and every number in the lists, and 
     '',
     '**Time saved**',
     '- **18 minutes**',
+    '- **4,370** fewer words',
     '- Enough time to take a short walk.',
     '',
     '**Prompts calculated**',
@@ -565,8 +567,8 @@ test('The --format flag and the Claude Code skill', async () => {
     claudeChats(b, false, 6, 5, 100);
     claudeChats(b, true, 5, 4, 40);
     const markdown = execFileSync(process.execPath, [script, '--format', 'md', '--days', '3650'], { encoding: 'utf8', env });
-    assert.match(markdown, /^```\n\[█{16} {24}\]\n```\n\n\*\*40% reading time\*\* \(estimate\)\n\n\*\*Time saved\*\*\n- \*\*5 minutes\*\* \(estimate\)\n- Enough time to brew a cup of tea\.\n\n\*\*Prompts calculated\*\*\n- With SimplySay: \*\*20\*\*\n- Without SimplySay: \*\*30\*\*\n/);
-    assert.match(execFileSync(process.execPath, [script], { encoding: 'utf8', env }), /^\[█{16} {24}\]\n\n40% reading time \(estimate\)\n\nTime saved\n- 5 minutes \(estimate\)\n- Enough time to brew a cup of tea\.\n\nPrompts calculated\n/);
+    assert.match(markdown, /^```\n\[█{16} {24}\]\n```\n\n\*\*40% reading time\*\* \(estimate\)\n\n\*\*Time saved\*\*\n- \*\*5 minutes\*\* \(estimate\)\n- \*\*1,200\*\* fewer words\n- Enough time to brew a cup of tea\.\n\n\*\*Prompts calculated\*\*\n- With SimplySay: \*\*20\*\*\n- Without SimplySay: \*\*30\*\*\n/);
+    assert.match(execFileSync(process.execPath, [script], { encoding: 'utf8', env }), /^\[█{16} {24}\]\n\n40% reading time \(estimate\)\n\nTime saved\n- 5 minutes \(estimate\)\n- 1,200 fewer words\n- Enough time to brew a cup of tea\.\n\nPrompts calculated\n/);
     assert.throws(() => execFileSync(process.execPath, [script, '--format', 'html'], { encoding: 'utf8', env, stdio: 'pipe' }), /Usage: stats/);
   } finally { b.done(); }
   const skill = readFileSync(new URL('../../skills/simplysay-stats/SKILL.md', import.meta.url), 'utf8');
@@ -651,8 +653,8 @@ test('Checks: a placebo date warns when replies were already changing, no code l
   // Chats mostly in Chinese, Japanese or Thai get no time line: the reading rates are for English.
   const chinese = summarize([...steady, ...on].map(t => ({ ...t, cjk: t.read })));
   const text = render(found, chinese);
-  assert.match(text, /^\[█* *\]\n\n\d+% reading time[^\n]*\n\nPrompts calculated\n/);
-  assert.doesNotMatch(text, /saved/);
+  assert.match(text, /^\[█* *\]\n\n\d+% reading time[^\n]*\n\nTime saved\n- 1,610 fewer words\n\nPrompts calculated\n/); // words only: the reading rate is for English
+  assert.doesNotMatch(text, /minutes|Enough time/); // words only, no time
 });
 
 test('Codex: compressed chats (.jsonl.zst) are read in stages, or named when Node cannot read them', { skip: !canReadZstd && 'needs Node 22.15 or later' }, async () => {
@@ -699,7 +701,7 @@ test('Sol review 3: raw values decide, the bar from the raw ratio, and the langu
   // A range that crosses zero is no clear change, even when both ends round to 0.
   assert.match(render(found, summary({ withWords: 99.99, withoutWords: 100, percent: 0.01, low: -0.05, high: 0.05 })), /\n\nNo clear change in reading time /);
   // A small clear saving keeps its time, and one decimal shows it.
-  assert.match(render(found, summary({ withWords: 996, withoutWords: 1000, percent: 0.4, low: 0.2, high: 0.6 })), /\n\n99\.6% reading time \(99–100%\)\n\nTime saved\n- 33 minutes\n- Enough time to take a power nap\.\n\n/);
+  assert.match(render(found, summary({ withWords: 996, withoutWords: 1000, percent: 0.4, low: 0.2, high: 0.6 })), /\n\n99\.6% reading time \(99–100%\)\n\nTime saved\n- 33 minutes\n- 8,000 fewer words\n- Enough time to take a power nap\.\n\n/);
   // 1 word against 40: 2.5% remains, which fills 1 of 40 cells.
   assert.match(render(found, summary({ withWords: 1, withoutWords: 40, percent: 97.5, low: 97, high: 98 })), /^\[█ {39}\]\n\n3% reading time /);
   // Unmatched replies in Chinese do not hide the time for a matched sample in English.
@@ -1933,20 +1935,29 @@ test('Time saved: the comparison at every step and on each side of every boundar
     const percent = 100 * minutes / (100 + minutes);
     const summary = { total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50 }],
       overall: { count: READING_RATE, sessions: 10, withoutCount: 50, withWords: 100, withoutWords: 100 + minutes, percent, low: percent - 1, high: percent + 1 } };
-    return render(found, summary, { unicode: true }).match(/\nTime saved\n((?:- [^\n]+\n?)+)/)?.[1].trim();
+    return render(found, summary, { unicode: true }).match(/\nTime saved\n((?:- [^\n]+\n?)+)/)?.[1].trim().replace(/\n- [\d,]+ fewer words?/, '');
   };
-  assert.equal(section(4.9), '- 4 minutes');
-  assert.equal(section(5), '- 5 minutes\n- Enough time to brew a cup of tea.');
-  assert.equal(section(104.9), '- 1 hour 40 minutes\n- Enough time to watch 4 episodes of a show.');
-  assert.equal(section(109.9), '- 1 hour 40 minutes\n- Enough time to watch 4 episodes of a show.'); // shown as 100 minutes
-  assert.equal(section(110), '- 1 hour 50 minutes\n- Enough time to watch a movie.');
-  assert.equal(section(419), '- 6 hours 50 minutes\n- Enough time to watch 3 movies.');
-  assert.equal(section(420), '- 7 hours\n- Enough time to watch 4 movies.');
-  assert.equal(section(479), '- 7 hours 50 minutes\n- Enough time to watch 4 movies.');
-  assert.equal(section(480), "- 8 hours\n- Enough time for a full night's sleep.");
-  assert.equal(section(6164), '- 102 hours 40 minutes\n- Enough time for 12 full nights of sleep.');
-  assert.equal(section(6165), '- 102 hours 40 minutes\n- Enough time for 12 full nights of sleep.'); // 6165 shows as 6160
-  assert.equal(section(6170), '- 102 hours 50 minutes\n- Enough time to fly to the Moon, like Apollo 11.');
+  // Driven by words: the words shown are rounded down to 3 significant figures, and the time is read from them.
+  const byWords = words => section(words / READING_RATE);
+  assert.equal(byWords(1189), '- 4 minutes'); // 1,180 words: 4.96 minutes
+  assert.equal(byWords(1190), '- 5 minutes\n- Enough time to brew a cup of tea.');
+  assert.equal(byWords(26180), '- 1 hour 40 minutes\n- Enough time to watch 4 episodes of a show.'); // 26,100 words
+  assert.equal(byWords(26200), '- 1 hour 50 minutes\n- Enough time to watch a movie.');
+  assert.equal(byWords(99960), '- 6 hours 50 minutes\n- Enough time to watch 3 movies.'); // 99,900 words: 419.7 minutes
+  assert.equal(byWords(100000), '- 7 hours\n- Enough time to watch 4 movies.'); // 420.2 minutes
+  assert.equal(byWords(114999), '- 7 hours 50 minutes\n- Enough time to watch 4 movies.'); // 114,000 words: 479 minutes
+  assert.equal(byWords(115000), "- 8 hours\n- Enough time for a full night's sleep.");
+  assert.equal(byWords(1469999), '- 102 hours 10 minutes\n- Enough time for 12 full nights of sleep.'); // 1,460,000 words
+  assert.equal(byWords(1470000), '- 102 hours 50 minutes\n- Enough time to fly to the Moon, like Apollo 11.');
+  // The words line: 3 significant figures, rounded down; whole words below 1,000; one word is singular.
+  const wordsLine = words => render(found, { total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50 }],
+    overall: { count: 20, sessions: 10, withoutCount: 50, withWords: 100, withoutWords: 100 + words / 20, percent: 100 * (words / 20) / (100 + words / 20), low: 0.001, high: 99.9 } }, { format: 'md', unicode: true }).match(/\n- (\*\*[\d,]+\*\* fewer words?)/)?.[1];
+  assert.equal(wordsLine(35749.9), '**35,700** fewer words');
+  assert.equal(wordsLine(1239), '**1,230** fewer words');
+  assert.equal(wordsLine(845.7), '**845** fewer words');
+  assert.equal(wordsLine(99), '**99** fewer words');
+  assert.equal(wordsLine(1), '**1** fewer word');
+  assert.equal(wordsLine(2399999), '**2,390,000** fewer words');
 });
 
 test('Review 6: install edges inside a chat, a thread that dies on one agent, "Not included" from what adds prompts, a fixed order', { skip: !Database && 'needs Node 22.15 or later' }, async () => {

@@ -1991,6 +1991,14 @@ export function shownMinutes(minutes) {
   const m = minutes + 1e-9;
   return m < 60 ? Math.floor(m) : Math.floor(m / 10) * 10;
 }
+// Words as shown: whole words, and from 1,000 on rounded down to 3 significant figures (35,749 shows 35,700), so the
+// number never claims more. (The tiny allowance keeps 35,700 computed as 35,699.9999 at 35,700.)
+export function shownWords(words) {
+  const whole = Math.floor(words + 1e-6);
+  if (!(whole >= 1000)) return Math.max(0, whole) || 0;
+  const step = 10 ** (String(whole).length - 3);
+  return Math.floor(whole / step) * step;
+}
 export function duration(minutes) {
   const shown = shownMinutes(minutes);
   if (!(shown >= 1)) return 'less than a minute';
@@ -2107,15 +2115,23 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     // The time saved (or the extra reading), read at 238 words a minute (see the docs), in its own section after the
     // agents. None when the change is unclear, or for chats mostly in Chinese, Japanese or Thai, because the reading
     // rate is for English. The comparison line uses the time as shown (rounded down).
+    // The words saved (or added), rounded down to 3 significant figures, and the time read from those shown words, so
+    // the two lines always agree. Chats mostly in Chinese, Japanese or Thai show the words only (the rate is English).
     const saved = (withoutWords - withWords) * count;
-    const minutes = Math.abs(saved) / READING_RATE;
+    const wordsShown = shownWords(Math.abs(saved));
+    const minutes = wordsShown / READING_RATE;
     const time = duration(minutes);
     const english = summary.cjkShare < 0.5;
+    const estimate = bracket(overall, false) ? '' : ' (estimate)';
+    const wordsLine = more => wordsShown ? `${bold(number(wordsShown))} ${more ? 'more' : 'fewer'} ${wordsShown === 1 ? 'word' : 'words'}` : null;
     let timeBlock = null;
-    if (clear && english && saving) {
-      const fun = timeComparison(shownMinutes(minutes));
-      timeBlock = [bold('Time saved'), `${bold(time)}${bracket(overall, false) ? '' : ' (estimate)'}`, ...(fun ? [fun] : [])];
-    } else if (clear && english && saved < 0 && remaining > 100) timeBlock = [bold('Extra reading'), `${bold(time)}${bracket(overall, false) ? '' : ' (estimate)'}`]; // never under "Time saved", which would read as a saving
+    if (clear && saving) {
+      const fun = english ? timeComparison(shownMinutes(minutes)) : null;
+      timeBlock = [bold('Time saved'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(false) && (english ? wordsLine(false) : wordsLine(false) + estimate), ...(fun ? [fun] : [])].filter(Boolean);
+    } else if (clear && saved < 0 && remaining > 100) { // never under "Time saved", which would read as a saving
+      timeBlock = [bold('Extra reading'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(true) && (english ? wordsLine(true) : wordsLine(true) + estimate)].filter(Boolean);
+    }
+    if (timeBlock?.length === 1) timeBlock = null; // nothing to show under the title
     // One line per agent with 2 or more agents, most prompts with SimplySay first, at most 5 (the rest merge into
     // "Other agents", which shows no range).
     // Only agents that add matched prompts get a line (an agent with none is under "Not included").
