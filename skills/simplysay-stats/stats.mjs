@@ -61,7 +61,7 @@ const noSpaces = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script
 const splitter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
 // A word is a run of text between spaces (or dashes) with at least one letter or digit, as a reader sees it:
 // src/file.ts:42, C:\Users\x, 1,234 and a URL are one word each. Link targets in [text](url) are not shown, so not
-// counted; list numbers and bullets are not words. Code blocks are counted apart, as code.
+// counted; list numbers and bullets are not words. Code-block words are also counted apart, as code.
 // Chinese, Japanese, Thai and similar scripts have no spaces between words, so a word splitter counts them.
 const fence = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?)?(?:\n {0,3}\1[`~]*[ \t]*(?=\n|$)|$(?![\s\S]))/gm;
 const chunk = /[^\s\u2013\u2014]+/g;
@@ -117,7 +117,8 @@ class Chat {
     this.turn = null;
     if (!turn || !turn.messages.size || !(turn.at >= this.since)) return;
     let read = 0, code = 0, cjk = 0;
-    for (const counts of turn.messages.values()) { read += counts.words; code += counts.code; cjk += counts.cjk; }
+    // People read commands and code too, so code-block words count as read words.
+    for (const counts of turn.messages.values()) { read += counts.words + counts.code; code += counts.code; cjk += counts.cjk; }
     turn.result = { host: turn.host, session: turn.session, on: turn.on, model: turn.model ?? 'unknown', kind: turn.tools ? 'task' : 'question', tools: turn.tools,
       text: turn.text, sig: turn.sig, at: turn.at, read, code, cjk };
     this.turns.push(turn.result);
@@ -658,12 +659,10 @@ function side(list) {
   if (!count) return null;
   const weigh = (pick, value) => list.reduce((sum, group) => sum + average(group[pick], value) * group.on.length, 0) / count;
   const words = turn => turn.read;
-  const code = turn => turn.code ?? 0;
   return {
     count,
     sessions: new Set(list.flatMap(group => group.on.map(turn => turn.session))).size,
     withWords: weigh('on', words), withoutWords: weigh('off', words),
-    withCode: weigh('on', code), withoutCode: weigh('off', code),
     withoutCount: list.reduce((sum, group) => sum + group.off.length, 0),
   };
 }
@@ -756,22 +755,25 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 // Details use the summary's measure: the reading time that remains, 100 − the percent of words saved.
-const readingTime = percent => Number.isFinite(percent) ? `${100 - Math.round(percent)}% reading time` : 'more reading time';
+const readingTime = percent => Number.isFinite(percent) ? `${100 - Math.round(percent)}%` : 'more';
 
 // The layout: a title, one bar for the reading time that remains, two bold bullets (that reading time and the time saved),
-// then "Details" as a short list where each line shows only when it applies. Blank lines keep each part on its own
-// line in every Markdown renderer. --format md makes the title, bullets and "Details" bold and fences the bar; plain
+// then two short lists, "Reading time" (the range and each agent) and "Details" (what was read, warnings). Each line
+// shows only when it applies, as "Label: value" with no final period. Blank lines keep each part on its own line in
+// every Markdown renderer. --format md makes the title, bullets and list titles bold and fences the bar; plain
 // text is the same without them, wrapped at 72 characters.
 const BAR = 20;
 const WIDTH = 72;
 export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
+  const dash = unicode ? '–' : '-';
   const cell = unicode ? '█' : '#';
   const overall = summary.overall;
   const enough = overall && overall.count >= MIN_WITH && overall.sessions >= MIN_SESSIONS;
   const parts = [bold('SimplySay')];
-  const details = [];
+  const reading = []; // "Reading time": the range and one line per agent
+  const details = []; // "Details": what was read, what was not, and warnings
   const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
 
   if (!read.length) parts.push('No chat history found for Claude Code or Codex.');
@@ -810,8 +812,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     if (!ranged) bullets[bullets.length - 1] += ' (estimate)';
     parts.push(bullets.map(line => `- ${line}`).join('\n'));
 
-    details.push(`${plural(count, 'prompt')}, compared with ${number(withoutCount)} before SimplySay.`);
-    if (ranged) details.push(`Likely between ${100 - hi}% and ${100 - lo}% reading time.`);
+    if (ranged) reading.push(`Estimated: ${100 - hi}${dash}${100 - lo}%`);
     // One line per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
     if (summary.hosts.length > 1) {
       const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
@@ -823,21 +824,18 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
         const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      for (const host of rows) details.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : readingTime(host.percent)}.`);
+      for (const host of rows) reading.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : readingTime(host.percent)}`);
     }
-    if (overall.withoutCode > 0 && overall.withCode > 0) {
-      const share = (codeWords, words) => Math.round(100 * codeWords / (codeWords + words));
-      details.push(`Code blocks not counted (${share(overall.withoutCode, overall.withoutWords)}% before, ${share(overall.withCode, overall.withWords)}% after).`);
-    }
-    if (summary.changing) details.push('Replies were already changing before SimplySay. Treat with care.');
+    details.push(`Prompts read: ${number(count)} with SimplySay + ${number(withoutCount)} before`);
+    if (summary.changing) details.push('Warning: replies were already changing before SimplySay, so treat the result with care');
   }
 
   const notCounted = [];
   if (hidden) notCounted.push(`${plural(hidden, 'prompt')} with SimplySay in CLAUDE.md`);
   if (failed) notCounted.push(plural(failed, 'unreadable file'));
-  if (notCounted.length) details.push(`Not counted: ${list(notCounted)}.`);
-  if (unsupported.length) details.push(`No data yet from ${unsupported.length < 2 ? unsupported[0] : `${unsupported.slice(0, -1).join(', ')} or ${unsupported.at(-1)}`}.`);
-  if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later.');
+  if (notCounted.length) details.push(`Not counted: ${list(notCounted)}`);
+  if (unsupported.length) details.push(`No data yet: ${unsupported.join(', ')}`);
+  if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later');
 
   // Plain text wraps at 72 characters, with wrapped list lines indented. Markdown is not wrapped: the reader wraps it.
   const wrap = (line, indent = '') => {
@@ -850,7 +848,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     return [...out, piece].join('\n');
   };
   const out = parts.map(part => part.includes('\n') || part.startsWith('[') || part.startsWith('- ') ? part : wrap(part));
-  if (details.length) out.push([bold('Details'), ...details.map(line => wrap(`- ${line}`, '  '))].join('\n'));
+  for (const [title, lines] of [['Reading time', reading], ['Details', details]]) if (lines.length) out.push([bold(title), ...lines.map(line => wrap(`- ${line}`, '  '))].join('\n'));
   return out.join('\n\n');
 }
 
