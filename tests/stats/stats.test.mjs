@@ -215,3 +215,91 @@ test('Word counts and durations', () => {
   assert.equal(duration(434), '7 hours 10 minutes');
   assert.equal(duration(120), '2 hours');
 });
+
+test('Claude Code: IDE context keeps the prompt, host notifications end the turn, and this command is not counted', () => {
+  const b = box();
+  try {
+    b.write(['.claude', 'projects', 'p', 's.jsonl'], [
+      cUser('first question'), cText(words(10)),
+      cUser([{ type: 'text', text: '<ide_opened_file>The user opened a.js</ide_opened_file>' }, { type: 'text', text: 'second question' }]), cText(words(50)),
+      cUser('<task-notification>done</task-notification>', { origin: { kind: 'task-notification' } }), cText(words(80)),
+      cUser('<command-name>/simplysay-stats</command-name>'), cText(words(100)),
+    ]);
+    const turns = run(b.home).turns.sort((x, y) => x.at - y.at);
+    assert.deepEqual(turns.map(turn => turn.read), [10, 50]);
+  } finally { b.done(); }
+});
+
+test('Claude Code: a resumed file keeps the /simplysay activation for its new turns', () => {
+  const b = box();
+  try {
+    const old = [cUser('/simplysay hi'), cUser(`${MARK}`, { isMeta: true }), cText('short')];
+    b.write(['.claude', 'projects', 'p', 'a-first.jsonl'], old);
+    b.write(['.claude', 'projects', 'p', 'b-resumed.jsonl'], [...old, cUser('new question'), cText('new answer')]);
+    assert.deepEqual(run(b.home).turns.map(turn => turn.on), [true, true]);
+  } finally { b.done(); }
+});
+
+test('Claude Code: chats in a project whose CLAUDE.md holds SimplySay are left out and named', () => {
+  const b = box();
+  try {
+    const project = join(b.home, 'work');
+    b.write(['work', 'CLAUDE.md'], ['# Rules', `<!-- simplysay:begin new ${'a'.repeat(64)} -->`, MARK, '<!-- simplysay:end -->']);
+    b.write(['.claude', 'projects', 'p', 'hidden.jsonl'], claudeSession(false, 5, 40).map(row => ({ ...row, cwd: project })));
+    b.write(['.claude', 'projects', 'p', 'plugin.jsonl'], claudeSession(true, 2, 40).map(row => ({ ...row, cwd: project })));
+    const found = run(b.home);
+    assert.equal(found.hidden, 5);
+    assert.deepEqual(found.turns.map(turn => turn.on), [true, true]);
+    assert.match(render(found, summarize(found.turns)), /5 Claude Code prompts left out: SimplySay is in a CLAUDE\.md file/);
+  } finally { b.done(); }
+});
+
+test('Codex: a model switch does not relabel the earlier reply', () => {
+  const b = box();
+  try {
+    b.write(codexPath(ids[0]), [xMeta(), xContext('gpt-6.2-sol'), xAgents(true), xMessage('user', 'one'), xMessage('assistant', 'a b'), xContext('gpt-6.3-astra'), xMessage('user', 'two'), xMessage('assistant', 'c')]);
+    assert.deepEqual(run(b.home).turns.sort((x, y) => x.at - y.at).map(turn => turn.model), ['gpt-6.2-sol', 'gpt-6.3-astra']);
+  } finally { b.done(); }
+});
+
+test('Codex: forks inherit from their base thread, archived chats are read, and $simplysay marks the chat', () => {
+  const b = box();
+  try {
+    b.write(['.codex', 'archived_sessions', `rollout-2026-12-01T00-00-00-${ids[0]}.jsonl`], codexSession(true, 1, 5));
+    b.write(codexPath(ids[1]), [xMeta({ history_base: { thread_id: ids[0], end_ordinal_exclusive: 3 } }), xContext('gpt-6.2-sol'), xMessage('user', 'fork'), xMessage('assistant', 'ok')]);
+    b.write(codexPath(ids[2]), [xMeta(), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', '$simplysay go'), xMessage('user', `<skill>\n${MARK}\n</skill>`), xMessage('assistant', 'done')]);
+    const turns = run(b.home).turns;
+    assert.equal(turns.length, 3);
+    assert.ok(turns.every(turn => turn.on));
+  } finally { b.done(); }
+});
+
+test('A very long line and a large history are handled', () => {
+  const b = box();
+  try {
+    b.write(['.claude', 'projects', 'p', 'big.jsonl'], [cUser('q'), cText(words(250000))]);
+    assert.equal(run(b.home).turns[0].read, 250000);
+  } finally { b.done(); }
+  const many = Array.from({ length: 200000 }, (_, i) => ({ host: 'Codex', on: i % 2 === 0, model: 'm', kind: 'task', at: i, read: 10 }));
+  assert.equal(summarize(many).since, 0);
+});
+
+test('Odd results read plainly: no Infinity, no "0% less", and no Claude Code note for Codex users', () => {
+  const found = { read: ['Codex'], unsupported: [] };
+  const turns = (on, count, read) => Array.from({ length: count }, (_, i) => ({ host: 'Codex', on, model: 'm', kind: 'task', at: i, read }));
+  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /No reading saved: more to read with SimplySay\./);
+  assert.match(render(found, summarize([...turns(false, 20, 100), ...turns(true, 20, 100)])), /No reading saved: about the same amount to read/);
+  const nothing = render(found, summarize(turns(true, 20, 30)));
+  assert.match(nothing, /No chats without SimplySay are left to compare/);
+  assert.doesNotMatch(nothing, /Claude Code deletes/);
+});
+
+test('The simplysay stats entry point and --days', () => {
+  const tool = fileURLToPath(new URL('../../simplysay.mjs', import.meta.url));
+  const b = box();
+  try {
+    const env = { ...process.env, HOME: b.home, USERPROFILE: b.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_DATA_HOME: '' };
+    assert.match(execFileSync(process.execPath, [tool, 'stats', '--days', '7'], { encoding: 'utf8', env }), /No chat history found/);
+    assert.throws(() => execFileSync(process.execPath, [tool, 'stats', '--days', 'x'], { encoding: 'utf8', env, stdio: 'pipe' }), /Usage: stats/);
+  } finally { b.done(); }
+});

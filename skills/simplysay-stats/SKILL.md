@@ -2,6 +2,7 @@
 name: simplysay-stats
 description: Shows an estimate of how much less you read with SimplySay, from your local chat history. Use only when the person types /simplysay-stats.
 disable-model-invocation: true
+allowed-tools: Bash(node:*)
 ---
 
 A local script read the chat history on this computer and printed this result. Nothing was saved or sent.

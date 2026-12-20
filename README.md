@@ -84,7 +84,7 @@ Type `/simplysay-stats` in Claude Code, or run this in any terminal:
 npx -y github:Shilo/SimplySay stats
 ```
 
-A local script reads the Claude Code and Codex chat history already on your computer. It compares your prompts with and without SimplySay on the same agent, model and kind of work, and shows an estimate of the words and minutes of reading saved. It saves nothing, sends nothing, and no model reads your chats. Claude Code deletes chats older than 30 days by default, so the comparison needs chats from before you installed SimplySay that are still there. [How it works](docs/stats-command.md)
+A local script reads the Claude Code and Codex chat history already on your computer. It compares your prompts with and without SimplySay on the same agent, model and kind of work, and shows an estimate of the words and minutes of reading saved. The script saves nothing, sends nothing, and no model reads your chats. `npx` downloads SimplySay first; to run it offline, use `node simplysay.mjs stats` in a local copy. Claude Code deletes chats older than 30 days by default, so the comparison needs chats from before you installed SimplySay that are still there. [How it works](docs/stats-command.md)
 
 ## Manual injection
 

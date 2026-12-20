@@ -60,6 +60,7 @@ Before-and-after averages mix in other changes: a new model, or more tool tasks.
 
 - Decision: group prompts by host, model and kind (a question, or a task where the agent used tools). Compare "with" and "without" inside each group, and weight each group by its "with" prompts. Groups with fewer than 10 "without" prompts are left out of the comparison and the result says how many prompts matched.
 - Show a "saved" result only when at least 20 "with" prompts matched. Below that, show "too early" with the counts.
+- Averages, not medians: minutes saved is a total, and only the mean adds up to it. One very long reply can move a small sample; the 20-prompt minimum and the "estimate" label cover that.
 
 ### Count what the person reads
 
@@ -73,6 +74,7 @@ Left out. Output tokens mostly measure the agent's work (tool calls, thinking), 
 
 ### Claude Code: a skill that runs a script
 
+- The skill sets `allowed-tools: Bash(node:*)`, or Claude Code asks for approval and `-p` runs fail in the default permission mode.
 - Claude Code skills can run a command before the model sees the skill (`` !`command` ``), and `disable-model-invocation: true` keeps the skill out of the model's context until the person types it. So `/simplysay-stats` adds no text to normal sessions, and the model only sees the short result.
 - Other hosts have no such command form yet. Their users run `npx -y github:Shilo/SimplySay stats` or ask their agent to run it.
 
@@ -91,10 +93,12 @@ A SimplySay text is found by the first line of every released text (see [version
 
 Left out: subagent chats, Codex `exec` and SDK runs, prompts the same person sent more than three times (scripts and tests), and prompts that are not from the person (tool results, compaction summaries, command output). Resumed Claude Code sessions copy old rows into a new file, so rows are counted once by their id.
 
-Known blind spots, shown in the result's notes when they apply:
+Known blind spots:
 
-- Claude Code with SimplySay in `CLAUDE.md` (the `enable` method) leaves no trace in the log. Those chats count as "without". Setup uses the plugin, which does leave a trace.
+- Claude Code with SimplySay in `CLAUDE.md` (the `enable` method) leaves no trace in the log. When the global `CLAUDE.md`, or a `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` in a chat's folder, holds SimplySay now, that chat's unmarked prompts are left out and the result names how many. A file that held SimplySay in the past but no longer does cannot be seen.
 - The skill alone (`npx skills add`) only applies when the person types `/simplysay`, so those chats count as "with" only from that point.
+- In Claude Code, a host message in the prompt's place (a task notification, command output) ends the turn, and the replies after it are not counted. In Codex, context messages such as `<environment_context>` can come between the prompt and its reply, so they are skipped instead.
+- Codex: the `# AGENTS.md` or older `<user_instructions>` message, or a `$simplysay` skill message, marks a chat. A continued or forked thread inherits from its own thread or its `history_base` thread. `archived_sessions` is read too.
 
 ### Why not OpenCode yet
 
