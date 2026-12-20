@@ -57,7 +57,7 @@ Average of Claude Opus, Claude Sonnet and GPT Sol on 18 tool-heavy test tasks, 2
 
 | Instructions | Words to read | Practical facts<br>kept | Clear on first read<br>(1 to 5) | Wrong claims<br>per task |
 | --- | ---: | ---: | ---: | ---: |
-| **SimplySay** | 46% | <ins>**83%**</ins> | <ins>**4.5**</ins> | <ins>**0.29**</ins> |
+| <ins>**SimplySay**</ins> | 46% | <ins>**83%**</ins> | <ins>**4.5**</ins> | <ins>**0.29**</ins> |
 | [TLDR](https://github.com/0p9b/TLDR) | <ins>**41%**</ins> | 67% | <ins>**4.5**</ins> | 0.49 |
 | [concise-mode](https://github.com/YahyaZekry/agent-skills) | 57% | 75% | <ins>**4.5**</ins> | 0.42 |
 | [Caveman](https://github.com/JuliusBrussee/caveman) | 76% | 77% | 4.1 | 0.56 |
