@@ -81,15 +81,15 @@ test('Claude Code: compares chats with and without SimplySay and shows the savin
     assert.equal(summary.overall.withWords, 40);
     const text = render(found, summary, { unicode: true });
     assert.equal(text, [
-      '60% fewer words per answer with SimplySay (estimate)  ',
-      'About 4–7 minutes saved over 20 prompts, if you read every word.',
+      '60% fewer words per answer with SimplySay (estimate)',
+      '',
+      '4–7 minutes saved over 20 prompts.',
       '',
       `Before     ${'█'.repeat(20)}  100`,
       `SimplySay  ${'█'.repeat(8).padEnd(20)}   40  60% less`,
       '',
       'Details',
-      '- Compared with 30 answers without SimplySay, from the same agent,',
-      '  model and kind of work.',
+      '- Compared with 30 similar answers before SimplySay.',
     ].join('\n'));
   } finally { b.done(); }
 });
@@ -281,7 +281,7 @@ test('Claude Code: chats in a project whose CLAUDE.md holds SimplySay are left o
     const found = (await run(b.home));
     assert.equal(found.hidden, 5);
     assert.deepEqual(found.turns.map(turn => turn.on), [true, true]);
-    assert.match(flat(render(found, summarize(found.turns))), /- Not counted: 5 prompts with SimplySay in CLAUDE\.md, which the logs do not show\./);
+    assert.match(flat(render(found, summarize(found.turns))), /- Not counted: 5 prompts with SimplySay in CLAUDE\.md\./);
   } finally { b.done(); }
 });
 
@@ -480,15 +480,15 @@ test('Template: by agent, sorted, merged after five, "too few prompts yet", and 
   for (const [host, withCount] of agents) turns.push(...many(20, () => turn(host, false, 200)), ...many(withCount, () => turn(host, true, 100)));
   const text = render({ read: ['Claude Code', 'Codex'], unsupported: [] }, summarize(turns), { unicode: true });
   // Five, Six and Seven merge into "Other agents".
-  assert.match(flat(text), /- By agent: Claude Code 50% fewer, Codex 50% fewer, A very long agent name 50% fewer, Four 50% fewer, Other agents 50% fewer\./);
+  assert.match(flat(text), /- Claude Code: 50% fewer\. Codex: 50% fewer\. A very long agent name: 50% fewer\. Four: 50% fewer\. Other agents: 50% fewer\./);
   assert.ok(text.split('\n').every(line => [...line].length <= 72), 'every line fits in 72 characters');
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => !['Four', 'Five', 'Six'].includes(t.host))), { unicode: false });
-  assert.match(flat(few), /, Seven too few prompts yet\./);
+  assert.match(flat(few), /\. Seven: too few prompts yet\./);
   assert.match(few, /\n\nBefore {5}#{20} {2}200\nSimplySay {2}#{10} {12}100 {2}50% less\n/);
   assert.doesNotMatch(few, /[^\x00-\x7f]/);
-  // With one agent there is no "By agent" line.
+  // With one agent there is no line per agent.
   const one = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => t.host === 'Codex')), { unicode: true });
-  assert.doesNotMatch(one, /By agent/);
+  assert.doesNotMatch(one, /Codex:/);
   assert.equal(unicodeOutput({ LANG: 'C' }, 'linux'), false);
   assert.equal(unicodeOutput({ LANG: 'en_US.UTF-8' }, 'linux'), true);
   assert.equal(unicodeOutput({}, 'win32'), true);
@@ -502,8 +502,9 @@ test('Markdown mode: bold headline and "Details", and the bars in a code block',
   const found = { read: ['Claude Code', 'Codex'], unsupported: ['Cursor'], automated: 3 };
   const text = render(found, summarize(turns), { format: 'md' });
   assert.equal(text, [
-    '**58% fewer words per answer with SimplySay**  ',
-    'About 15–25 minutes saved over 50 prompts, if you read every word.',
+    '**58% fewer words per answer with SimplySay**',
+    '',
+    '15–25 minutes saved over 50 prompts.',
     '',
     '```text',
     `Before     ${'█'.repeat(20)}  150`,
@@ -511,17 +512,16 @@ test('Markdown mode: bold headline and "Details", and the bars in a code block',
     '```',
     '',
     '**Details**',
-    '- Likely range: 55–62% fewer words.', // the mix of the two agents varies between resampled chats
-    '- By agent: Claude Code 50% fewer, Codex 75% fewer.',
-    '- Compared with 60 answers without SimplySay, from the same agent, model and kind of work.',
+    '- Likely range: 55–62%.', // the mix of the two agents varies between resampled chats
+    '- Claude Code: 50% fewer. Codex: 75% fewer.',
+    '- Compared with 60 similar answers before SimplySay.',
     '- Not read yet: Cursor.',
   ].join('\n'));
   // Plain text: the same, without ** and the code fences, and wrapped at 72 characters.
   const plain = render(found, summarize(turns), { format: 'text', unicode: true });
-  assert.equal(flat(plain), flat(text.replace(/\*\*/g, '').replace(/```(text)?\n/g, '')));
-  assert.match(plain, /\n- Compared with 60 answers without SimplySay, from the same agent,\n {2}model and kind of work\.\n/);
+  assert.equal(plain, text.replace(/\*\*/g, '').replace(/```(text)?\n/g, ''));
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.slice(0, 40)), { format: 'md' });
-  assert.equal(few, '**Not enough data yet** for a SimplySay estimate.  \nSo far: 10 comparable prompts in 10 chats with SimplySay. It needs 20 prompts in 5 chats.');
+  assert.equal(few, '**Not enough data yet** for a SimplySay estimate.\n\nSo far: 10 comparable prompts in 10 chats with SimplySay. It needs 20 prompts in 5 chats.');
 });
 
 test('The --format flag and the Claude Code skill', async () => {
@@ -586,17 +586,17 @@ test('Range: a 95% range from whole chats, the same for the same logs, shown in 
   assert.deepEqual([a.low, a.high], [b.low, b.high]);
   assert.ok(a.low < a.percent && a.percent < a.high);
   const text = render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...on]), { unicode: true });
-  assert.match(text, new RegExp(`^${Math.round(a.percent)}% fewer words per answer with SimplySay {2}\\n`));
-  assert.match(text, new RegExp(`\\n- Likely range: ${Math.round(a.low)}–${Math.round(a.high)}% fewer words\\.\\n`));
+  assert.match(text, new RegExp(`^${Math.round(a.percent)}% fewer words per answer with SimplySay\\n\\n`));
+  assert.match(text, new RegExp(`\\n- Likely range: ${Math.round(a.low)}–${Math.round(a.high)}%\\.\\n`));
   assert.match(text, new RegExp(`\\nSimplySay .* ${Math.round(a.percent)}% less\\n`));
   assert.doesNotMatch(text.split('\n')[0], /estimate/);
   const saved = (a.withoutWords - a.withWords) * a.count;
-  assert.match(text, new RegExp(`\\nAbout ${Math.round(saved / READING_RATE.high)}–${Math.round(saved / READING_RATE.low)} minutes saved over 40 prompts, if you read every word\\.`));
-  assert.match(render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...on]), { unicode: false }), /- Likely range: \d+-\d+% fewer words/);
+  assert.match(text, new RegExp(`\\n${Math.round(saved / READING_RATE.high)}–${Math.round(saved / READING_RATE.low)} minutes saved over 40 prompts\\.\\n`));
+  assert.match(render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...on]), { unicode: false }), /- Likely range: \d+-\d+%\./);
   // No clear change: the range crosses zero.
   const unclear = render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...many(40, i => turn('Codex', true, [20, 100, 180, 260][i % 4], { session: `u${Math.floor(i / 4)}` }))]), { unicode: true });
   assert.match(unclear, /^No clear change in words per answer with SimplySay\n/);
-  assert.match(unclear, /- Likely range: \d+% more to \d+% fewer words\./);
+  assert.match(unclear, /- Likely range: \d+% more to \d+% fewer\./);
   assert.doesNotMatch(unclear, /saved over/);
 });
 
@@ -612,10 +612,10 @@ test('Checks: a placebo date warns when replies were already changing, code shar
   const step = steady.map(t => t.at < start - 30 * D ? { ...t, read: t.read * 2 } : t);
   const changed = summarize([...step, ...on]);
   assert.equal(changed.changing, true);
-  assert.match(render(found, changed), /\n- Replies were already changing before SimplySay, so treat this with\n {2}care\./);
+  assert.match(render(found, changed), /\n- Replies were already changing before SimplySay\. Treat with care\.(\n|$)/);
   // The code line shows only when there was code on both sides.
   const coded = summarize([...steady.map(t => ({ ...t, code: 10 })), ...on.map(t => ({ ...t, code: 40 }))]);
-  assert.match(flat(render(found, coded)), /- Code blocks are not counted\. They were 9% of words before and 40% with SimplySay\./);
+  assert.match(flat(render(found, coded)), /- Code blocks not counted \(9% before, 40% after\)\./);
   assert.doesNotMatch(render(found, summarize([...steady, ...on.map(t => ({ ...t, code: 40 }))])), /Code blocks/);
   // Chats mostly in Chinese, Japanese or Thai get no time line: the reading rates are for English.
   const chinese = summarize([...steady, ...on].map(t => ({ ...t, cjk: t.read })));

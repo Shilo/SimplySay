@@ -6,10 +6,11 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints a short conclusion, the two overall bars and a "Details" list. In Claude Code, the skill runs it with `--format md`: the headline and "Details" are bold, and the bars sit in a small code block so they line up. In a terminal (`--format text`, the default), it prints the same text without `**` and without the code fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. Opus 5.5, GPT Sol 6.2 and DeepSeek 4.1 Flash each picked the same first line. An example with made-up numbers:
+The script prints a short conclusion, the two overall bars and a short "Details" list. In Claude Code, the skill runs it with `--format md`: the headline and "Details" are bold, and the bars sit in a small code block so they line up. In a terminal (`--format text`, the default), it prints the same text without `**` and without the code fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner asked for the shortest form; the full definitions are here, not in the output. An example with made-up numbers:
 
-**54% fewer words per answer with SimplySay**  
-About 2–3 hours saved over 240 prompts, if you read every word.
+**54% fewer words per answer with SimplySay**
+
+2–3 hours saved over 240 prompts.
 
 ```text
 Before     ████████████████████  260
@@ -17,20 +18,23 @@ SimplySay  █████████             120  54% less
 ```
 
 **Details**
-- Likely range: 45–60% fewer words.
-- By agent: Claude Code 50% fewer, Codex 63% fewer.
-- Compared with 2,600 answers without SimplySay, from the same agent, model and kind of work.
-- Code blocks are not counted. They were 5% of words before and 12% with SimplySay.
+- Likely range: 45–60%.
+- Claude Code: 50% fewer. Codex: 63% fewer.
+- Compared with 2,600 similar answers before SimplySay.
+- Code blocks not counted (5% before, 12% after).
 - Not read yet: OpenCode.
 
-Template rules:
+What the lines mean:
 
-- The first line names the measure. "Words per answer" means all the words the agent wrote for one prompt, including its progress messages before the final reply.
-- The headline is the point estimate, which is also the percent on the SimplySay bar. The 95% range is the first detail. Label the result as an estimate: the Likely range line does it, or "(estimate)" after the headline when there is no range (every chat gives the same number). When the range crosses zero, the headline is "No clear change in words per answer with SimplySay".
+- "Words per answer" is all the words the agent wrote for one prompt, including its progress messages before the final reply. Code blocks, tool output and subagents are not counted.
+- The headline is the point estimate, which is also the percent on the SimplySay bar. It is its own paragraph.
+- The time is the words saved read at 175 to 300 words per minute, the range for most adults reading English non-fiction (see "Reading rate"). It assumes the person reads every word. It shows only when the saving is clear, and not when most words are in Chinese, Japanese, Thai or similar scripts.
+- "Likely range" is the 95% range from the session bootstrap. Label the result as an estimate: the Likely range line does it, or "(estimate)" after the headline when there is no range (every chat gives the same number). When the range crosses zero, the headline is "No clear change in words per answer with SimplySay".
+- "Similar answers before SimplySay" are the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".
+- The code line gives the share of code-block words in all answer words, before and with SimplySay. It shows only when there was code on both sides.
 - The "Before" bar is 20 cells. The "SimplySay" bar is round(20 × with ÷ before) cells, at least 1. Numbers are right-aligned. Without UTF-8, the bars use `#` and the dashes are `-`.
-- The time line shows only when the saving is clear, and not when most words are in Chinese, Japanese, Thai or similar scripts: the reading rates are for English.
-- Each detail line shows only when it applies. "By agent" needs two or more agents: at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. The code line needs code on both sides. "Not read yet" names another agent only when its chat folder exists. Warnings are detail lines: "Replies were already changing before SimplySay, so treat this with care." (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md, which the logs do not show." and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later."
-- Not shown, but still applied: tool output, subagents, automated chats and prompts with nothing similar to compare are left out of the numbers. This page describes them.
+- Each detail line shows only when it applies. One line per agent needs two or more agents: at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "Not read yet" names another agent only when its chat folder exists. Short warnings are detail lines: "Replies were already changing before SimplySay. Treat with care." (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md." and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later."
+- Not shown, but still applied: tool output, subagents, automated chats and prompts with nothing similar to compare are left out of the numbers.
 - No "Since <date>": it looked like the install date. No "Local only": the command text and the README say it.
 - Below 20 matched prompts in 5 chats: "Not enough data yet for a SimplySay estimate." and "So far: N comparable prompts in M chats with SimplySay. It needs 20 prompts in 5 chats."
 

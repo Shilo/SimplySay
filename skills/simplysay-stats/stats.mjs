@@ -812,7 +812,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     // Time only when the saving is clear, and not for chats mostly in Chinese, Japanese or Thai: the reading rates are for English.
     const saved = (withoutWords - withWords) * count;
     if (clear && point >= 1 && summary.cjkShare < 0.5) {
-      head.push(`About ${timeRange(saved / READING_RATE.high, saved / READING_RATE.low, dash)} saved over ${plural(count, 'prompt')}, if you read every word.`);
+      head.push(`${timeRange(saved / READING_RATE.high, saved / READING_RATE.low, dash)} saved over ${plural(count, 'prompt')}.`);
     }
 
     const withCells = withoutWords > 0 ? Math.min(BAR * 3, Math.max(1, Math.round(BAR * withWords / withoutWords))) : BAR;
@@ -823,9 +823,9 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
 
     if (ranged) {
       // The range is an estimate of where the true saving lies, so the result stays labelled as an estimate.
-      if (lo >= 1) details.push(`Likely range: ${lo}${dash}${hi}% fewer words.`);
-      else if (hi <= -1) details.push(`Likely range: ${-hi}${dash}${-lo}% more words.`);
-      else details.push(`Likely range: ${lo < 0 ? `${-lo}% more` : 'no change'} to ${hi}% fewer words.`);
+      if (lo >= 1) details.push(`Likely range: ${lo}${dash}${hi}%.`);
+      else if (hi <= -1) details.push(`Likely range: ${-hi}${dash}${-lo}% more.`);
+      else details.push(`Likely range: ${lo < 0 ? `${-lo}% more` : 'no change'} to ${hi}% fewer.`);
     }
     // One entry per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
     if (summary.hosts.length > 1) {
@@ -838,18 +838,18 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
         const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      details.push(`By agent: ${rows.map(host => `${host.host} ${host.count >= MIN_WITH ? fewer(host.percent) : 'too few prompts yet'}`).join(', ')}.`);
+      details.push(rows.map(host => `${host.host}: ${host.count >= MIN_WITH ? fewer(host.percent) : 'too few prompts yet'}.`).join(' '));
     }
-    details.push(`Compared with ${plural(withoutCount, 'answer')} without SimplySay, from the same agent, model and kind of work.`);
+    details.push(`Compared with ${number(withoutCount)} similar answer${Math.round(withoutCount) === 1 ? '' : 's'} before SimplySay.`);
     if (overall.withoutCode > 0 && overall.withCode > 0) {
       const share = (codeWords, words) => Math.round(100 * codeWords / (codeWords + words));
-      details.push(`Code blocks are not counted. They were ${share(overall.withoutCode, overall.withoutWords)}% of words before and ${share(overall.withCode, overall.withWords)}% with SimplySay.`);
+      details.push(`Code blocks not counted (${share(overall.withoutCode, overall.withoutWords)}% before, ${share(overall.withCode, overall.withWords)}% after).`);
     }
-    if (summary.changing) details.push('Replies were already changing before SimplySay, so treat this with care.');
+    if (summary.changing) details.push('Replies were already changing before SimplySay. Treat with care.');
   }
 
   const notCounted = [];
-  if (hidden) notCounted.push(`${plural(hidden, 'prompt')} with SimplySay in CLAUDE.md, which the logs do not show`);
+  if (hidden) notCounted.push(`${plural(hidden, 'prompt')} with SimplySay in CLAUDE.md`);
   if (failed) notCounted.push(plural(failed, 'unreadable file'));
   if (notCounted.length) details.push(`Not counted: ${list(notCounted)}.`);
   if (unsupported.length) details.push(`Not read yet: ${unsupported.join(', ')}.`);
@@ -865,8 +865,8 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     }
     return [...out, piece].join('\n');
   };
-  // Headline lines end in two spaces when another follows, so Markdown keeps the line breaks.
-  const parts = [head.map((line, i) => wrap(line) + (i < head.length - 1 ? '  ' : '')).join('\n')];
+  // The headline is its own paragraph, and so is each line after it.
+  const parts = head.map(line => wrap(line));
   if (bars) parts.push(md ? ['```text', ...bars, '```'].join('\n') : bars.join('\n'));
   if (details.length) parts.push([bold('Details'), ...details.map(line => wrap(`- ${line}`, '  '))].join('\n'));
   return parts.join('\n\n');
