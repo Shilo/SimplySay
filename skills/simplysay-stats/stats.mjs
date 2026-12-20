@@ -145,7 +145,10 @@ const recordWatch = decide => {
   const watch = { lines: false, records: false };
   watch.decide = (bytes, whole) => {
     watch.lines = true;
-    if (!watch.records) { const open = bytes.indexOf(0x7b); if (open >= 0 && open <= 3 && has(bytes, '"type":"')) watch.records = true; }
+    if (!watch.records) {
+      const open = bytes.indexOf(0x7b);
+      if (open >= 0 && open <= 3 && has(bytes, '"type":"')) { try { watch.records = typeof JSON.parse(decodeText(bytes))?.type === 'string'; } catch { /* not a record */ } }
+    }
     return decide(bytes, whole);
   };
   watch.damaged = () => watch.lines && !watch.records;
@@ -596,7 +599,7 @@ function settle(out, candidates, windows) {
       const edges = (windows?.periods ?? []).flatMap(period => [period.from, period.to]).filter(Number.isFinite);
       if (edges.some(edge => edge > chat.at && edge <= last)) { out.notSplit = true; continue; }
     }
-    out.chats.push({ session: chat.session, client: chat.client, cwd: chat.cwd ?? null, events, decision });
+    out.chats.push({ session: chat.session, source: chat.source ?? chat.session, client: chat.client, cwd: chat.cwd ?? null, events, decision });
   }
   return out;
 }
@@ -620,6 +623,8 @@ const fileFolder = uri => { try { return typeof uri === 'string' && uri.startsWi
 // times with the zone). A receipt of another shape gives nothing. An agent whose last period is still open counts only
 // while a file setup finished writing for it (files: { path, hosts, done }) still holds SimplySay: a person may have
 // taken SimplySay out by hand, and the receipt would not know.
+// The receipt names agents by setup's ids.
+const RECEIPT_NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', cursor: 'Cursor', gemini: 'Gemini CLI', copilot: 'Copilot', grok: 'Grok', antigravity: 'Antigravity', cline: 'Cline', kiro: 'Kiro' };
 export function installWindows({ file, list }) {
   const out = new Map();
   const receipt = readJson(file);
@@ -627,19 +632,21 @@ export function installWindows({ file, list }) {
   if (!receipt || typeof receipt !== 'object' || !receipt.installs || typeof receipt.installs !== 'object' || Array.isArray(receipt.installs)) { if (existsSync(file)) out.damaged = true; return out; }
   const files = (Array.isArray(receipt.files) ? receipt.files : []).filter(item => item && item.done === true && typeof item.path === 'string' && Array.isArray(item.hosts));
   const holds = path => { try { return holdsSimplySay(readText(path), list); } catch { return false; } };
+  // An agent whose periods are damaged loses its install times only; the other agents keep theirs, and the result names it.
+  out.badHosts = [];
   for (const [host, entries] of Object.entries(receipt.installs)) {
-    if (!Array.isArray(entries) || !entries.length) continue;
-    if (!entries.every(period => period && typeof period === 'object' && typeof period.enabled === 'string' && (period.removed == null || typeof period.removed === 'string'))) continue;
+    if (!Array.isArray(entries) || !entries.length) { if (!Array.isArray(entries)) out.badHosts.push(host); continue; }
+    if (!entries.every(period => period && typeof period === 'object' && typeof period.enabled === 'string' && (period.removed == null || typeof period.removed === 'string'))) { out.badHosts.push(host); continue; }
     const periods = entries.map(period => ({ from: Date.parse(period.enabled), to: period.removed == null ? null : Date.parse(period.removed), fresh: period.fresh === true }));
-    if (periods.some(period => !Number.isFinite(period.from) || (period.to !== null && !(period.to >= period.from)))) continue;
+    if (periods.some(period => !Number.isFinite(period.from) || (period.to !== null && !(period.to >= period.from)))) { out.badHosts.push(host); continue; }
     periods.sort((a, b) => a.from - b.from);
-    if (periods.slice(0, -1).some(period => period.to === null)) continue; // only the newest period can be open
+    if (periods.slice(0, -1).some(period => period.to === null)) { out.badHosts.push(host); continue; } // only the newest period can be open
     if (periods.at(-1).to === null && !files.some(item => item.hosts.includes(host) && holds(item.path))) continue;
     out.set(host, { periods: periods.map(({ from, to }) => ({ from, to })), fresh: periods[0].fresh });
   }
   return out;
 }
-export function replayEvents(host, events, since, turns, session, decision, client) {
+export function replayEvents(host, events, since, turns, session, decision, client, source = session) {
   const chat = new Chat(host, turns, since, session);
   const first = turns.length;
   chat.on = decision.on;
@@ -653,7 +660,7 @@ export function replayEvents(host, events, since, turns, session, decision, clie
   }
   chat.close();
   // Turns are matched per client (a CLI and an editor of one agent differ), and recorded turns never with estimated ones.
-  for (let i = first; i < turns.length; i++) turns[i].client = `${host}|${client ?? ''}|${decision.estimated ? 'estimated' : 'recorded'}`;
+  for (let i = first; i < turns.length; i++) { turns[i].client = `${host}|${client ?? ''}|${decision.estimated ? 'estimated' : 'recorded'}`; turns[i].source = source; }
 }
 const prompt = (text, at) => ({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at });
 
@@ -766,7 +773,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
         seen.add(session.id);
         if (session.parent_id || !(session.time_updated >= since)) continue;
         if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
-        candidates.push({ session: `opencode:${root(session.id)}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss,
+        candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss,
           events: () => {
             const events = [];
             for (const row of rows.iterate(session.id)) {
@@ -1218,7 +1225,7 @@ export function readGrok({ home, since, list, roots, windows }) {
     let system;
     try { system = readText(join(folder, 'system_prompt.txt')); } catch { /* not recorded: install times decide */ }
     const start = Date.parse(summary.created_at);
-    candidates.push({ session: `grok:${root(id)}`, at: start, end: fileTime(updates).mtime, cwd, recorded: system === undefined ? undefined : holdsSimplySay(system, list),
+    candidates.push({ session: `grok:${root(id)}`, source: `grok:${id}`, at: start, end: fileTime(updates).mtime, cwd, recorded: system === undefined ? undefined : holdsSimplySay(system, list),
       events: () => {
         const events = grokEvents(readText(updates).split('\n'), id, start);
         const parent = byId.get(parentOf.get(id));
@@ -1732,7 +1739,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     for (const chat of result.chats) {
       if (chat.automated) { otherAutomated++; continue; }
       if (chat.decision.estimated && chat.cwd && projectHolds(chat.cwd)) { split = false; continue; }
-      replayEvents(name, chat.events, since, otherTurns, chat.session, chat.decision, chat.client);
+      replayEvents(name, chat.events, since, otherTurns, chat.session, chat.decision, chat.client, chat.source);
     }
     if (!split) notSplit.push(name);
   }
@@ -1742,13 +1749,14 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const uniqueOthers = otherTurns.filter(turn => {
     if (turn.sig == null || !Number.isFinite(turn.at)) return true;
     const key = `${turn.host}|${turn.at}|${turn.sig}`;
-    if (!firstSession.has(key)) firstSession.set(key, turn.session);
-    return firstSession.get(key) === turn.session;
+    // By source chat, not by the range's chat id: a fork shares its parent's id for the range, yet is another chat.
+    if (!firstSession.has(key)) firstSession.set(key, turn.source);
+    return firstSession.get(key) === turn.source;
   });
   const order = name => { const i = OTHER_NAMES.indexOf(name); return i < 0 ? 99 : i; };
   notSplit.sort((x, y) => order(x) - order(y)); // threads finish in any order; the output must not
   const notRead = unsupported.filter(name => !read.includes(name) && !sqliteMissing.includes(name) && !problems.some(([agent]) => agent === name) && !late.includes(name));
-  const all = [...kept, ...uniqueOthers.map(({ text, sig, ...turn }) => turn)];
+  const all = [...kept, ...uniqueOthers.map(({ text, sig, source, ...turn }) => turn)];
   const hidden = kept.filter(turn => turn.on === null).length;
   // A prompt without a time, or more than a day after now (a clock that was wrong), cannot be placed in the baseline
   // window, so it is left out and counted.
@@ -1757,7 +1765,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const counted = all.filter(turn => turn.on !== null);
   return { turns: counted.filter(timed), read, unsupported: notRead, notSplit, sqliteMissing, problems, late, hidden, days,
     automated: automated + otherAutomated, failed: failed + otherFailed, skipped: skipped.filter(([, count]) => count), badTimes: counted.filter(turn => !timed(turn)).length,
-    receiptDamaged: !!windows.damaged, walUnread, zstSkipped };
+    receiptDamaged: !!windows.damaged, receiptHosts: (windows.badHosts ?? []).map(host => RECEIPT_NAMES[host] ?? host), walUnread, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -1962,7 +1970,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // the bar and adds the bold and italics; plain text is the same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const note = text => md ? `*${text}*` : text;
@@ -2000,6 +2008,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
   walUnread = walUnread.filter(agent => !leftNames.includes(agent));
   if (walUnread.length) notes.push(`Newest ${list(walUnread)} changes are read after the agent closes`);
   if (receiptDamaged) notes.push('Setup record damaged, so install times were not used');
+  else if (receiptHosts.length) notes.push(`Setup record damaged for ${list(receiptHosts.map(shown))}, so ${receiptHosts.length === 1 ? 'its' : 'their'} install times were not used`);
   const notesBullets = notes.map(note);
 
   if (!read.length) blocks.push([bold('No chat history found'), ...notesBullets]);

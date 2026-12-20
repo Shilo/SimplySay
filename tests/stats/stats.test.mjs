@@ -2001,3 +2001,37 @@ test('Review 6 (Opus): SQLite needs a Node that takes a file: URL; a clear tiny 
   assert.match(render(found, summary({ withWords: 100.04, withoutWords: 100, percent: -0.04, low: -0.07, high: -0.01 })), /\n\n100\.1% reading time /);
   assert.match(render(found, summary({ withWords: 100, withoutWords: 100, percent: 0, low: 0, high: 0 })), /\n\n100% reading time /);
 });
+
+test('Review 7: a malformed line with "type" is no record; OpenCode fork copies count once; one damaged agent in the receipt loses only its own times', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    // R3. A file whose only line looks like a record but does not parse is unreadable.
+    claudeChats(b, false, 1, 1, 50);
+    b.write(['.claude', 'projects', 'p', 'broken.jsonl'], ['{"type":"user","message":{"role":"user","content":"Hi']);
+    const found = await run(b.home);
+    assert.deepEqual(found.skipped, [['Claude Code', 1, 'file']]);
+
+    // R2. An OpenCode fork copies its parent's messages with the same times and text: each counts once.
+    const file = join(b.home, '.local', 'share', 'opencode', 'opencode.db');
+    openCodeStore(file, [{ id: 'p', instructions: 'h-on', prompts: 3, words: 10 }, { id: 'f', fork: 'p', instructions: 'h-on', prompts: 3, words: 10 }]);
+    const db = new Database(file);
+    db.exec(`update session_message set time_created = time_created - 60000 where session_id = 'f'`); // the copy keeps the parent's times
+    db.close();
+    const oc = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: join(b.home, '.config') });
+    assert.deepEqual([...new Set(oc.chats.map(chat => chat.session))], ['opencode:p']); // one chat for the range
+    const all = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
+    assert.equal(all.turns.filter(turn => turn.host === 'OpenCode').length, 3);
+  } finally { b.done(); }
+
+  // R4. A bad date for one agent drops only that agent's install times, and the result names it.
+  const c = box();
+  try {
+    const receipt = c.write(['setup.json'], [{ version: 2, files: [], installs: { kiro: [{ enabled: 'yesterday', removed: null }], cline: [{ enabled: '2026-12-01T10:00:00Z', removed: '2026-12-02T10:00:00Z' }] } }]);
+    const windows = installWindows({ file: receipt, list: [MARK] });
+    assert.ok(windows.has('cline'));
+    assert.ok(!windows.has('kiro'));
+    assert.deepEqual(windows.badHosts, ['kiro']);
+    const summary = { total: 0, hosts: [], overall: null };
+    assert.match(render({ read: ['Kiro'], receiptHosts: ['Kiro'] }, summary, { unicode: true }), /- Setup record damaged for Kiro, so its install times were not used/);
+  } finally { c.done(); }
+});
