@@ -15,13 +15,6 @@ On 18 tool-heavy test tasks, Claude Opus, Claude Sonnet and GPT Sol replies with
 
 **"What did you find in the boiler logs? Anything I need to worry about?"** The agent read four files: a daily log, pressure readings, an insurer's letter and meeting notes. (Claude Opus 5.5, invented task)
 
-**With SimplySay** (138 words)
-
-> Yes. The boiler log says "status OK" and shows no alarms, but `pressure.csv` shows a probable leak. The pressure drops about 0.5 bar every 4 days, and Ines tops it up each time.
->
-> - **Lockout risk:** The boiler locks out below 0.8 bar. After a top-up, it gets there in about 6 days. Ines is on leave Dec 20 to Jan 3, and nobody has shown the cover person how to top up. Ask Ines to show them before Dec 20.
-> - **Insurance risk:** The insurer needs a boiler service certificate by Jan 5. A known unrepaired leak on that date stops the certificate, and the insurer can refuse cover for the heating plant. Engineers are booked up for weeks in January. Book one now to find the leak, repair it and do the service before Jan 5.
-
 <details>
 <summary><b>Without SimplySay</b> (400 words)</summary>
 
@@ -46,11 +39,21 @@ On 18 tool-heavy test tasks, Claude Opus, Claude Sonnet and GPT Sol replies with
 
 </details>
 
+<details>
+<summary><b>With SimplySay</b> (138 words)</summary>
+
+> Yes. The boiler log says "status OK" and shows no alarms, but `pressure.csv` shows a probable leak. The pressure drops about 0.5 bar every 4 days, and Ines tops it up each time.
+>
+> - **Lockout risk:** The boiler locks out below 0.8 bar. After a top-up, it gets there in about 6 days. Ines is on leave Dec 20 to Jan 3, and nobody has shown the cover person how to top up. Ask Ines to show them before Dec 20.
+> - **Insurance risk:** The insurer needs a boiler service certificate by Jan 5. A known unrepaired leak on that date stops the certificate, and the insurer can refuse cover for the heating plant. Engineers are booked up for weeks in January. Book one now to find the leak, repair it and do the service before Jan 5.
+
+</details>
+
 Both replies give the leak, the lockout risk, the insurance deadline and the two actions. The short one leaves out the reasoning and the causes. [More examples](docs/examples.md)
 
 ## Install
 
-Paste this into a coding agent on your computer, such as Claude Code or Codex. The agent does the rest.
+**Paste this into a coding agent on your computer**, such as Claude Code or Codex. Then start a new session.
 
 ```text
 Set up SimplySay so it loads in every new session of the AI agents on this computer.
@@ -61,18 +64,20 @@ Set up SimplySay so it loads in every new session of the AI agents on this compu
 4. Tell me which agents are ready, what I still need to do and what to restart.
 ```
 
-Then start a new session. Setup finds the agents on your computer and loads SimplySay in each of them. It works with Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Grok, Cursor, Copilot, Devin, Kiro, Cline and Amp. It keeps your own instructions. To undo it, ask your agent to run `npx -y github:Shilo/SimplySay remove`. [What is tested for each agent](docs/install.md#host-support)
+- **Works with** Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Grok, Cursor, Copilot, Devin, Kiro, Cline and Amp. [What is tested](docs/install.md#host-support)
+- **Keeps** your own instructions.
+- **To undo it**, ask your agent to run `npx -y github:Shilo/SimplySay remove`.
 
 <details>
 <summary>Run the command yourself</summary>
 
-With Node.js and Git installed, run this once:
+With Node.js and Git installed, run this once, then start a new session:
 
 ```sh
 npx -y github:Shilo/SimplySay setup
 ```
 
-Run `status` instead of `setup` to check it, or `remove` to undo it.
+Use `status` instead of `setup` to check it, or `remove` to undo it.
 
 </details>
 
@@ -105,9 +110,11 @@ Other ways, such as a skill you call only when you want it, a project default or
 
 ## Use it
 
-**SimplySay is always on.** You do nothing. If you want more, ask for detail, and the agent gives it.
+**SimplySay**\
+It is always on, so you do nothing. If you want more, ask for detail.
 
-**`/shorter [focus]`** rewrites one reply that is still too long, much shorter and in plain words. Use it only when you want it.
+**`/shorter [focus]`**\
+It rewrites one reply that is still too long, much shorter and in plain words.
 
 ```text
 /shorter            the bottom line
@@ -115,9 +122,10 @@ Other ways, such as a skill you call only when you want it, a project default or
 /shorter links      focus on the links
 ```
 
-It comes with the Claude Code plugin that setup installs. For Codex or other agents, run `npx skills add Shilo/SimplySay --skill shorter`. In Codex, type `$shorter` instead of `/shorter`. [Results](docs/shorter.md)
+It comes with the Claude Code plugin. For other agents, run `npx skills add Shilo/SimplySay --skill shorter`. In Codex, type `$shorter`. [Results](docs/shorter.md)
 
-**`/simplysay-stats`** estimates how much less you read with SimplySay, as a range of words and reading time. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats` in any terminal. It reads the Claude Code and Codex chat history on your computer. It compares chats from just before you installed SimplySay with chats that use it, for the same agent, model and kind of work. It sends nothing, and no model reads your chats. It needs at least 20 matching prompts in 5 chats with SimplySay, and chats from before the install. Claude Code deletes chats after 30 days by default. [How it works](docs/stats-command.md)
+**`/simplysay-stats`**\
+It estimates how much less you read with SimplySay, as a range of words and reading time. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats` in a terminal. It needs about 20 prompts in 5 chats with SimplySay, and chats from before you installed it. Claude Code deletes chats after 30 days by default. It reads only your local chat history, and no model reads your chats. [How it works](docs/stats-command.md)
 
 ## How it compares
 
