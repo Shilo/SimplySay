@@ -189,3 +189,4 @@ Claude Opus 5.5 and GPT-6.3 Astra, both at Medium effort, graded each group with
 - Early DeepSeek runs looked in the wrong folder and were repeated. Runs that opened other folders were dropped and rerun, apart from two control conversations that had no files to read.
 - Exact text, exact JSON and a table with a failing row survived in all eight checks of the final wording. A requested update between two file reads arrived on time in five of eight.
 - Subagents, very long sessions and behavior after context compaction were not tested.
+- A test on real work by one person is still running.

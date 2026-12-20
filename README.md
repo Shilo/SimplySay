@@ -7,7 +7,7 @@
 
 **Less to read, everything you need.** AI agents reply in short, plain messages, with the answer first.
 
-**[Install](#install)** · [Use it](#use-it) · [How it compares](#how-it-compares) · [Limits](#limits) · [Setup guide](docs/install.md) · [Brand assets](docs/brand.md)
+**[Install](#install)** · [Use it](#use-it) · [How it compares](#how-it-compares) · [Setup guide](docs/install.md) · [Brand assets](docs/brand.md)
 
 In our tests, agents with SimplySay wrote **about half as many words** and kept **the facts you need to act**.
 
@@ -152,10 +152,6 @@ Shows about how much less you read: the reading time left and the time saved. Ty
 | want the answer and the next steps first | only want to save tokens (try Caveman) |
 | want the facts kept, not only fewer words | want the shortest replies, even if facts get lost (try TLDR) |
 | want short replies only sometimes (install only `/shorter`) | |
-
-## Limits
-
-AI models scored every test, on made-up tasks. No people took part. A test on real work is still running.
 
 ## More
 
