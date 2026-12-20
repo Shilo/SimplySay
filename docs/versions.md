@@ -20,7 +20,8 @@ Each released text is in the commit that shipped it. To see a past text, run `gi
 
 | Version | In use | Commit | Draft name in tests |
 | --- | --- | --- | --- |
-| `j1` | December 19, 2026 to now | `216c681` | `g13` in [tests/realuse/arms](../tests/realuse/arms/g13.md) |
+| `n6s` | December 19, 2026 to now | `117c021` | `n6s` in [tests/realuse/arms](../tests/realuse/arms/n6s.md) |
+| `j1` | December 19, 2026 | `216c681` | `g13` in [tests/realuse/arms](../tests/realuse/arms/g13.md) |
 | `i1` | December 16 to 19, 2026 | `81cbce7` | `i1` in [policies.json](../tests/rivals/policies.json) |
 | `bare` | December 12 to 16, 2026 | `8581c4e` | `bare` in [policies.json](../tests/rivals/policies.json) |
 | Earlier wordings | December 12, 2026 | `1ee3c98` to `d60c0bc` | See the [earlier study](compression-results.md) |
