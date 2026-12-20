@@ -533,7 +533,7 @@ test('Markdown mode: bold title, list titles and every number in the lists, and 
     '**18 minutes saved**',
     '',
     '**Reading time**',
-    '- All agents: **42%** (**38–45%**)', // the mix of the two agents varies between resampled chats
+    '- All agents: **42%** (38–45%)', // the mix of the two agents varies between resampled chats
     '- Claude Code: **50%**',
     '- Codex: **25%**',
     '',

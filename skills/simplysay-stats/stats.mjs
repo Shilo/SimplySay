@@ -813,12 +813,12 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
 
     // The point value, then the 95% range in brackets, both as reading time, from the same bootstrap as the total (range():
     // same seed, rounds and session resampling). No range when it is null or the agent has fewer than 5 chats.
-    // In Markdown, every number in the lists is bold.
+    // In Markdown, every number in the lists is bold, except the range in brackets.
     const withRange = row => {
       const point = Number.isFinite(row.percent) ? bold(`${100 - Math.round(row.percent)}%`) : 'more';
       if (!Number.isFinite(row.percent) || row.low == null || row.high == null || !(row.sessions >= MIN_SESSIONS)) return point;
       const a = 100 - Math.round(row.high), b = 100 - Math.round(row.low);
-      return a === b ? point : `${point} (${bold(`${a}${dash}${b}%`)})`;
+      return a === b ? point : `${point} (${a}${dash}${b}%)`;
     };
     // With one agent, only its line. With more: "All agents", then one line per agent, most prompts with SimplySay
     // first, at most 5 (the rest merge into "Other agents", which shows no range).

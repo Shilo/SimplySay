@@ -6,7 +6,7 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints one bar, a title with the main result under it, and two short lists, "Reading time" and "Details", each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: the title, the list titles and every number in the lists are bold, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**` and without the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout after checking it in T3 Code. An example with made-up numbers:
+The script prints one bar, a title with the main result under it, and two short lists, "Reading time" and "Details", each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: the title, the list titles and every number in the lists except the ranges in brackets are bold, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**` and without the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout after checking it in T3 Code. An example with made-up numbers:
 
 ```
 [█████████           ] 46% reading time
@@ -15,9 +15,9 @@ The script prints one bar, a title with the main result under it, and two short 
 **2 hours 20 minutes saved**
 
 **Reading time**
-- All agents: **46%** (**40–55%**)
-- Claude Code: **50%** (**41–60%**)
-- Codex: **37%** (**28–49%**)
+- All agents: **46%** (40–55%)
+- Claude Code: **50%** (41–60%)
+- Codex: **37%** (28–49%)
 
 **Details**
 - Prompts calculated: **240** with SimplySay + **2,600** without SimplySay
