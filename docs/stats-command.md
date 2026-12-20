@@ -20,7 +20,7 @@ The script prints a bar, the reading time, the time saved and the prompts it cou
 **Time saved**
 - **2 hours 30 minutes**
 - **35,700** fewer words
-- Enough time to watch a movie.
+- Enough time to **watch a movie**.
 
 **Prompts calculated**
 - With SimplySay: **432**
@@ -225,7 +225,7 @@ Not covered: a file on a network drive that never answers can hold up the Claude
 
 ## Time saved comparison
 
-The second line of "Time saved" says what the time is enough for. It uses the time as shown above it, which comes from the words as shown, both rounded down, so the three lines always agree and none claims more: "7 hours 50 minutes" gives 4 movies and "8 hours" a full night's sleep. So a row starts a little after its own length: above an hour at the first 10-minute step at or after it, and later still when 3 significant figures drop words (a movie from 26,200 words, 8 hours from 115,000, the Moon from 1,470,000). Counts are whole and rounded down: "2 movies" until there are 3 full movies. One is "a" ("a movie"), two or more are digits. The same time always gives the same line; nothing is random. The owner chose the rows and wording; no distances, running or driving, and no emoji.
+The second line of "Time saved" says what the time is enough for. It uses the time as shown above it, which comes from the words as shown, both rounded down, so the three lines always agree and none claims more: "7 hours 50 minutes" gives 4 movies and "8 hours" a full night's sleep. So a row starts a little after its own length: above an hour at the first 10-minute step at or after it, and later still when 3 significant figures drop words (a movie from 26,200 words, 8 hours from 115,000, the Moon from 1,470,000). Counts are whole and rounded down: "2 movies" until there are 3 full movies. One is "a" ("a movie"), two or more are digits. The same time always gives the same line; nothing is random. The owner chose the rows and wording; no distances, running or driving, and no emoji. In Markdown the part that changes is bold: everything after "Enough time to" or "Enough time for", up to ", like Apollo 11" or the period ("Enough time to **watch 2 episodes of a show**.", "Enough time to **fly to the Moon**, like Apollo 11."). Text mode has no asterisks.
 
 | Minutes | Line | Constant and source |
 | --- | --- | --- |

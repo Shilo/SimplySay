@@ -2056,19 +2056,21 @@ const plural = (count, word) => `${number(count)} ${word}${Math.round(count) ===
 // The time saved, compared with something everyday. Each row starts at its own length in minutes (sources in the
 // docs, "Time saved"); counts are whole and rounded down. Below 5 minutes there is no comparison.
 export const TIME_SCALE = { tea: 5, walk: 10, nap: 20, episode: 22, movie: 105, night: 480, moon: 6165, moonAndBack: 11718 };
-export function timeComparison(minutes) {
+// strong marks the part that changes (bold in Markdown); the rest stays plain.
+export function timeComparison(minutes, strong = text => text) {
   const t = TIME_SCALE;
   if (!(minutes >= t.tea)) return null;
   const many = (n, one, more) => n === 1 ? one : `${n} ${more}`;
-  if (minutes < t.walk) return 'Enough time to brew a cup of tea.';
-  if (minutes < t.nap) return 'Enough time to take a short walk.';
-  if (minutes < 2 * t.episode) return 'Enough time to take a power nap.';
-  if (minutes < t.movie) return `Enough time to watch ${Math.floor(minutes / t.episode)} episodes of a show.`;
-  if (minutes < t.night) return `Enough time to watch ${many(Math.floor(minutes / t.movie), 'a movie', 'movies')}.`;
-  if (minutes < t.moon) { const nights = Math.floor(minutes / t.night); return nights === 1 ? "Enough time for a full night's sleep." : `Enough time for ${nights} full nights of sleep.`; }
+  const to = (part, tail = '.') => `Enough time to ${strong(part)}${tail}`;
+  if (minutes < t.walk) return to('brew a cup of tea');
+  if (minutes < t.nap) return to('take a short walk');
+  if (minutes < 2 * t.episode) return to('take a power nap');
+  if (minutes < t.movie) return to(`watch ${Math.floor(minutes / t.episode)} episodes of a show`);
+  if (minutes < t.night) return to(`watch ${many(Math.floor(minutes / t.movie), 'a movie', 'movies')}`);
+  if (minutes < t.moon) { const nights = Math.floor(minutes / t.night); return `Enough time for ${strong(nights === 1 ? "a full night's sleep" : `${nights} full nights of sleep`)}.`; }
   const trips = Math.floor(minutes / t.moonAndBack);
-  if (trips < 1) return 'Enough time to fly to the Moon, like Apollo 11.';
-  return `Enough time to fly to the Moon and back${trips > 1 ? ` ${trips} times` : ''}, like Apollo 11.`;
+  if (trips < 1) return to('fly to the Moon', ', like Apollo 11.');
+  return to(`fly to the Moon and back${trips > 1 ? ` ${trips} times` : ''}`, ', like Apollo 11.');
 }
 // The time as shown, rounded down so it never claims more: whole minutes below an hour, steps of 10 minutes above.
 // The comparison line uses this value too, so the two always agree. (The tiny allowance keeps 105 computed as
@@ -2219,7 +2221,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     const wordsLine = more => wordsShown ? `${bold(number(wordsShown))} ${more ? 'more' : 'fewer'} ${wordsShown === 1 ? 'word' : 'words'}` : null;
     let timeBlock = null;
     if (clear && saving) {
-      const fun = english ? timeComparison(shownMinutes(minutes)) : null;
+      const fun = english ? timeComparison(shownMinutes(minutes), bold) : null;
       timeBlock = [bold('Time saved'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(false) && (english ? wordsLine(false) : wordsLine(false) + estimate), ...(fun ? [fun] : [])].filter(Boolean);
     } else if (clear && saved < 0 && remaining > 100) { // the opposite of "Time saved"
       timeBlock = [bold('Time lost'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(true) && (english ? wordsLine(true) : wordsLine(true) + estimate)].filter(Boolean);

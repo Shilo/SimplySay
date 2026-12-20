@@ -548,7 +548,7 @@ test('Markdown mode: bold title, list titles and every number in the lists, and 
     '**Time saved**',
     '- **18 minutes**',
     '- **4,370** fewer words',
-    '- Enough time to take a short walk.',
+    '- Enough time to **take a short walk**.',
     '',
     '**Prompts calculated**',
     '- With SimplySay: **50**',
@@ -569,7 +569,7 @@ test('The --format flag and the Claude Code skill', async () => {
     claudeChats(b, false, 6, 5, 100);
     claudeChats(b, true, 5, 4, 40);
     const markdown = execFileSync(process.execPath, [script, '--format', 'md', '--days', '3650'], { encoding: 'utf8', env });
-    assert.match(markdown, /^```\n\[█{16} {24}\]\n```\n\n\*\*40% reading time\*\* \(estimate\)\n\n\*\*Time saved\*\*\n- \*\*5 minutes\*\* \(estimate\)\n- \*\*1,200\*\* fewer words\n- Enough time to brew a cup of tea\.\n\n\*\*Prompts calculated\*\*\n- With SimplySay: \*\*20\*\*\n- Without SimplySay: \*\*30\*\*\n/);
+    assert.match(markdown, /^```\n\[█{16} {24}\]\n```\n\n\*\*40% reading time\*\* \(estimate\)\n\n\*\*Time saved\*\*\n- \*\*5 minutes\*\* \(estimate\)\n- \*\*1,200\*\* fewer words\n- Enough time to \*\*brew a cup of tea\*\*\.\n\n\*\*Prompts calculated\*\*\n- With SimplySay: \*\*20\*\*\n- Without SimplySay: \*\*30\*\*\n/);
     assert.match(execFileSync(process.execPath, [script], { encoding: 'utf8', env }), /^\[█{16} {24}\]\n\n40% reading time \(estimate\)\n\nTime saved\n- 5 minutes \(estimate\)\n- 1,200 fewer words\n- Enough time to brew a cup of tea\.\n\nPrompts calculated\n/);
     assert.throws(() => execFileSync(process.execPath, [script, '--format', 'html'], { encoding: 'utf8', env, stdio: 'pipe' }), /Usage: stats/);
   } finally { b.done(); }
@@ -1927,6 +1927,15 @@ test('Time saved: the comparison at every step and on each side of every boundar
     [23436, 'Enough time to fly to the Moon and back 2 times, like Apollo 11.'], [0, null], [NaN, null], [-5, null],
   ];
   for (const [minutes, line] of steps) assert.equal(timeComparison(minutes), line, String(minutes));
+  // Markdown bolds only the part that changes.
+  const bold = text => `**${text}**`;
+  assert.equal(timeComparison(5, bold), 'Enough time to **brew a cup of tea**.');
+  assert.equal(timeComparison(44, bold), 'Enough time to **watch 2 episodes of a show**.');
+  assert.equal(timeComparison(105, bold), 'Enough time to **watch a movie**.');
+  assert.equal(timeComparison(480, bold), "Enough time for **a full night's sleep**.");
+  assert.equal(timeComparison(1440, bold), 'Enough time for **3 full nights of sleep**.');
+  assert.equal(timeComparison(6165, bold), 'Enough time to **fly to the Moon**, like Apollo 11.');
+  assert.equal(timeComparison(23436, bold), 'Enough time to **fly to the Moon and back 2 times**, like Apollo 11.');
   for (let n = 1; n <= 12; n++) assert.equal(timeComparison(n * 480), n === 1 ? "Enough time for a full night's sleep." : `Enough time for ${n} full nights of sleep.`);
   // Apollo 11 (NASA): launch 16 Jul 1969 13:32 UTC, landing 20 Jul 20:17 UTC, splashdown 24 Jul 16:50 UTC.
   assert.equal(TIME_SCALE.moon, (Date.UTC(1969, 6, 20, 20, 17) - Date.UTC(1969, 6, 16, 13, 32)) / 60e3);
