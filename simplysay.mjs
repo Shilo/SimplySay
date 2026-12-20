@@ -240,7 +240,7 @@ const rule = (...fields) => {
   return text + '<!-- simplysay:' + hashOf(text) + ' -->\n';
 };
 function signed(text) {
-  const match = text.replace(/\r\n/g, '\n').match(/^([\s\S]*\n)(?:<!--|\/\/) simplysay:([a-f0-9]{64})(?: -->)?\n$/);
+  const match = text.replace(/\r\n/g, '\n').match(/^([\s\S]*\n)(?:<!--|\/\/|#) simplysay:([a-f0-9]{64})(?: -->)?\n$/);
   return Boolean(match) && hashOf(match[1]) === match[2];
 }
 function openCodePlugin() {
@@ -269,7 +269,13 @@ const ownContent = (path, content, action) => current => {
   }
   return action === 'setup' ? content : null;
 };
-const ownFile = (path, content, action) => changeHostFile(path, action, ownContent(path, content, action));
+// Removal also deletes the folder that held the file, if nothing else is in it.
+const removeEmpty = (...dirs) => { for (const dir of dirs) if (exists(dir) && !readdirSync(dir).length) rmdirSync(dir); };
+function ownFile(path, content, action) {
+  const changed = changeHostFile(path, action, ownContent(path, content, action));
+  if (action === 'remove' && changed) removeEmpty(dirname(path));
+  return changed;
+}
 
 // Removing an edited block would lose those edits, so keep a copy of the whole file next to it.
 function saveBackup(path, text) {
@@ -513,9 +519,7 @@ const hosts = {
       }
       for (const [path, content] of cursorFiles) ownContent(path, content, action)(snapshot(path).text);
       const changed = cursorFiles.map(([path, content]) => ownFile(path, content, action)).includes(true);
-      for (const folder of action === 'remove' && changed ? [...folders, cursorPlugin] : []) {
-        if (exists(folder) && !readdirSync(folder).length) rmdirSync(folder);
-      }
+      if (action === 'remove' && changed) removeEmpty(...folders, cursorPlugin, dirname(cursorPlugin), dirname(dirname(cursorPlugin)));
       return changed;
     },
     status: () => ownStatus(cursorFiles),
@@ -535,6 +539,129 @@ const hosts = {
     status: () => sharedStatus(join(ampHome, 'AGENTS.md')),
   },
 };
+
+// On-demand skills (/shorter). Claude Code gets them from its plugin. Other hosts get one signed copy
+// per skills folder; a folder that several hosts read holds one copy for all of them.
+const extraSkills = ['shorter'];
+const skillRoots = [
+  { folder: join(home, '.agents', 'skills'), hosts: ['codex', 'gemini', 'copilot', 'opencode', 'devin'] },
+  { folder: join(home, '.cursor', 'skills'), hosts: ['cursor'] },
+  { folder: join(home, '.kiro', 'skills'), hosts: ['kiro'] },
+  { folder: join(home, '.config', 'agents', 'skills'), hosts: ['amp'] },
+];
+const skillsSkipped = 'Antigravity, Grok and Cline: no tested skills folder yet. See docs/install.md to add them by hand.';
+// Places where a same-name skill that setup did not write would also show up.
+const otherSkillPlaces = name => [
+  join(claudeHome, 'skills', name), join(codexHome, 'skills', name), join(openCodeHome, 'skills', name),
+  join(openCodeHome, 'command', name + '.md'), join(openCodeHome, 'commands', name + '.md'),
+  join(copilotHome, 'skills', name), join(home, '.gemini', 'config', 'skills', name), join(home, '.gemini', 'skills', name),
+  join(grokHome, 'skills', name), join(clineHome, 'skills', name),
+];
+
+// Every file ends with the hash of the text above it, except LICENSE, which must match exactly.
+// agents/openai.yaml stops Codex from running the skill unless the person types it.
+function skillFiles(name) {
+  const folder = fileURLToPath(new URL(`./skills/${name}/`, import.meta.url));
+  const sign = (text, open, close = '') => text + open + ' simplysay:' + hashOf(text) + close + '\n';
+  const files = readdirSync(folder).sort().map(file => {
+    let text = readFileSync(join(folder, file), 'utf8').replace(/\r\n/g, '\n');
+    if (!text.endsWith('\n')) text += '\n';
+    if (file === 'LICENSE') return [file, text];
+    // Only Claude Code fills in $ARGUMENTS. Elsewhere the agent sees the typed words, so name them plainly.
+    if (file === 'SKILL.md' && text.includes('$ARGUMENTS')) {
+      text = text.replace('Focus: $ARGUMENTS (with no focus, give the bottom line).', 'Focus: the words the person typed after the command (with no words, give the bottom line).');
+      if (text.includes('$ARGUMENTS')) throw new Error(`Unexpected $ARGUMENTS in skills/${name}/SKILL.md`);
+    }
+    if (file.endsWith('.md')) return [file, sign(text, '<!--', ' -->')];
+    if (file.endsWith('.mjs')) return [file, sign(text, '//')];
+    throw new Error(`No signature format for ${file}`);
+  });
+  files.push(['agents/openai.yaml', sign('policy:\n  allow_implicit_invocation: false\n', '#')]);
+  return files;
+}
+function listFiles(folder, prefix = '') {
+  return readdirSync(folder, { withFileTypes: true }).flatMap(entry => entry.isDirectory() && !entry.isSymbolicLink()
+    ? listFiles(join(folder, entry.name), prefix + entry.name + '/') : [prefix + entry.name]);
+}
+const ours = (file, text, content) => text !== null &&
+  (text.replace(/\r\n/g, '\n') === content || (file !== 'LICENSE' && signed(text)));
+
+// Returns true when it changed something. Throws, and changes nothing, if any file in the
+// folder was not written by SimplySay or was edited.
+function changeSkill(root, name, action) {
+  const folder = join(root, name);
+  const files = skillFiles(name);
+  const stat = lstatSync(folder, { throwIfNoEntry: false });
+  if (!stat && action === 'remove') return false;
+  if (stat && (stat.isSymbolicLink() || !stat.isDirectory())) throw new Error(`${folder} is not a folder that setup wrote. Left it as it is.`);
+  const present = stat ? listFiles(folder) : [];
+  const license = files.find(([file]) => file === 'LICENSE')[1];
+  for (const file of present) {
+    const content = files.find(([own]) => own === file)?.[1] ?? (file === 'LICENSE' ? license : null);
+    const text = snapshot(join(folder, file)).text;
+    if (!(content === null ? file !== 'LICENSE' && signed(text) : ours(file, text, content))) {
+      throw new Error(`${join(folder, file)} was not written by SimplySay, or was edited. Left ${folder} as it is.`);
+    }
+  }
+  let changed = false;
+  // Old signed files that this version no longer ships go first.
+  for (const file of present.filter(file => !files.some(([own]) => own === file))) changed = editFile(join(folder, file), () => null) || changed;
+  for (const [file, content] of files) {
+    const path = join(folder, file);
+    if (action === 'setup') mkdirSync(dirname(path), { recursive: true });
+    else if (!exists(path)) continue;
+    changed = editFile(path, () => action === 'setup' ? content : null) || changed;
+  }
+  if (action === 'remove') {
+    // Empty folders that setup may have made go too. Host folders such as ~/.cursor stay.
+    const made = [join(folder, 'agents'), folder, root, ...[join(home, '.agents'), join(home, '.config', 'agents')].filter(dir => root.startsWith(dir + sep))];
+    removeEmpty(...made);
+  }
+  return changed;
+}
+function skillStatus(root, name) {
+  const folder = join(root, name);
+  if (!exists(folder)) return { ready: 'not set up. Run "setup".' };
+  const files = skillFiles(name);
+  for (const [file, content] of files) {
+    const text = snapshot(join(folder, file)).text;
+    if (text === null) return `${join(folder, file)} is missing. Run "setup".`;
+    if (!ours(file, text, content)) return `${join(folder, file)} was not written by SimplySay, or was edited. Setup leaves it as it is.`;
+    if (text.replace(/\r\n/g, '\n') !== content) return `${folder} has a different version. Run "setup".`;
+  }
+  return null;
+}
+
+function runSkills(action, names, found) {
+  for (const { folder, hosts: readers } of skillRoots) {
+    const wanted = names.length ? readers.some(name => names.includes(name)) : true;
+    if (!wanted) continue;
+    // Setup and status cover folders of hosts found on this computer. Remove checks every folder.
+    if (action !== 'remove' && !names.length && !readers.some(name => found[name]) && !(action === 'status' && exists(folder))) continue;
+    const label = `${extraSkills.map(name => '/' + name).join(', ')} in ${folder} (${readers.join(', ')})`;
+    const results = extraSkills.map(name => {
+      try {
+        if (action === 'status') {
+          const result = skillStatus(folder, name) ?? { ready: 'ready' };
+          if (typeof result === 'string') process.exitCode = 1;
+          return result.ready ?? `needs an action. ${result}`;
+        }
+        return changeSkill(folder, name, action) ? 'done' : action === 'setup' ? 'already up to date' : 'nothing to remove';
+      } catch (error) {
+        if (action !== 'status') process.exitCode = 1;
+        return `skipped. ${error.message}`;
+      }
+    });
+    console.log(`${label}: ${[...new Set(results)].join(' ')}`);
+  }
+  if (action === 'status') {
+    for (const name of extraSkills) {
+      const copies = otherSkillPlaces(name).filter(exists);
+      if (copies.length) console.log(`Other "${name}" copies that setup did not write. Your agent may show "${name}" twice: ${copies.join(', ')}`);
+    }
+  }
+  if (action === 'setup' && !names.length) console.log(skillsSkipped);
+}
 
 const pasteHelp = `
 These have no local setup. Run "npx -y github:${repo} print" and paste the text once:
@@ -573,6 +700,8 @@ function runHosts(action, names) {
     }
     console.log(`${name}: ${status}`);
   }
+  const found = Object.fromEntries(Object.entries(hosts).map(([name, host]) => [name, names.length ? names.includes(name) : Boolean(host.found())]));
+  runSkills(action, names, found);
   if (action === 'setup' && !names.length) console.log(pasteHelp);
   if (action === 'status') console.log('\nThis checks installed files, not open sessions. Start a new session after a change.');
 }

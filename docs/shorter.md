@@ -120,6 +120,24 @@ Claude Opus 5.5 medium, Claude Haiku 5.5 medium and DeepSeek V4.1 Flash low, all
 - **`k2`: not shipped.** It loses facts on Haiku, DeepSeek and Sol. The sample is small (one run), so the next test is the bold-label ban alone, which cut labels from 21% of first replies to 0% to 8%. It was never tested without the other rules.
 - **`j1`:** check real use again once the trial has more `j1` sessions, and see whether end-of-task reports with `j1` still get "too much text".
 
+## Focus line for agents other than Claude Code
+
+December 20, 2026. Only Claude Code fills in `$ARGUMENTS`. Setup now copies `/shorter` into skills folders that Codex and other agents read, so those copies say "Focus: the words the person typed after the command" instead (`sv8n`). Claude Code keeps `sv8`.
+
+Test: the 7 fresh cases, 2 runs on Opus, Sonnet and Sol, Opus judge (tags `sn-fresh2`, `sn-fresh3`). In this test, `sv8` got the focus filled in for every model, so it is the best case.
+
+| Model | `sv8` words, practical facts | `sv8n` words, practical facts | Plain "too much text" |
+| --- | --- | --- | --- |
+| Claude Opus 5.5 | 34, 80% | 36, 81% | 43, 76% |
+| Claude Sonnet 5.5 | 46, 81% | 41, 79% | 39, 70% |
+| GPT-6.2 Sol | 14, 53% | 11, 46% | 15, 52% |
+
+`sv8n` is within noise on Opus and Sonnet, and 7 points lower on Sol. In Codex the other choice is a literal `$ARGUMENTS` that nothing fills in, so `sv8n` is used only where `$ARGUMENTS` does not work.
+
+```
+node tests/realuse/score-practical.mjs sn-fresh2,sn-fresh3 j1plain,sv8,sv8n follow
+```
+
 ## Released versions
 
 Each released text is in the commit that shipped it. To see a past text, run `git show <commit>:skills/shorter/SKILL.md`.
