@@ -151,7 +151,7 @@ Shows about how much less you read: the reading time left and the time saved. Ty
 | read agent replies all day | want long lessons that teach a topic |
 | want the answer and the next steps first | only want to save tokens (try Caveman) |
 | want the facts kept, not only fewer words | want the shortest replies, even if facts get lost (try TLDR) |
-| | want short replies only sometimes (install only `/shorter`) |
+| want short replies only sometimes (install only `/shorter`) | |
 
 ## Limits
 
