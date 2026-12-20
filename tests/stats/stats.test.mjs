@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, decideOn, loadSqlite, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -757,4 +757,83 @@ test('Sol review 3: a compressed chat that turns SimplySay on later is read when
     assert.ok(turns.some(t => t.on), 'the later $simplysay is found');
     assert.ok(turns.some(t => !t.on), 'and the prompt before it counts without');
   } finally { b.done(); }
+});
+
+// OpenCode: a small SQLite store in the newer format, written here.
+const Database = await loadSqlite();
+function openCodeStore(file, sessions) {
+  mkdirSync(join(file, '..'), { recursive: true });
+  const db = new Database(file);
+  db.exec(`create table session_v2 (id text primary key, project_id text, parent_id text, fork_session_id text, directory text, time_created integer, time_updated integer);
+    create table session_message (id text primary key, session_id text, type text, seq integer, time_created integer, time_updated integer, data text);
+    create table instruction_state (session_id text primary key, initial_values text, current_values text);
+    create table instruction_blob (hash text primary key, value text);`);
+  db.prepare('insert into instruction_blob values (?, ?)').run('h-on', `# Rules\n\n${MARK} More text.`);
+  db.prepare('insert into instruction_blob values (?, ?)').run('h-off', '# Rules\n\nBe nice.');
+  let n = 0;
+  for (const s of sessions) {
+    const t = day + (n++) * 60e3;
+    db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)').run(s.id, 'p', s.parent ?? null, s.fork ?? null, s.dir ?? '/work', t, t + 1e6);
+    if (s.instructions !== undefined) db.prepare('insert into instruction_state values (?, ?, ?)').run(s.id, JSON.stringify({ 'core/environment': 'h-env', ...(s.instructions ? { 'core/instructions': s.instructions } : {}) }), '{}');
+    let seq = 0;
+    for (let i = 0; i < s.prompts; i++) {
+      db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)').run(`${s.id}u${i}`, s.id, 'user', seq++, t + i * 1000, t, JSON.stringify({ time: { created: t + i * 1000 }, text: `task ${i}` }));
+      db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)').run(`${s.id}a${i}`, s.id, 'assistant', seq++, t + i * 1000 + 1, t, JSON.stringify({ model: { id: 'big-model' },
+        content: [{ type: 'reasoning', text: words(500) }, { type: 'tool', name: 'bash' }, { type: 'text', text: words(s.words) }] }));
+    }
+  }
+  db.close();
+}
+
+test('OpenCode: recorded instruction texts split the chats; subagents, temp folders and unknown chats are left out', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    const file = join(b.home, '.local', 'share', 'opencode', 'opencode.db');
+    const sessions = [
+      ...many(5, i => ({ id: `on${i}`, instructions: 'h-on', prompts: 4, words: 40 })),
+      ...many(6, i => ({ id: `off${i}`, instructions: 'h-off', prompts: 5, words: 100 })),
+      { id: 'child', parent: 'on0', instructions: 'h-on', prompts: 3, words: 500 },
+      { id: 'temp', dir: join(tmpdir(), 'job'), instructions: 'h-off', prompts: 3, words: 500 },
+      { id: 'old', prompts: 3, words: 500 }, // nothing recorded and no install times: unknown
+    ];
+    openCodeStore(file, sessions);
+    const found = await collect({ home: b.home, env: {}, now: day + 864e5 * 30, temp: [tmpdir().replace(/\\/g, '/').toLowerCase()] });
+    assert.ok(found.read.includes('OpenCode'));
+    assert.ok(!found.unsupported.includes('OpenCode'));
+    assert.deepEqual(found.notSplit, ['OpenCode']);
+    assert.equal(found.automated, 1);
+    const summary = summarize(found.turns);
+    assert.equal(summary.overall.count, 20);
+    assert.equal(summary.overall.withWords, 40); // reasoning and tool parts are not read
+    assert.equal(summary.overall.withoutWords, 100);
+    assert.equal(found.turns[0].tools, 1);
+    const text = render(found, summary, { unicode: true });
+    assert.match(text, /^40% reading time/);
+    assert.match(text, /\n- Not split: OpenCode(\n|$)/);
+    // A SimplySay plugin can add its text without a record, so recorded texts without the marker no longer prove "off".
+    mkdirSync(join(b.home, '.config', 'opencode', 'plugins'), { recursive: true });
+    writeFileSync(join(b.home, '.config', 'opencode', 'plugins', 'simplysay.js'), '// plugin');
+    const plugin = await collect({ home: b.home, env: {}, now: day + 864e5 * 30, temp: [tmpdir().replace(/\\/g, '/').toLowerCase()] });
+    assert.equal(plugin.turns.filter(t => !t.on).length, 0);
+    assert.equal(plugin.turns.filter(t => t.on).length, 20);
+    // Install times from the receipt split the unknown chats, and those turns are estimated.
+    const timed = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: [{ from: day + 11 * 60e3, to: null }], pluginFile: join(b.home, 'none') });
+    const old = timed.chats.find(chat => chat.session === 'opencode:old');
+    assert.deepEqual(old.decision, { on: true, estimated: true });
+    assert.equal(timed.notSplit, false);
+    // Without the newer tables there is nothing to read.
+    rmSync(file);
+    const legacy = new Database(file); legacy.exec('create table session (id text primary key)'); legacy.close();
+    const none = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], pluginFile: '' });
+    assert.equal(none.found, false);
+  } finally { b.done(); }
+});
+
+test('Who was on: recorded text first, then install times, then unknown', () => {
+  assert.deepEqual(decideOn({ recorded: true }), { on: true });
+  assert.deepEqual(decideOn({ recorded: false }), { on: false });
+  assert.deepEqual(decideOn({ recorded: false, recordedMayMiss: true }), { on: null });
+  assert.deepEqual(decideOn({ recorded: undefined, windows: [{ from: 10, to: 20 }], at: 15 }), { on: true, estimated: true });
+  assert.deepEqual(decideOn({ recorded: undefined, windows: [{ from: 10, to: 20 }], at: 25 }), { on: false, estimated: true });
+  assert.deepEqual(decideOn({ recorded: undefined }), { on: null });
 });

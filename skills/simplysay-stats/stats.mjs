@@ -89,7 +89,7 @@ export const countWords = text => measure(text).words;
 // One turn is one prompt from the person and every text message the agent showed before the next prompt.
 // Replies arrive as word counts: extraction counts them, so no reply text is kept in memory.
 class Chat {
-  constructor(host, turns, since, session) { Object.assign(this, { host, turns, since, session, on: false, turn: null, model: undefined, agentChat: false, prompts: 0 }); }
+  constructor(host, turns, since, session) { Object.assign(this, { host, turns, since, session, on: false, estimated: false, turn: null, model: undefined, agentChat: false, prompts: 0 }); }
   // In Claude Code, host text in the prompt's place (a task notification, command output) ends the open turn,
   // so the replies after it are not added to the person's prompt. Codex sends context such as
   // <environment_context> between the prompt and its reply, so there only host text that starts separate work ends it.
@@ -101,7 +101,7 @@ class Chat {
     this.prompts++;
     this.close();
     if (this.agentChat) return null;
-    this.turn = { host: this.host, session: this.session, on: this.on, model: this.model, text, sig, at, tools: 0, messages: new Map(), result: null };
+    this.turn = { host: this.host, session: this.session, on: this.on, estimated: this.estimated, model: this.model, text, sig, at, tools: 0, messages: new Map(), result: null };
     return this.turn;
   }
   // A resumed Claude Code file repeats a prompt that an earlier file already counted. Its new replies belong to that turn.
@@ -124,7 +124,7 @@ class Chat {
     // People read commands and code too, so code-block words count as read words.
     for (const counts of turn.messages.values()) { read += counts.words + counts.code; code += counts.code; cjk += counts.cjk; }
     turn.result = { host: turn.host, session: turn.session, on: turn.on, model: turn.model ?? 'unknown', kind: turn.tools ? 'task' : 'question', tools: turn.tools,
-      text: turn.text, sig: turn.sig, at: turn.at, read, code, cjk };
+      text: turn.text, sig: turn.sig, at: turn.at, read, code, cjk, ...(turn.estimated ? { estimated: true } : {}) };
     this.turns.push(turn.result);
   }
 }
@@ -503,6 +503,100 @@ export const insideAny = (path, roots) => {
   return roots.some(root => target === root || target.startsWith(root + '/'));
 };
 
+// Other agents. Each reader turns one agent's stored chats into the same events as above, and decides per chat
+// whether SimplySay was on, in this order:
+//  a. The agent recorded the instruction text the chat used: the marker means on, recorded text without it means off.
+//  b. Otherwise the setup receipt's install and removal times for that agent: a chat that started between an install
+//     and its removal was on, any other chat off. These turns are "estimated".
+//  c. Otherwise unknown (null): the chat is left out of both sides, and the agent is named as "Not split".
+// A chat whose status is unknown is not read at all, which keeps the run fast.
+export function decideOn({ recorded, windows, at, recordedMayMiss = false }) {
+  if (recorded === true) return { on: true };
+  if (recorded === false && !recordedMayMiss) return { on: false };
+  if (windows?.length) return { on: windows.some(w => at >= w.from && (w.to == null || at < w.to)), estimated: true };
+  return { on: null };
+}
+// Install and removal times per agent, from the setup receipt. Empty until setup records them.
+function installWindows() { return new Map(); }
+function replayEvents(host, events, since, turns, session, decision) {
+  const chat = new Chat(host, turns, since, session);
+  chat.on = decision.on;
+  chat.estimated = !!decision.estimated;
+  for (const event of events) {
+    if (event.k === 'model') { chat.model = event.model; if (chat.turn && !chat.turn.messages.size) chat.turn.model = event.model; }
+    else if (event.k === 'tool') { if (chat.turn) chat.turn.tools += event.count ?? 1; }
+    else if (event.k === 'prompt') chat.prompt(event.text, event.at, event.sig);
+    else if (event.k === 'reply') chat.say(event.id, event.words);
+  }
+  chat.close();
+}
+// node:sqlite, for agents that keep chats in SQLite. Node 22.13 and later load it without a flag. Its "experimental"
+// warning is not shown, because the person cannot act on it.
+let sqliteModule;
+export async function loadSqlite() {
+  if (sqliteModule !== undefined) return sqliteModule;
+  const emit = process.emitWarning;
+  process.emitWarning = (warning, ...rest) => { if (!/SQLite/i.test(String(warning?.message ?? warning))) emit.call(process, warning, ...rest); };
+  try { sqliteModule = (await import('node:sqlite')).DatabaseSync ?? null; } catch { sqliteModule = null; } finally { process.emitWarning = emit; }
+  return sqliteModule;
+}
+const openSqlite = (Database, file) => { try { return new Database(file, { readOnly: true }); } catch { return null; } };
+const tableColumns = (db, table) => { try { return new Set(db.prepare(`select name from pragma_table_info('${table}')`).all().map(row => row.name)); } catch { return new Set(); } };
+
+// OpenCode keeps chats in SQLite. Newer versions (session_v2, session_message) record the instruction texts each chat
+// loaded (instruction_state maps sources such as core/instructions to texts in instruction_blob). A plugin's system
+// text is not recorded, so while a SimplySay plugin may have been installed, recorded texts without the marker do not
+// prove "off". Child sessions (subagents) are left out; a fork is the same chat as its source.
+export function readOpenCode({ file, Database, since, list, roots, windows, pluginFile }) {
+  const out = { chats: [], notSplit: false, failed: false, found: false };
+  if (!Database || !existsSync(file)) return out;
+  const db = openSqlite(Database, file);
+  if (!db) { out.failed = true; return out; }
+  try {
+    const sessionCols = tableColumns(db, 'session_v2'), messageCols = tableColumns(db, 'session_message');
+    const stateCols = tableColumns(db, 'instruction_state'), blobCols = tableColumns(db, 'instruction_blob');
+    const v2 = ['id', 'parent_id', 'directory', 'time_created', 'time_updated'].every(col => sessionCols.has(col)) && ['session_id', 'type', 'seq', 'time_created', 'data'].every(col => messageCols.has(col));
+    if (!v2) { out.notSplit = tableColumns(db, 'session').size > 0; return out; }
+    out.found = true;
+    const recordable = ['session_id', 'initial_values', 'current_values'].every(col => stateCols.has(col)) && ['hash', 'value'].every(col => blobCols.has(col));
+    const marked = new Set();
+    if (recordable) for (const marker of list) for (const row of db.prepare('select hash from instruction_blob where instr(value, ?) > 0').all(marker)) marked.add(row.hash);
+    const states = new Map();
+    if (recordable) for (const row of db.prepare('select session_id, initial_values, current_values from instruction_state').iterate()) {
+      let hashes = [];
+      try { hashes = [...Object.values(JSON.parse(row.initial_values) ?? {}), ...Object.values(JSON.parse(row.current_values) ?? {})]; } catch {}
+      states.set(row.session_id, hashes.some(hash => marked.has(hash)));
+    }
+    const pluginMayHide = !!windows?.length || existsSync(pluginFile);
+    const forkOf = sessionCols.has('fork_session_id');
+    const sessions = db.prepare(`select id, parent_id, directory, time_created, time_updated${forkOf ? ', fork_session_id' : ''} from session_v2`).all();
+    const rootOf = new Map(sessions.map(row => [row.id, row.fork_session_id ?? null]));
+    const root = id => { const seen = new Set(); while (rootOf.get(id) && !seen.has(id)) { seen.add(id); id = rootOf.get(id); } return id; };
+    const rows = db.prepare(`select type, seq, time_created at, case when type = 'user' then json_extract(data, '$.text')
+      else (select group_concat(json_extract(c.value, '$.text'), char(10)) from json_each(data, '$.content') c where json_extract(c.value, '$.type') = 'text') end txt,
+      case when type = 'assistant' then (select count(*) from json_each(data, '$.content') c where json_extract(c.value, '$.type') = 'tool') end tools,
+      json_extract(data, '$.model.id') model from session_message where session_id = ? and type in ('user', 'assistant') order by seq`);
+    for (const session of sessions) {
+      if (session.parent_id || !(session.time_updated >= since)) continue;
+      if (session.directory && insideAny(session.directory, roots)) { out.chats.push({ automated: true }); continue; }
+      const recorded = states.has(session.id) ? states.get(session.id) : undefined;
+      const decision = decideOn({ recorded, windows, at: session.time_created, recordedMayMiss: pluginMayHide });
+      if (decision.on === null) { out.notSplit = true; continue; }
+      const events = [];
+      for (const row of rows.iterate(session.id)) {
+        if (row.type === 'user') { const text = String(row.txt ?? ''); events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: row.at }); }
+        else {
+          if (row.model) events.push({ k: 'model', model: row.model });
+          if (row.tools) events.push({ k: 'tool', count: row.tools });
+          events.push({ k: 'reply', id: `${session.id}:${row.seq}`, words: row.txt ? wordsOf(row.txt) : null });
+        }
+      }
+      out.chats.push({ session: `opencode:${root(session.id)}`, events, decision });
+    }
+  } catch { out.failed = true; } finally { db.close(); }
+  return out;
+}
+
 export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp } = {}) {
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -524,6 +618,16 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     return checked.get(cwd);
   };
 
+  // Other agents' stores, and what each needs.
+  const configHome = env.XDG_CONFIG_HOME || join(home, '.config');
+  const dataHome = env.XDG_DATA_HOME || join(home, '.local', 'share');
+  const openCodeDb = join(dataHome, 'opencode', 'opencode.db');
+  const Database = existsSync(openCodeDb) ? await loadSqlite() : null;
+  const windows = installWindows({ home, env });
+  const readOthers = () => ({
+    OpenCode: readOpenCode({ file: openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), pluginFile: join(configHome, 'opencode', 'plugins', 'simplysay.js') }),
+  });
+
   const claudeFiles = walk(join(claudeHome, 'projects'));
   const codexAll = [join(codexHome, 'sessions'), join(codexHome, 'archived_sessions')].flatMap(folder => walk(folder, true));
   // A compressed copy next to its plain file is read once, from the plain file.
@@ -540,11 +644,15 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const pool = workerPool(list, roots);
   let results;
   let build;
+  let others = {};
   try {
     // Pass 1: every plain file in full, and only the start of each compressed Codex chat. That start shows a subagent,
     // a script, a chat another agent started, or SimplySay; such chats are done. A compressed chat without SimplySay
     // waits as "deferred".
-    results = await pool.run(jobs);
+    // The other agents are read here, while the workers read the Claude Code and Codex files.
+    const pass1 = pool.run(jobs);
+    others = readOthers();
+    results = await pass1;
     build = () => replayAll(jobs, results);
     const deferred = () => jobs.map((job, index) => index).filter(index => results[index].deferred);
     const readFull = async indexes => {
@@ -651,8 +759,24 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     ['Amp', join(env.XDG_CONFIG_HOME || join(home, '.config'), 'amp')],
   ].filter(([, path]) => existsSync(path)).map(([name]) => name);
 
+  // The other agents' chats, replayed after Claude Code and Codex.
+  const otherTurns = [];
+  const notSplit = [];
+  let otherAutomated = 0, otherFailed = 0;
+  for (const [name, result] of Object.entries(others)) {
+    if (result.found && !read.includes(name)) read.push(name);
+    if (result.notSplit) notSplit.push(name);
+    if (result.failed) otherFailed++;
+    for (const chat of result.chats) {
+      if (chat.automated) { otherAutomated++; continue; }
+      replayEvents(name, chat.events, since, otherTurns, chat.session, chat.decision);
+    }
+  }
+  const sqliteMissing = existsSync(openCodeDb) && !Database ? ['OpenCode'] : [];
+  const notRead = unsupported.filter(name => !read.includes(name) && !sqliteMissing.includes(name));
+  const all = [...kept, ...otherTurns.map(({ text, sig, ...turn }) => turn)];
   const hidden = kept.filter(turn => turn.on === null).length;
-  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated, failed, zstSkipped };
+  return { turns: all.filter(turn => turn.on !== null), read, unsupported: notRead, notSplit, sqliteMissing, hidden, days, automated: automated + otherAutomated, failed: failed + otherFailed, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -754,7 +878,8 @@ export function summarize(turns) {
     const groups = matched.filter(group => group.host === host);
     const result = side(groups) ?? { count: 0 };
     if (result.count) Object.assign(result, range(groups) ?? {});
-    return { host, ...result, percent: result.count ? percentLess(result) : NaN, total: on.filter(turn => turn.host === host).length };
+    const estimated = groups.some(group => [...group.on, ...group.off].some(turn => turn.estimated));
+    return { host, ...result, percent: result.count ? percentLess(result) : NaN, total: on.filter(turn => turn.host === host).length, ...(estimated ? { estimated } : {}) };
   });
   // Placebo check: move the start date back to where the baseline begins, and compare the baseline with what came
   // before it, both without SimplySay. A clear drop there means the work was already changing.
@@ -820,7 +945,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported, notSplit = [], sqliteMissing = [], hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const dash = unicode ? '–' : '-';
@@ -876,7 +1001,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     };
     // With one agent, only its line. With more: "All agents", then one line per agent, most prompts with SimplySay
     // first, at most 5 (the rest merge into "Other agents", which shows no range).
-    if (summary.hosts.length === 1) reading.push(`${shown(summary.hosts[0].host)}: ${withRange(overall)}`);
+    if (summary.hosts.length === 1) reading.push(`${shown(summary.hosts[0].host)}: ${withRange(overall)}${summary.hosts[0].estimated ? ' (estimated)' : ''}`);
     else if (summary.hosts.length > 1) {
       reading.push(`All agents: ${withRange(overall)}`);
       const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
@@ -888,7 +1013,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
         const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      for (const host of rows) reading.push(`${shown(host.host)}: ${host.count < MIN_WITH ? 'too few prompts yet' : withRange(host)}`);
+      for (const host of rows) reading.push(`${shown(host.host)}: ${host.count < MIN_WITH ? 'too few prompts yet' : withRange(host)}${host.estimated ? ' (estimated)' : ''}`);
     }
     details.push(`Prompts calculated: ${bold(number(count))} with SimplySay + ${bold(number(withoutCount))} without SimplySay`);
     if (summary.changing) details.push('Warning: replies were already changing before SimplySay, so treat the result with care');
@@ -898,7 +1023,9 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
   if (hidden) notCounted.push(`${bold(number(hidden))} ${hidden === 1 ? 'prompt' : 'prompts'} with SimplySay in CLAUDE.md`);
   if (failed) notCounted.push(`${bold(number(failed))} unreadable ${failed === 1 ? 'file' : 'files'}`);
   if (notCounted.length) details.push(`Not counted: ${list(notCounted)}`);
+  if (notSplit.length) details.push(`Not split: ${notSplit.join(', ')}`);
   if (unsupported.length) details.push(`No data yet: ${unsupported.join(', ')}`);
+  if (sqliteMissing.length) details.push(`${sqliteMissing.join(' and ')} chats not read: needs Node 22.13 or later`);
   if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later');
 
   // Plain text wraps at 72 characters, with wrapped list lines indented. Markdown is not wrapped: the reader wraps it.
