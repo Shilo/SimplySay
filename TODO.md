@@ -1,5 +1,9 @@
 # SimplySay handoff
 
+**Later, to discuss:** publish SimplySay in every marketplace and skill directory (for example Claude, Codex and Copilot), and decide where to advertise it.
+
+- [ ] List the marketplaces and directories, then add support for each one.
+
 **Direction, December 19, 2026.** Read [priorities](docs/priorities.md) first. Make replies as short and plain (ASD-STE100 style) as possible while keeping needed facts, within reason. Tune for the big models (Claude Opus, Claude Sonnet, GPT Sol). Small models are guards, not targets. The main open problem is length: with `j1`, Opus and Sonnet still write about 200 words. Next:
 
 - [ ] Make `j2`: at most half the words of no skill on each big model (about 136 for Opus and Sonnet, 63 for Sol on `held4`), facts at least equal to no skill, clarity at least equal to `j1`, Haiku no more than 3 points below `j1`. Claude judges, little or no GPT.
