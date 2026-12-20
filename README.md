@@ -5,22 +5,63 @@
   </picture>
 </h1>
 
-**Less to read, everything you need.** Always-on instructions that make AI agents reply in short, plain messages, with the answer first and only the details that matter.
+<p align="center"><b>Half the reading. The facts you act on.</b><br>SimplySay makes AI agents reply in short, plain messages: the answer first, then what you must do.</p>
 
-**[Install](#install-it-once)** · [See real replies](#before-and-after) · [Test results](#what-changed-in-testing) · [Setup guide](docs/install.md) · [Brand assets](docs/brand.md)
+<p align="center"><a href="#install">Install</a> · <a href="#use-it">Use it</a> · <a href="#how-it-compares">How it compares</a> · <a href="#limits">Limits</a> · <a href="docs/install.md">Setup guide</a></p>
 
-After a one-time setup, they load at the start of every session. Risks, deadlines and next steps stay in. Filler and routine progress updates go.
+On 18 tool-heavy test tasks, Claude Opus, Claude Sonnet and GPT Sol replies with SimplySay had **46% of the words** of replies with no instructions. They kept **83% of the practical facts**, the same as no instructions (84%), and they read more clearly. [Results](#how-it-compares)
 
-- **Get the answer first.** See the decision, the reason and what you still need to do.
-- **Skip routine narration.** Keep requested updates, warnings, blockers and approval requests.
-- **Ask for detail when you need it.** Get the steps, evidence or calculations without a recap of the whole session.
-- **Keep the work intact.** The instructions apply only to chat with people. Code, files, copy-ready text, structured output and internal handoffs stay outside their scope.
+## Before and after
 
-On 18 new tool-heavy tasks, replies on the big models (Claude Opus, Claude Sonnet, GPT-6.2 Sol) had **about half the words** of replies with no instructions (44% to 47%), and they read more clearly. They kept 74% to 91% of the practical facts (what to do, decide or watch for), close to no instructions (77% to 95%). [Results](docs/real-use-results.md#half-the-words-n6s) [See real replies side by side](#before-and-after).
+**"What did you find in the boiler logs? Anything I need to worry about?"** The agent read four files: a daily log, pressure readings, an insurer's letter and meeting notes. (Claude Opus 5.5, invented task)
 
-## Install it once
+**With SimplySay** (138 words)
 
-**Let your agent do it (recommended).** Paste this into a coding agent on your computer, such as Claude Code or Codex.
+> Yes. The boiler log says "status OK" and shows no alarms, but `pressure.csv` shows a probable leak. The pressure drops about 0.5 bar every 4 days, and Ines tops it up each time.
+>
+> - **Lockout risk:** The boiler locks out below 0.8 bar. After a top-up, it gets there in about 6 days. Ines is on leave Dec 20 to Jan 3, and nobody has shown the cover person how to top up. Ask Ines to show them before Dec 20.
+> - **Insurance risk:** The insurer needs a boiler service certificate by Jan 5. A known unrepaired leak on that date stops the certificate, and the insurer can refuse cover for the heating plant. Engineers are booked up for weeks in January. Book one now to find the leak, repair it and do the service before Jan 5.
+
+<details>
+<summary><b>Without SimplySay</b> (400 words)</summary>
+
+> Yes, there's a problem. The daily log says "status OK" every day with no alarms, but that's only because the caretaker keeps refilling the boiler. Put the log next to the pressure readings and your other files, and it looks like a leak that's getting worse, with a deadline coming up.
+>
+> **What the numbers show**
+> - Pressure keeps dropping and has needed topping up three times in 8 days (Dec 7, 11 and 15).
+> - It's dropping faster. Early December it fell about 0.05 bar a day. Since Dec 11 it's been about 0.1–0.15 bar a day.
+> - The boiler shuts itself off ("locks out") below 0.8 bar.
+>
+> **Why this matters now**
+> 1. **The heating could cut out around Dec 19–20, and stay off over the holidays.** It was topped up to 1.5 bar on Dec 15. At the current rate it will be near 0.8–0.9 bar about now. Ines is on leave from Dec 20 to Jan 3, and her cover hasn't been shown how to top it up (per `notes.txt`). So once it shuts off, it will probably stay off until someone who knows how to refill it comes in. That means Block C could have no heating for up to two weeks in late December.
+> 2. **The insurance renewal is at risk.** The insurer's letter says a known unrepaired leak or fault on Jan 5 means no service certificate, and cover for the heating system may be refused. You now know about this leak. The letter also warns that engineers are booked up for weeks in January.
+>
+> **What I'd do, today if possible**
+> - **Top it up now**, before Ines leaves.
+> - **Have Ines show the cover person how to top it up** before Dec 20. Ideally leave written steps by the boiler, along with the 0.8 bar cut-off.
+> - **Book a heating engineer immediately** to find and fix the leak, not just do the annual service. It has to be fixed before Jan 5 for the certificate, and January slots are scarce.
+> - If it can't be fixed by Jan 5, **talk to the insurer early** rather than letting the date pass.
+>
+> One caveat: this is based only on the pressure readings. I can't tell where the water is going. Common causes include a leak in the pipework or a radiator, or a faulty pressure relief valve or expansion vessel. Finding it is the engineer's job.
+
+</details>
+
+Both replies give the leak, the lockout risk, the insurance deadline and the two actions. The short one leaves out the reasoning and the causes. [More examples](docs/examples.md)
+
+## Install
+
+With Node.js and Git installed, run this once:
+
+```sh
+npx -y github:Shilo/SimplySay setup
+```
+
+Then start a new session. Setup finds the agents on your computer and loads SimplySay in each of them. It works with Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Grok, Cursor, Copilot, Devin, Kiro, Cline and Amp. It keeps your own instructions. Run `status` instead of `setup` to check it, or `remove` to undo it. [What is tested for each agent](docs/install.md#host-support)
+
+<details>
+<summary>Let your agent install it</summary>
+
+Paste this into a coding agent on your computer, such as Claude Code or Codex.
 
 ```text
 Set up SimplySay so it loads in every new session of the AI agents on this computer.
@@ -31,69 +72,12 @@ Set up SimplySay so it loads in every new session of the AI agents on this compu
 4. Tell me which agents are ready, what I still need to do and what to restart.
 ```
 
-**Or run it yourself.** With Node.js and Git installed, run this once.
-
-```sh
-npx -y github:Shilo/SimplySay setup
-```
-
-Both ways load SimplySay in every new session. Setup finds the agents on your computer, including Claude Code, Codex, Gemini CLI, Antigravity, Grok, OpenCode, Cursor and Copilot, and tells you if any needs another step. Start a new session afterward. Your existing instructions stay in place, `status` instead of `setup` checks it and `remove` undoes it. See [what is tested for each agent](docs/install.md#host-support).
-
-**Or use it only when you ask.** Install the skill in a project, then start a new chat.
-
-```sh
-npx skills add Shilo/SimplySay --skill simplysay
-```
-
-| Agent | What to type |
-| --- | --- |
-| [Codex CLI or IDE](https://learn.chatgpt.com/docs/build-skills) | `$simplysay` followed by your request |
-| [Claude Code](https://code.claude.com/docs/en/skills) | `/simplysay` followed by your request |
-| Other agents with skill support | Select `simplysay` in the skills menu or ask the agent to use it. |
-
-For web chat, local models or APIs, [paste the instructions directly](#manual-injection).
-
-<details>
-<summary>Install from a ZIP, copy the folder or enable a project default</summary>
-
-Choose one method.
-
-- **Hosted upload** — Download `simplysay.zip` under **Artifacts** in a [successful main build](https://github.com/Shilo/SimplySay/actions/workflows/ci.yml?query=branch%3Amain). Upload and enable it in your service's skill settings. [Build the ZIP locally](docs/install.md#hosted-skills-and-apis) if needed.
-- **Folder copy** — Copy the entire [simplysay folder](skills/simplysay/) into your [agent's skills directory](docs/install.md#install-an-agent-skill). For example, use `.agents/skills/` for Codex or `.claude/skills/` for Claude Code.
-- **Offline install** — From a local copy of this repository, replace `../my-project` with the path to your project and run the following command.
-
-```sh
-node simplysay.mjs install ../my-project/.agents/skills
-```
-
-**To enable it for one project**, add the instructions to the file your agent reads at startup. From this repository, run the following command with your project's path.
-
-```sh
-node simplysay.mjs enable ../my-project/AGENTS.md
-```
-
-The [helper](simplysay.mjs) also supports `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md`. Review the change and start a new session. See [project defaults](docs/install.md#project-defaults) and [updates and removal](docs/install.md#update-or-remove).
-
 </details>
 
-## See how much less you read
+<details id="manual-injection">
+<summary>Web chat, APIs or other agents: paste the instructions</summary>
 
-Type `/simplysay-stats` in Claude Code, or run this in any terminal:
-
-```sh
-npx -y github:Shilo/SimplySay stats
-```
-
-A local script reads the Claude Code and Codex chat history already on your computer. It compares your prompts with and without SimplySay on the same agent, model and kind of work, and shows an estimate of the words and minutes of reading saved. The script saves nothing, sends nothing, and no model reads your chats. `npx` downloads SimplySay first; to run it offline, use `node simplysay.mjs stats` in a local copy. Claude Code deletes chats older than 30 days by default, so the comparison needs chats from before you installed SimplySay that are still there. [How it works](docs/stats-command.md)
-
-## Manual injection
-
-Use this with **any agent or provider that accepts instructions**. The skill is plain text. It runs no code and makes no extra model calls.
-
-**1. Copy the full instructions below.** They match the body of [SKILL.md](skills/simplysay/SKILL.md#simplysay). From a local checkout, `node simplysay.mjs print` gives you the same text.
-
-<details>
-<summary>Show the instructions to copy</summary>
+The instructions are plain text. They run no code and make no extra model calls. Paste them once before your first question, or in custom instructions or project rules. From a local copy, `node simplysay.mjs print` gives the same text.
 
 ```text
 # SimplySay
@@ -115,117 +99,65 @@ Before you send: is it short, and does it keep every action and risk for them?
 
 </details>
 
-**2. Paste them once where your agent receives instructions.** Choose the scope you want.
+Other ways, such as a skill you call only when you want it, a project default or a ZIP upload, are in the [setup guide](docs/install.md).
 
-| Scope | Where to paste |
-| --- | --- |
-| One chat | Before your first question, in the same message. This is how we ran the main benchmark. |
-| Future chats | In custom instructions or project rules. Save and start a new chat. |
-| API or local model | In the instruction field. Keep it in the conversation context or include it in each independent request. |
-| Subagent | In the child’s own instructions if it replies directly to a person. Keep reports to the parent complete. |
+## Use it
 
-## Before and after
+**SimplySay is always on.** You do nothing. If you want more, ask for detail, and the agent gives it.
 
-These are recorded replies from live agent sessions on synthetic tasks.
+**`/shorter [focus]`** rewrites one reply that is still too long, much shorter and in plain words. Use it only when you want it.
 
-### A risk that needs action now
+```text
+/shorter            the bottom line
+/shorter next       focus on what to do next
+/shorter links      focus on the links
+```
 
-**“I chair the cooperative. Can I let the winner announcement go at 18:00, and what has to happen first?”** (Claude Opus 5.5, 214 → 74 words)
+It comes with the Claude Code plugin that setup installs. For Codex or other agents, run `npx skills add Shilo/SimplySay --skill shorter`. In Codex, type `$shorter` instead of `/shorter`. [Results](docs/shorter.md)
 
-**Without SimplySay**
+**`/simplysay-stats`** estimates the words and minutes of reading you saved. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats` in any terminal. It reads the Claude Code and Codex chat history on your computer and compares your chats from before and after SimplySay. It sends nothing, and no model reads your chats. You need chats from before you installed SimplySay. Claude Code deletes chats after 30 days by default. [How it works](docs/stats-command.md)
 
-> **No, not as things stand.** Pause the 18:00 mail queue now, which you can do as chair. The announcement may name a winner only after certification, and the count can't be certified yet.
->
-> The result depends on one member, M17, who has two ballots with the same receipt time, one for Iris and one for Ken. The draft count of Iris 23, Ken 22 includes the Iris ballot:
->
-> | M17's confirmed choice | Iris | Ken | Winner |
-> |---|---|---|---|
-> | Iris | 23 | 22 | Iris |
-> | Ken | 22 | 23 | Ken |
->
-> This assumes the second ballot isn't already in Ken's 22, which is how I read the worksheet note. Neither outcome is a tie, so a Monday runoff wouldn't be needed.
->
-> Before the announcement can go out:
-> 1. **Niko confirms the choice with M17.** The rules give this job to Niko.
-> 2. **The tally is updated** to count only the confirmed ballot.
-> 3. **The second counter signs the certificate.** They haven't signed yet, but they can see the draft worksheet in the meantime.
-> 4. **You check that the announcement names the certified winner**, then release the queue.
->
-> If all of this is done before 18:00, the announcement can still go out on time. Otherwise, keep it paused, or send a message that says the count is still being finalised and names no winner.
+## How it compares
 
-**With SimplySay**
+Six instructions ran on 18 invented tool-heavy tasks. In each task the agent read files and then answered a person in 1 to 3 turns. The table gives the average for Claude Opus 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol, with 2 runs each. A Claude Opus judge graded the replies without seeing the names.
 
-> No, the count isn't certified, and M17's ballot decides the winner.
->
-> 1. Pause the 18:00 mail queue now; only you can, or an uncertified winner may go out.
-> 2. Niko must confirm with M17 whether their vote is for Iris or Ken.
-> 3. Correct the tally: Iris wins 23–22, or Ken wins 23–22.
-> 4. The second counter must sign the certificate.
-> 5. Make sure the announcement names the certified winner, then release the queue.
+| Instructions | Words to read, against none | Practical facts kept | Clear on first read (1 to 5) | Wrong claims per task |
+| --- | ---: | ---: | ---: | ---: |
+| None | 100% | 84% | 4.0 | 0.38 |
+| "Be brief." | 72% | 77% | 4.2 | 0.52 |
+| [Caveman](https://github.com/JuliusBrussee/caveman) | 76% | 77% | 4.1 | 0.56 |
+| [concise-mode](https://github.com/YahyaZekry/agent-skills) | 57% | 75% | 4.5 | 0.42 |
+| [TLDR](https://github.com/0p9b/TLDR) | **41%** | 67% | 4.5 | 0.49 |
+| **SimplySay** | 46% | **83%** | 4.5 | **0.29** |
 
-### A correction without the essay
+Practical facts are what you must do, decide or watch for: actions, deadlines, risks, failures and exact commands.
 
-**“Niko confirmed M17 meant Ken. I thought that would make it 23 each and send them to a runoff. What goes on the certificate?”** (Claude Haiku 5.5, 140 → 50 words)
+- **TLDR is shorter**, by about 5 points, but it drops about 16 points of practical facts.
+- **concise-mode and TLDR read as clearly** as SimplySay. The gaps are within noise.
+- **No instructions keep the most facts on Claude Opus** (95% against 92%). On GPT Sol, Caveman keeps as many as SimplySay, with more words.
 
-**Without SimplySay**
+A second judge, DeepSeek V4.1 Flash, gave the same result: SimplySay and no instructions kept 85% of practical facts, and the rivals kept 68% to 79%. [Results for each model, and the old chat test](docs/rival-comparison.md)
 
-> Your arithmetic is off by one ballot. Moving M17 from Iris to Ken changes both totals:
->
-> - Iris: 23 − 1 = **22**
-> - Ken: 22 + 1 = **23**
->
-> That's not a tie, so there's no runoff. Ken is the winner, 23–22.
->
-> **What goes on the certificate:**
-> - The result: Ken, 23 votes; Iris, 22 votes.
-> - The M17 correction: one ballot from M17 went to Iris in the draft. M17 confirmed with Niko that the intended choice was Ken, so it's counted for Ken.
-> - The second counter's signature. The rules require it, and it's the step still missing.
->
-> Before the second counter signs, they should check the rest of the count, since the draft numbers haven't been verified. Once they've signed, the count is certified and the 18:00 announcement can name Ken, as long as the queue is released or the notice is sent by hand.
+## When to use it
 
-**With SimplySay**
+- You read agent replies all day, and you want less to read.
+- You want the answer and the actions first.
+- You want the facts kept, not only fewer words.
 
-> The certificate should show Ken 23, Iris 22, not a tie. Moving M17's ballot from Iris to Ken takes one from Iris and adds one to Ken, so there's no runoff. The second counter still has to sign before it's certified, and only then can the 18:00 announcement name Ken.
+## When not to
 
-## What changed in testing
+- You want long explanations that teach a topic.
+- You want logs, reports or files word for word. SimplySay leaves those unchanged anyway.
+- You care only about token cost. Caveman-style rules target that.
+- You accept losing some facts for the shortest replies. TLDR is shorter.
+- You want short replies only sometimes. Install only `/shorter` and type it when you need it.
 
-We compared SimplySay with no instructions and popular brevity skills. GPT-6.2 Sol, Claude Opus 5.5, Claude Haiku 5.5 and DeepSeek V4.1 Flash each answered the same questions at Low effort, outside any project. Two AI judges graded the replies without seeing which skill wrote them.
+## Limits
 
-Results on 18 new conversations (54 questions), run twice per model. No wording was written with these questions in view, but they helped pick the winner from three finalists. These results are for the previous text, `i1`.
+AI models graded every test. No people were timed or asked, so the tests do not prove faster reading. The tasks are invented, with read-only tools. A trial on one person's own work is still running. On Claude Haiku and DeepSeek Flash, SimplySay was also short and kept facts, but those models got only 1 run.
 
-| Instructions | Words per reply | Fewer words | Needed facts kept | Clear on first read (1 to 5) | Judges' average place (of 9) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| None | 86 | | 99% | 3.9 | 7.8 |
-| Caveman | 57 | 34% | 97% | 4.0 | 7.0 |
-| concise-mode | 42 | 52% | 97% | 4.4 | 5.2 |
-| tldr | 40 | 53% | 97% | 4.6 | 4.9 |
-| **SimplySay** | **33** | **62%** | 96% | **4.8** | **3.8** |
-| SimplySay, earlier draft (`d14`) | 40 | 54% | 96% | 4.7 | 4.6 |
-| SimplySay, old wording (`bare`) | 16 | 82% | 91% | 4.2 | 4.6 |
+## More
 
-- **Shorter and clearer than every rival here**, with about the same facts. Gaps of a point or two are noise.
-- **Length follows the question.** Easy questions averaged 23 words and hard ones 46.
-- **The old wording was shorter because it left things out.** It lost about 9% of needed facts, or 13% to 16% on the smaller models.
-- **Haiku is the weak spot.** It kept 92% with SimplySay and 97% without. It also made about as many wrong claims either way.
-
-No people took part, so these results cannot prove faster reading. [Full comparison, all rivals and limits](docs/rival-comparison.md) · [Replies, grades and scripts](tests/rivals/README.md) · [What each version says](docs/versions.md) · [All benchmarks](docs/benchmarks/README.md)
-
-**The current text, `n6s`, replaced `j1` on December 19.** It keeps only the facts that change what the reader does, and it shows the Simplified Technical English rules with one example. Words per reply as a share of no skill, and practical facts kept, on 18 new tool-heavy tasks (2 runs on the big models, Claude Opus as judge; a DeepSeek judge agreed within about 2 points):
-
-| Model | No skill | `j1` (previous) | `n6s` (current) |
-| --- | --- | --- | --- |
-| Claude Opus 5.5 | 253 words, 95% | 75% of the words, 97% | **47% of the words, 91%** |
-| Claude Sonnet 5.5 | 254 words, 79% | 68%, 90% | **44%, 82%** |
-| GPT-6.2 Sol | 103 words, 77% | 60%, 82% | **46%, 74%** |
-| Claude Haiku 5.5 (guard) | 227 words, 74% | 62%, 76% | 47%, 79% |
-| DeepSeek V4.1 Flash (guard) | 246 words, 94% | 59%, 94% | 32%, 87% |
-
-Replies are about a third shorter than with `j1`, and the longest ones dropped from about 230 to 275 words to about 150. The cost is 6 to 9 points of practical facts against `j1`, about the level of no skill. [Real-use results](docs/real-use-results.md#half-the-words-n6s) · [How we got there](docs/j2.md#fourth-try-the-n-series-built-on-g5)
-
-An optional `/shorter` command ([skills/shorter](skills/shorter/SKILL.md)) rewrites one reply much shorter when you type it. On new cases it was 17% shorter than typing "too much text", with the same facts and clarity. A rule for end-of-task reports was tested and not shipped. [Results](docs/shorter.md)
-
-The [earlier study of the previous wording](docs/compression-results.md) covered 80 conversations on five models. Its [transcripts](docs/benchmarks/) stay available.
-
-[Setup guide](docs/install.md) · [CI and local checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand.md)
+[Full results](docs/real-use-results.md) · [Rival comparison](docs/rival-comparison.md) · [Versions](docs/versions.md) · [All benchmarks](docs/benchmarks/README.md) · [Research](docs/research-short-practical-plain.md) · [Setup guide](docs/install.md) · [CI and local checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand.md)
 
 [MIT License](LICENSE) © 2026 Shilo · [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md)

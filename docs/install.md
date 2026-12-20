@@ -6,7 +6,7 @@ Choose one method. The same [skill file](../skills/simplysay/SKILL.md) works acr
 
 | I want to… | Use |
 | --- | --- |
-| Have my agent set it up | [Copy the prompt](../README.md#install-it-once) |
+| Have my agent set it up | [Copy the prompt](../README.md#install) |
 | Use it in every new session | [Automatic setup](#automatic-setup) |
 | Install it in a supported agent | [Skills installer](#cross-agent-installer) |
 | Install without downloading an installer | [Folder copy or offline helper](#folder-copy-or-offline-helper) |

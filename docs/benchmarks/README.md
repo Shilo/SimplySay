@@ -2,7 +2,7 @@
 
 # SimplySay benchmarks
 
-**Newest results:** the current text, `j1`, is measured in [real-use results](../real-use-results.md#fixing-the-lost-facts-j1). [SimplySay against other brevity skills](../rival-comparison.md) tests the previous text, `i1`, on four models. It used 62% fewer words, kept 96% of needed facts and was clearer than every rival. The study below covers the previous wording.
+**Newest results:** the current text, `n6s`, is measured in [real-use results](../real-use-results.md#half-the-words-n6s). On 18 tool-heavy tasks it used about half the words of no instructions on Claude Opus, Claude Sonnet and GPT Sol, with the same practical facts. [SimplySay against other brevity skills](../rival-comparison.md) compares it with TLDR, concise-mode, Caveman and "Be brief." on the same tasks. The study below covers an older wording.
 
 **What would you actually have to read?** These are real responses to synthetic tasks. Start with a [short follow-up](hall.md#sonnet-1-turn-3), a [requested update between two file reads](stock.md#terra-1-turn-3) or a [deadline that became less precise](desk.md#haiku-1-turn-2).
 

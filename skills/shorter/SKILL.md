@@ -1,6 +1,6 @@
 ---
 name: shorter
-description: Rewrites your last reply, or answers the current question, in a much shorter form. Use only when the person types /shorter.
+description: Rewrites your last reply, or answers the current question, much shorter and in plain words. Use only when the person types /shorter.
 disable-model-invocation: true
 argument-hint: "[what you want, e.g. next, left, links, for my boss]"
 ---

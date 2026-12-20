@@ -54,9 +54,17 @@ node tests/realuse/score-shorter.mjs sh3-fresh2,sh3-fresh3 j1plain,hand,sv8,sv9,
 
 The report counts words over all turns of a conversation; [the results page](../../docs/shorter.md) gives words per reply.
 
+## Rivals against `n6s` on held4 and held5
+
+[Results](../../docs/rival-comparison.md#current-text-on-tool-heavy-tasks). 2 runs on Opus, Sonnet and Sol, 1 run on Haiku and DeepSeek Flash. Claude Opus 5.5 and DeepSeek V4.1 Flash graded all six arms of a task together. No skill and `n6s` reuse earlier replies; all six arms were graded again under these tags. Rival texts are not stored here.
+
+```sh
+node tests/realuse/score-practical.mjs rv-n6s-held4,rv-n6s-held5 off,n6s,brief,tldr0p9b,concisemode,caveman
+```
+
 ## `j2` and the rival check on held4
 
-[`j2` results](../../docs/j2.md) · [Rival check](../../docs/rival-comparison.md#real-use-tool-heavy-tasks). One run per model, judged by Claude Opus 5.5 only. No skill and `j1` (`g13`) reuse the earlier trial-1 replies.
+[`j2` results](../../docs/j2.md) · [Rival check](../../docs/rival-comparison.md#earlier-tool-heavy-check-j1-on-held4). One run per model, judged by Claude Opus 5.5 only. No skill and `j1` (`g13`) reuse the earlier trial-1 replies.
 
 ```sh
 node tests/realuse/score-held.mjs j2-r1 off,g13,j2a,j2b
