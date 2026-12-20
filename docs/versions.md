@@ -28,7 +28,7 @@ Each released text is in the commit that shipped it. To see a past text, run `gi
 
 On December 20, 2026, a search for a smaller `n6s` (Phase 2) found no cut that kept the results on GPT-6.2 Sol, so `n6s` stays at 294 words. See [mvp.md](mvp.md).
 
-Drafts that never shipped keep their exact text in `tests/rivals/policies.json` (chat tests) and `tests/realuse/arms/` (real-use tests). When a new version ships, add a row here with its commit.
+Drafts that never shipped keep their exact text in `tests/rivals/policies.json` (chat tests) and `tests/realuse/arms/` (real-use tests). When a new version ships, add a row here with its commit, and add the text's first sentence to `releasedMarkers` in [stats.mjs](../skills/simplysay-stats/stats.mjs) so the stats command still finds older chats.
 
 ## What changed from `i1` to `j1`
 

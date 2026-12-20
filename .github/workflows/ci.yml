@@ -53,6 +53,10 @@ jobs:
         working-directory: ${{ runner.temp }}/simplysay
         run: node --test tests/setup.test.mjs
 
+      - name: Check the stats command on fake logs
+        working-directory: ${{ runner.temp }}/simplysay
+        run: node --test tests/stats/stats.test.mjs
+
       - name: Check the upload ZIP against the source
         working-directory: ${{ runner.temp }}/simplysay
         shell: python
