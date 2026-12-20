@@ -595,6 +595,9 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
     const recordable = ['session_id', 'initial_values', 'current_values'].every(col => stateCols.has(col)) && ['hash', 'value'].every(col => blobCols.has(col));
     const marked = new Set();
     if (recordable) for (const marker of list) for (const row of db.prepare('select hash from instruction_blob where instr(value, ?) > 0').all(marker)) marked.add(row.hash);
+    // core/instructions is a JSON array of { path, content }. Setup 0.2.12 and later adds SimplySay as
+    // <OpenCode config folder>/simplysay.md, so that path also shows it, even for a text newer than this script.
+    if (recordable) for (const row of db.prepare(`select hash from instruction_blob where lower(value) like '%opencode/simplysay.md"%' or lower(value) like '%opencode\\\\simplysay.md"%'`).all()) marked.add(row.hash);
     const states = new Map();
     if (recordable) for (const row of db.prepare('select session_id, initial_values, current_values from instruction_state').iterate()) {
       let hashes = [];

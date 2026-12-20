@@ -775,6 +775,9 @@ function openCodeStore(file, sessions) {
     create table part (id text primary key, message_id text, session_id text, time_created integer, time_updated integer, data text);`);
   db.prepare('insert into instruction_blob values (?, ?)').run('h-on', `# Rules\n\n${MARK} More text.`);
   db.prepare('insert into instruction_blob values (?, ?)').run('h-off', '# Rules\n\nBe nice.');
+  db.prepare('insert into instruction_blob values (?, ?)').run('h-path-win', JSON.stringify([{ path: 'C:\\Users\\pat\\.config\\opencode\\simplysay.md', content: 'A newer SimplySay text.' }]));
+  db.prepare('insert into instruction_blob values (?, ?)').run('h-path-posix', JSON.stringify([{ path: '/home/pat/.config/opencode/simplysay.md', content: 'A newer SimplySay text.' }]));
+  db.prepare('insert into instruction_blob values (?, ?)').run('h-path-other', JSON.stringify([{ path: '/home/pat/notes/simplysay.md.bak', content: 'x' }]));
   let n = 0;
   for (const s of sessions) {
     const t = day + (n++) * 60e3;
@@ -852,6 +855,11 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.deepEqual(byId('off5'), { on: false }); // started after the install: recorded, so not estimated
     assert.equal(byId('off0'), undefined); // started before it: unknown
     assert.deepEqual(byId('on0'), { on: true });
+    // Setup 0.2.12 records SimplySay as <config>/opencode/simplysay.md: the path alone shows it.
+    const paths = join(b.home, 'paths.db');
+    openCodeStore(paths, [{ id: 'win', instructions: 'h-path-win', prompts: 1, words: 5 }, { id: 'posix', instructions: 'h-path-posix', prompts: 1, words: 5 }, { id: 'other', instructions: 'h-path-other', prompts: 1, words: 5 }]);
+    const byPath = readOpenCode({ file: paths, Database, since: -Infinity, list: [MARK], roots: [], pluginFile: join(b.home, 'none') });
+    assert.deepEqual(Object.fromEntries(byPath.chats.map(chat => [chat.session, chat.decision.on])), { 'opencode:win': true, 'opencode:posix': true, 'opencode:other': false });
     // OPENCODE_DB: a full path to another database.
     const moved = join(b.home, 'elsewhere.db');
     cpSync(file, moved);
