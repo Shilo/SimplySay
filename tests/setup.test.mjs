@@ -247,7 +247,7 @@ function isolatedHome(t) {
 const ownFiles = {
   grok: ['.grok/rules/simplysay.md'],
   cursor: ['.cursor/plugins/local/simplysay/.cursor-plugin/plugin.json', '.cursor/plugins/local/simplysay/rules/simplysay.mdc'],
-  opencode: ['.config/opencode/plugins/simplysay.js'],
+  opencode: ['.config/opencode/opencode.json', '.config/opencode/simplysay.md'],
   copilot: ['.copilot/instructions/simplysay.instructions.md'],
   devin: ['.devin/rules/simplysay.md'],
   kiro: ['.kiro/steering/simplysay.md'],
@@ -306,13 +306,7 @@ test('setup, repeated setup, update and removal work for every file route', asyn
   assert.ok(box.read(ownFiles.copilot[0]).startsWith('---\napplyTo: "**"\n---\n\n'));
   assert.ok(box.read(ownFiles.devin[0]).startsWith('---\ntrigger: always_on\n---\n\n'));
   assert.ok(box.read(ownFiles.kiro[0]).startsWith('---\ninclusion: always\n---\n\n'));
-  const plugin = (await import(pathToFileURL(box.path(ownFiles.opencode[0])))).default;
-  const event = { system: [] };
-  await plugin.setup({ session: { hook: async (_name, add) => add(event) } });
-  assert.deepEqual(event.system, [{ type: 'text', text: instructions }]);
-  const output = { system: [] };
-  await (await plugin.server())['experimental.chat.system.transform']({}, output);
-  assert.deepEqual(output.system, [instructions]);
+  assert.deepEqual(JSON.parse(box.read(ownFiles.opencode[0])).instructions, [box.path(ownFiles.opencode[1]).replaceAll('\\', '/')]);
 
   // An older signed version, also with CRLF endings, is replaced.
   for (const [file] of Object.values(ownFiles).filter(files => files.length === 1)) {
@@ -445,6 +439,70 @@ test('remove takes only what the receipt lists and leaves folders and files the 
   assert.match(moved.stdout, /codex: also removed .*codex one.AGENTS\.md, from an earlier folder setting/);
   assert.deepEqual(readdirSync(box.path('codex one')), []);
   delete box.env.CODEX_HOME;
+});
+
+test('OpenCode gets an "instructions" entry, edited as text, and falls back to the plugin when the config is unclear', async t => {
+  const box = isolatedHome(t);
+  const config = '.config/opencode/opencode.jsonc';
+  const entry = JSON.stringify(box.path('.config/opencode/simplysay.md').replaceAll('\\', '/'));
+  // Comments, trailing commas, CRLF and a byte order mark all stay exactly as they were.
+  const fixtures = [
+    '// My config\n{\n    "$schema": "https://opencode.ai/config.json", // schema\n    /* "instructions": ["no"] */\n    "mcp": {\n        "x": { "type": "remote", "url": "https://a/b", }, // trailing\n    },\n}\n',
+    '{ "instructions": ["a.md", /* mine */ "b.md",], }',
+    '{\r\n\t"instructions": [],\r\n}\r\n',
+    '\uFEFF{}',
+    '{"theme":"dark"}',
+  ];
+  for (const fixture of fixtures) {
+    box.write(fixture, config);
+    const setup = box.run('setup', 'opencode');
+    assert.equal(setup.status, 0, setup.stdout);
+    assert.match(setup.stdout, /^opencode: done\. Restart OpenCode to load it\.$/m);
+    assert.ok(box.read(config).includes(entry), box.read(config));
+    assert.match(box.run('status', 'opencode').stdout, /^opencode: active in .*simplysay\.md/m);
+    assert.match(box.run('setup', 'opencode').stdout, /already up to date/);
+    assert.equal(box.run('remove', 'opencode').status, 0);
+    assert.equal(box.read(config), fixture);
+    assert.deepEqual(box.files(), [config]);
+  }
+  assert.ok(box.read(config).length);
+  // A new entry goes first in an existing list, and a new member goes first in the object.
+  box.write('{\n  "theme": "dark",\n  "instructions": ["a.md"]\n}\n', config);
+  box.run('setup', 'opencode');
+  assert.equal(box.read(config), `{\n  "theme": "dark",\n  "instructions": [${entry}, "a.md"]\n}\n`);
+  box.run('remove', 'opencode');
+  rmSync(box.path('.config'), { recursive: true });
+  // With no config, setup makes opencode.json, and remove deletes it again.
+  box.run('setup', 'opencode');
+  assert.equal(box.read('.config/opencode/opencode.json'), `{\n  "instructions": [${entry}]\n}\n`);
+  box.run('remove', 'opencode');
+  assert.deepEqual(readdirSync(box.home), []);
+  // Both files, or a layout setup cannot read: the plugin stays, and the configs are not touched.
+  for (const files of [{ 'opencode.json': '{}', 'opencode.jsonc': '{}' }, { 'opencode.json': '["not an object"]' }, { 'opencode.json': '{"instructions": "one.md"}' }]) {
+    for (const [name, text] of Object.entries(files)) box.write(text, '.config/opencode', name);
+    const setup = box.run('setup', 'opencode');
+    assert.equal(setup.status, 0, setup.stdout);
+    assert.match(setup.stdout, /so SimplySay stays an OpenCode plugin/);
+    for (const [name, text] of Object.entries(files)) assert.equal(box.read('.config/opencode', name), text);
+    assert.match(box.run('status', 'opencode').stdout, /^opencode: active in .*plugins.simplysay\.js/m);
+    const plugin = (await import(pathToFileURL(box.path('.config/opencode/plugins/simplysay.js')) + '?' + Math.random())).default;
+    const event = { system: [] };
+    await plugin.setup({ session: { hook: async (_name, add) => add(event) } });
+    assert.deepEqual(event.system, [{ type: 'text', text: instructions }]);
+    const output = { system: [] };
+    await (await plugin.server())['experimental.chat.system.transform']({}, output);
+    assert.deepEqual(output.system, [instructions]);
+    // Once the config is clear, setup moves from the plugin to "instructions".
+    if (files['opencode.jsonc']) {
+      unlinkSync(box.path('.config/opencode/opencode.jsonc'));
+      box.run('setup', 'opencode');
+      assert.equal(existsSync(box.path('.config/opencode/plugins/simplysay.js')), false);
+      assert.ok(box.read('.config/opencode/opencode.json').includes(entry));
+    }
+    assert.equal(box.run('remove', 'opencode').status, 0);
+    rmSync(box.path('.config'), { recursive: true });
+    assert.deepEqual(readdirSync(box.home), []);
+  }
 });
 
 test('the receipt keeps when setup turned SimplySay on and off for each host', t => {
@@ -930,7 +988,7 @@ test('setup respects custom configuration folders', t => {
   assert.deepEqual(box.files(), [
     ...shorterAt(skillRoots.shared), 'custom/cline/rules/simplysay.md', 'custom/codex/AGENTS.md', 'custom/copilot/instructions/simplysay.instructions.md',
     ...shorterAt('custom/cline/skills'), 'custom/gemini/.gemini/GEMINI.md', 'custom/grok/rules/simplysay.md',
-    'custom/xdg/opencode/plugins/simplysay.js', 'custom/xdg/simplysay/setup.json',
+    'custom/xdg/opencode/opencode.json', 'custom/xdg/opencode/simplysay.md', 'custom/xdg/simplysay/setup.json',
   ].sort());
   box.run('remove');
   assert.deepEqual(box.files(), []);

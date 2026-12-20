@@ -682,6 +682,162 @@ const cursorFiles = [
 
 // "change" returns true when it changed something, a note to add, or a message when the user must act.
 // "status" returns { ready } with the state to print, or a message when the user must act.
+// OpenCode loads SimplySay from a signed file named in the "instructions" list of its global config. OpenCode
+// then records the text in each chat. Setup edits the config as text: it adds one entry and later removes exactly
+// that entry, so comments, trailing commas and layout stay. If the layout is unclear, it keeps the plugin instead.
+const openCodeRule = join(openCodeHome, 'simplysay.md');
+const openCodePluginPath = join(openCodeHome, 'plugins', 'simplysay.js');
+const openCodeConfigs = ['opencode.json', 'opencode.jsonc'].map(name => join(openCodeHome, name));
+// Forward slashes, because OpenCode reads the entry as a glob, where a backslash escapes.
+const openCodeEntry = JSON.stringify(openCodeRule.replaceAll('\\', '/'));
+// Finds the top-level object and its "instructions" array in JSON or JSONC. Returns null if the layout is unclear.
+function scanJsonc(text) {
+  const result = { open: -1, members: 0, instructions: null };
+  let depth = 0, key = null, expectValue = false, closed = false, inList = false;
+  for (let i = 0; i < text.length;) {
+    const c = text[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '/' && text[i + 1] === '/') { i = text.indexOf('\n', i) < 0 ? text.length : text.indexOf('\n', i); continue; }
+    if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) return null;
+      i = end + 2;
+      continue;
+    }
+    if (closed) return null;
+    if (depth === 0 && c !== '{') return null;
+    if (expectValue) {
+      expectValue = false;
+      if (key === 'instructions') {
+        if (c !== '[' || result.instructions) return null;
+        result.instructions = { open: i, items: [] };
+        inList = true;
+      }
+    }
+    if (c === '"') {
+      let end = i + 1;
+      while (end < text.length && text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      if (end >= text.length) return null;
+      let value;
+      try {
+        value = JSON.parse(text.slice(i, end + 1));
+      } catch {
+        return null;
+      }
+      if (depth === 1) key = value;
+      if (depth === 2 && inList) result.instructions.items.push({ start: i, end: end + 1, value });
+      i = end + 1;
+      continue;
+    }
+    if (c === ':' && depth === 1) {
+      result.members++;
+      expectValue = true;
+    } else if (c === '{' || c === '[') {
+      if (depth === 0) result.open = i;
+      depth++;
+    } else if (c === '}' || c === ']') {
+      depth--;
+      if (depth === 1 && inList) {
+        result.instructions.close = i;
+        inList = false;
+      }
+      if (depth === 0) closed = true;
+    }
+    i++;
+  }
+  return closed ? result : null;
+}
+// How setup added the entry: as a new "instructions" member, or as an item in an existing list. The receipt keeps
+// it, because an existing empty list and a new member can look the same afterwards.
+let entryAdded = null;
+const unclearConfig = path => `${path} has a layout setup cannot edit safely`;
+function addInstruction(path, text) {
+  if (text === null) entryAdded = 'member';
+  if (text === null) return `{\n  "instructions": [${openCodeEntry}]\n}\n`;
+  const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const body = text.slice(bom.length);
+  const scan = scanJsonc(body);
+  if (!scan) throw new Error(unclearConfig(path));
+  const insert = (at, piece) => bom + body.slice(0, at) + piece + body.slice(at);
+  const list = scan.instructions;
+  if (list) {
+    if (list.items.some(item => item.value === JSON.parse(openCodeEntry))) return text;
+    entryAdded = 'item';
+    return insert(list.open + 1, list.items.length ? `${openCodeEntry}, ` : openCodeEntry);
+  }
+  entryAdded = 'member';
+  if (!scan.members) return insert(scan.open + 1, `\n  "instructions": [${openCodeEntry}]\n`);
+  const indent = body.slice(scan.open + 1).match(/^[ \t]*\r?\n([ \t]*)/)?.[1] ?? '  ';
+  const newline = body.includes('\r\n') ? '\r\n' : '\n';
+  return insert(scan.open + 1, `${newline}${indent}"instructions": [${openCodeEntry}],`);
+}
+// Takes out exactly what addInstruction put in. Anything else is the person's, so it stays and is reported.
+function removeInstruction(path, text, created, added) {
+  if (!text.includes(openCodeEntry)) return text;
+  const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const body = text.slice(bom.length);
+  const scan = scanJsonc(body);
+  if (!scan) throw new Error(unclearConfig(path));
+  const list = scan.instructions;
+  if (!list?.items.some(item => item.value === JSON.parse(openCodeEntry))) return text;
+  const after = body.slice(scan.open + 1);
+  const escaped = openCodeEntry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let next = null;
+  const member = () => {
+    const found = after.match(new RegExp(`^\\r?\\n[ \\t]*"instructions": \\[${escaped}\\],`)) ?? after.match(new RegExp(`^\\n  "instructions": \\[${escaped}\\]\\n(?=\\})`));
+    if (found) next = body.slice(0, scan.open + 1) + after.slice(found[0].length);
+  };
+  const item = () => {
+    if (body.startsWith(`${openCodeEntry}, `, list.open + 1)) next = body.slice(0, list.open + 1) + body.slice(list.open + 1 + openCodeEntry.length + 2);
+    else if (body.startsWith(`${openCodeEntry}]`, list.open + 1)) next = body.slice(0, list.open + 1) + body.slice(list.open + 1 + openCodeEntry.length);
+  };
+  // Without a record, take out only the item: that never removes a key the person wrote.
+  for (const take of added === 'member' ? [member, item] : [item, member]) if (next === null) take();
+  if (next === null) throw new Error(`The SimplySay entry in ${path} was moved or edited. Take ${openCodeEntry} out of "instructions", then run "remove" again.`);
+  if (created && !bom && next === '{}\n') return null;
+  return bom + next;
+}
+const openCode = {
+  found: () => onPath('opencode') || exists(openCodeHome),
+  note: 'Restart OpenCode to load it.',
+  change(action) {
+    if (action === 'remove') {
+      let changed = false;
+      for (const config of openCodeConfigs.filter(exists)) {
+        const { created, added } = fileEntry(config) ?? {};
+        changed = changeHostFile(config, 'remove', text => text === null ? null : removeInstruction(config, text, created, added)) || changed;
+      }
+      changed = ownFile(openCodeRule, rule(), 'remove') || changed;
+      return ownFile(openCodePluginPath, openCodePlugin(), 'remove') || changed;
+    }
+    const present = openCodeConfigs.filter(exists);
+    const config = present[0] ?? openCodeConfigs[0];
+    const text = snapshot(config).text;
+    const reason = present.length > 1 ? `Both ${openCodeConfigs.join(' and ')} exist`
+      : text !== null && !scanJsonc(text.replace(/^\uFEFF/, '')) ? unclearConfig(config) : null;
+    if (reason) {
+      notes.push(`${reason}, so SimplySay stays an OpenCode plugin. OpenCode does not record the plugin text in its chats.`);
+      return ownFile(openCodePluginPath, openCodePlugin(), 'setup');
+    }
+    // The file first, then the entry that names it, then the old plugin goes.
+    let changed = ownFile(openCodeRule, rule(), 'setup');
+    entryAdded = null;
+    changed = changeHostFile(config, 'setup', current => addInstruction(config, current)) || changed;
+    if (entryAdded) fileEntry(config).added = entryAdded;
+    if (text === null) fileEntry(config).created = true;
+    return ownFile(openCodePluginPath, openCodePlugin(), 'remove') || changed;
+  },
+  status() {
+    const listed = openCodeConfigs.some(config => {
+      const scan = scanJsonc((snapshot(config).text ?? '').replace(/^\uFEFF/, ''));
+      return scan?.instructions?.items.some(item => item.value === JSON.parse(openCodeEntry));
+    });
+    if (listed) return snapshot(openCodeRule).text === null ? `${openCodeRule} is missing. Run "setup".` : ownStatus([[openCodeRule, rule()]]);
+    if (exists(openCodePluginPath)) return ownStatus([[openCodePluginPath, openCodePlugin()]]);
+    return exists(openCodeRule) ? `${openCodeRule} is not listed in the OpenCode config. Run "setup".` : missing;
+  },
+};
+
 const hosts = {
   claude: {
     found: () => onPath('claude') || exists(claudeHome),
@@ -842,9 +998,8 @@ const hosts = {
     },
     status: () => ownStatus(cursorFiles),
   },
-  // Creating AGENTS.md here could hide the user's ~/.claude/CLAUDE.md from OpenCode.
-  opencode: ownHost(() => onPath('opencode') || exists(openCodeHome),
-    join(openCodeHome, 'plugins', 'simplysay.js'), openCodePlugin()),
+  // A global AGENTS.md could hide the person's ~/.claude/CLAUDE.md from OpenCode, so setup uses "instructions".
+  opencode: openCode,
   copilot: ownHost(() => onPath('copilot') || exists(copilotHome),
     join(copilotHome, 'instructions', 'simplysay.instructions.md'), rule('applyTo: "**"')),
   devin: ownHost(() => onPath('devin') || exists(join(home, '.devin')) || exists(join(home, '.config', 'devin')),
@@ -1130,7 +1285,7 @@ function runHosts(action, names) {
 }
 // SimplySay files that exist but are not in the receipt, such as files from version 0.2.4 or earlier.
 function untrackedFiles() {
-  const own = [hosts.grok, hosts.opencode, hosts.copilot, hosts.devin, hosts.kiro, hosts.cline].map(host => host.path);
+  const own = [...[hosts.grok, hosts.copilot, hosts.devin, hosts.kiro, hosts.cline].map(host => host.path), openCodeRule, openCodePluginPath];
   const shared = [...codexFiles, join(geminiHome, 'GEMINI.md'), join(home, '.gemini', 'GEMINI.md'), join(ampHome, 'AGENTS.md')];
   const skills = skillRoots.flatMap(({ folder }) => extraSkills.map(name => join(folder, name, 'SKILL.md')));
   return [...new Set([...own, ...cursorFiles.map(([path]) => path), ...skills, ...shared])].filter(path => {

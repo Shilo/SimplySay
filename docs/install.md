@@ -66,7 +66,7 @@ Follow these if a person asked you to set up SimplySay.
 | Antigravity | `antigravity` | Nothing | Same file as Gemini CLI | [From documentation](https://antigravity.google/docs/rules/) |
 | Grok Build CLI | `grok` | Nothing | `~/.grok/rules/simplysay.md` | Tested, 2.0.21 |
 | Cursor and Grok Build Agents Window | `cursor` | Reload the window once | Local plugin in `~/.cursor/plugins/local/simplysay` | [From documentation](https://docs.grok.com/build/agents-window/plugins) |
-| OpenCode | `opencode` | Nothing | `~/.config/opencode/plugins/simplysay.js` | Tested, 2.2.6 |
+| OpenCode | `opencode` | Nothing | `~/.config/opencode/simplysay.md`, named in `instructions` in `opencode.json` or `opencode.jsonc` | Tested, 2.2.6 |
 | GitHub Copilot CLI | `copilot` | Nothing | `~/.copilot/instructions/simplysay.instructions.md` | Tested, 1.0.127 |
 | Copilot sessions in VS Code | `copilot` | Nothing | Same file | [From documentation](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference). VS Code's separate Local agent doesn't read it |
 | Devin Local and CLI | `devin` | Nothing | `~/.devin/rules/simplysay.md` | [From documentation](https://docs.devin.ai/desktop/devin-local/customizations#rule-files) |
@@ -84,7 +84,7 @@ Good to know:
 - It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `GROK_HOME`, `XDG_CONFIG_HOME`, `COPILOT_HOME` and `CLINE_DIR` when they're set.
 - If you start using a Codex `AGENTS.override.md` later, run setup again. Codex then ignores `AGENTS.md`, and `status` reports the text as hidden.
 - Codex gets a block in `AGENTS.md` instead of a plugin hook, because Codex skips a new or changed hook until you review and trust it. See [why, and how the plugin would work](codex-plugin-hook.md).
-- For OpenCode it adds a plugin file, because a new global `AGENTS.md` could hide your `~/.claude/CLAUDE.md`.
+- For OpenCode it adds `~/.config/opencode/simplysay.md` and one entry for it in the `instructions` list of your global config, because a new global `AGENTS.md` could hide your `~/.claude/CLAUDE.md`. OpenCode then records the text in each chat, so `/simplysay-stats` can tell when it was on. Setup edits the config as text, so your comments and layout stay, and `remove` takes out only its entry. If both `opencode.json` and `opencode.jsonc` exist, or setup cannot read the layout, it uses a plugin file (`plugins/simplysay.js`) instead and says so. Restart OpenCode after a change.
 - Claude Code adds the text at startup, after `/clear` and after compaction. Disabling hooks or using a managed policy can stop this.
 - If a project already has a SimplySay block, the agent may receive the text twice there.
 - Subagents and scripted runs can also receive the text on the file routes. The text asks agents to leave reports and structured output alone.
