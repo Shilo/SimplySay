@@ -30,6 +30,17 @@ The GitHub repository uses this 1280 × 640 image. [Download PNG](https://raw.gi
 
 <img src="brand/preview.png" alt="SimplySay logo and app icon with the line Less to read, everything you need." width="640">
 
+## Reading stats badge
+
+<a href="real-use-results.md#how-we-counted">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/shilo-stats-dark.svg">
+    <img src="brand/shilo-stats-light.svg" width="380" alt="Shilo’s SimplySay reading stats. See the linked report for the numbers.">
+  </picture>
+</a>
+
+This badge shows Shilo’s own results. Download an SVG to keep a snapshot, or embed its link to show the latest published badge. [Light SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/shilo-stats-light.svg) · [Dark SVG](https://raw.githubusercontent.com/Shilo/SimplySay/main/docs/brand/shilo-stats-dark.svg)
+
 ## Colors
 
 | Name | Hex | Use |
