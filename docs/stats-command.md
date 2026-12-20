@@ -1,6 +1,6 @@
 # Reading-saved stats command
 
-Status: decided and being built, December 19, 2026. The first draft of this page was an open idea. This version records what was challenged, what research found and what was chosen.
+Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/stats.mjs), Claude Code command: [SKILL.md](../skills/simplysay-stats/SKILL.md), tests: [stats.test.mjs](../tests/stats/stats.test.mjs). The first draft of this page was an open idea. This version records what was challenged, what research found and what was chosen.
 
 ## What it is
 
@@ -106,6 +106,21 @@ Known blind spots, shown in the result's notes when they apply:
 
 - `ccusage` and similar tools read the same Claude Code and Codex JSON-lines logs for token and cost totals. They prove the formats are stable enough to read, and they read only, like this command.
 - `/caveman-stats` reports tokens for the current session, writes a lifetime total to a file, and showed a saving from an assumed baseline. This command does neither.
+
+## Checked on real logs
+
+Run once on the owner's own logs (results not recorded here, by rule):
+
+- `/simplysay:simplysay-stats` ran in Claude Code 2.1.353 on Windows from `--plugin-dir`. The script ran before the model, and the model only repeated the result.
+- About 30 seconds on 8 GB of Claude Code logs. Most of the time is reading the files. A pre-check skips tool results and other rows that cannot hold a reply before parsing them; that cut the time from 78 to 27 seconds.
+- Chats that another agent started (T3 Code delegated tasks and follow-ups) were a large share of all "with" prompts on both hosts. Their replies go to an agent, not a person, so they are now left out, together with host messages such as "[T3 Code: the agent …]" and "Background command …". The saving changed by only a few points, so the estimate is stable, but the counts are now honest.
+- The owner's private report also leaves out the SimplySay repository and temp folders. This command does not, because those are owner-specific.
+
+## Owner's private tracking, compared
+
+- `trial/hook.mjs` logs only the session id and the arm. `report.mjs` keeps per-prompt numbers without text in `turns.json`.
+- `review/turns.jsonl` (about 38 MB) and `review/sessions.json` hold full prompt and reply text, a copy of real chats. That is fine for private analysis, but delete it when the trial analysis is done. The command in this package keeps no copy of anything.
+- `report.mjs` closes a turn on an agent's message but still counts later prompts in a delegated child chat as from the person. This command leaves out the whole chat when its first prompt came from an agent.
 
 ## Tests
 
