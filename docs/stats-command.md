@@ -111,7 +111,7 @@ A chat counts as "with SimplySay" only by evidence in the log, not by date:
 | --- | --- | --- | --- |
 | Claude Code | `~/.claude/projects/<project>/<session>.jsonl` (`CLAUDE_CONFIG_DIR`) | A `SessionStart` hook attachment whose output holds a SimplySay text, or the `/simplysay` skill text in a meta message | `type: "assistant"` rows, `message.content[].type == "text"`, joined by `message.id` |
 | Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (`CODEX_HOME`) | The `# AGENTS.md instructions` user message holds a SimplySay text. Continued threads inherit it from the thread's first file | `response_item` with `payload.type == "message"`, `role: "assistant"` |
-| OpenCode | `~/.local/share/opencode/opencode.db` | None: the plugin does not log its text | Not supported yet, see below |
+| OpenCode | `~/.local/share/opencode/opencode.db` | AGENTS.md text in `instruction_state`; the plugin text is not recorded | Not read yet, see below |
 | Others | | | Not supported yet |
 
 A SimplySay text is found by the first line of every released text (see [versions](versions.md)), plus the first line of the text in this package, so a new release is found without a code change.
@@ -135,11 +135,15 @@ Known blind spots:
   - Up to 32 MB a compressed file is decompressed at once; a larger one goes through a stream, so memory stays bounded.
   - On one real machine with many compressed Codex chats, reading them made the run slower, but it stayed under the 5 s goal. The result moved by about 1 point: a few more prompts with SimplySay, many more baseline prompts, and more automated chats left out (numbers not recorded here, by rule).
 
-### Why not OpenCode yet
+### Other agents: why they are not read yet
 
-- Its history is in SQLite. Reading it needs `node:sqlite` (Node 22.5 or newer), but SimplySay supports Node 18.17.
-- The plugin text is not in the log, so "with" can only be guessed from the plugin file's date. Setup rewrites that file on each update, which moves the date and would count older "with" chats as "without".
-- Decision: say "OpenCode: not supported yet" until OpenCode logs which instructions were used, or a reliable install date exists.
+Checked on December 19, 2026, from each agent's files on one real machine (structure only, no chat text) and the installed packages. A reader needs two things: the prompts and replies with times, and a record of whether SimplySay was on in each chat. Without the second, chats with SimplySay would count as "without" and pull the result toward zero. Each agent below fails the second test, so none is read. The result names them under "No data yet".
+
+- OpenCode (the most local history). Chats are in `~/.local/share/opencode/opencode.db` (SQLite; `session_v2` and `session_message` tables in newer versions, `session`, `message` and `part` in older ones, both present on one machine). Newer versions record each chat's instruction files: `instruction_state` maps sources such as `core/instructions` (AGENTS.md and the `instructions` setting) to texts in `instruction_blob`, so SimplySay in AGENTS.md is visible. But setup installs SimplySay for OpenCode as a plugin that adds its text to the system prompt, and that is not recorded anywhere. Plugin chats would count as "without". Reading SQLite also needs `node:sqlite` (Node 22.5 or newer, still marked experimental), and the schema changed twice in a year. Way forward: if setup added SimplySay through the `instructions` setting (a file path in `opencode.json`) instead of a plugin, OpenCode would record it in each chat, and a reader would work for chats from then on.
+- Cursor. The IDE keeps chats in `state.vscdb` (undocumented SQLite, hundreds of MB). The Cursor CLI keeps `~/.cursor/chats/<hash>/<id>/store.db` (content-addressed blobs, undocumented) and `~/.cursor/projects/<p>/agent-transcripts/*.jsonl` (role and content only, no times). No store records which rules were applied.
+- Gemini CLI. Chats are in `~/.gemini/tmp/<project>/chats/` (JSON and JSON-lines with times), but they hold only messages. GEMINI.md and extension texts are not recorded, so "with" cannot be known.
+- Copilot CLI. Each chat is `~/.copilot/session-state/<id>/events.jsonl` (typed events with times; `system.message` holds the full system prompt, `user.message` and `assistant.message` the turns, `parentAgentTaskId` marks subagent tasks). This is the most promising format, because the system prompt would show the SimplySay instructions file. But the format is not documented, and it could not yet be checked that `~/.copilot/instructions/*.instructions.md` text appears in `system.message`: no such file existed on the machine checked. Revisit when a real chat with the instructions file can be checked.
+- Decision: keep them under "No data yet" until each records whether SimplySay was on.
 
 ## Reading rate
 
