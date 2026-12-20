@@ -147,10 +147,10 @@ Type it when a reply is still too long. The agent says it again, much shorter, i
 /shorter links      focus on the links
 ```
 
-Claude Code gets it with SimplySay. For other agents, run `npx skills add Shilo/SimplySay --skill shorter`. In Codex, type `$shorter`. [Results](docs/shorter.md)
+Setup installs it for every agent. In Codex, type `$shorter`. [Results](docs/shorter.md)
 
 **`/simplysay-stats`**\
-Shows about how much less you read, in words and minutes. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats`. It needs chats from before you installed SimplySay, and at least 5 chats after. Your chats stay on your computer. [How it works](docs/stats-command.md)
+Shows about how much less you read, in words and minutes. Type it in your agent (`$simplysay-stats` in Codex), or run `npx -y github:Shilo/SimplySay stats`. It needs chats from before you installed SimplySay, and at least 5 chats after. Your chats stay on your computer. [How it works](docs/stats-command.md)
 
 ## Is it for you?
 

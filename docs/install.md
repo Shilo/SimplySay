@@ -105,7 +105,24 @@ npx -y github:Shilo/SimplySay setup
 npx -y github:Shilo/SimplySay remove
 ```
 
-Without names, `remove` checks every supported local route. It removes intact SimplySay blocks and files and keeps other instructions. If you edited the text between the markers, it first saves the whole file next to the original as `.simplysay-backup`, then removes the block. If a marker is missing or repeated, it changes nothing and names the file and line to fix. Empty folders and backups can remain. Gemini CLI and Antigravity share one file when Gemini uses its default home, so removing that block affects both. Delete pasted text yourself. If you used the Gemini extension, use `gemini extensions update simplysay` or `gemini extensions uninstall simplysay`.
+Without names, `remove` checks every supported local route. It removes intact SimplySay blocks and files, the skill copies below and the empty folders setup made, and keeps other instructions. If you edited the text between the markers, it first saves the whole file next to the original as `.simplysay-backup`, then removes the block. If a marker is missing or repeated, it changes nothing and names the file and line to fix. Empty folders and backups can remain. Gemini CLI and Antigravity share one file when Gemini uses its default home, so removing that block affects both. Delete pasted text yourself. If you used the Gemini extension, use `gemini extensions update simplysay` or `gemini extensions uninstall simplysay`.
+
+### The on-demand skills: `/shorter` and `/simplysay-stats`
+
+Setup also installs the two on-demand skills. Claude Code gets them from its plugin. Every other agent gets a copy in a skills folder it reads:
+
+| Folder | Read by |
+| --- | --- |
+| `~/.agents/skills` | Codex, Gemini CLI, Copilot, OpenCode, Devin |
+| `~/.cursor/skills` | Cursor |
+| `~/.kiro/skills` | Kiro |
+| `~/.config/agents/skills` | Amp |
+
+- **How to call them:** type `/shorter` or `/simplysay-stats`. In Codex, type `$shorter` or `$simplysay-stats`. Each copy has `agents/openai.yaml`, so Codex runs them only when you type them.
+- **Copies outside Claude Code:** `/shorter` names "the words the person typed after the command" instead of `$ARGUMENTS`, which only Claude Code fills in ([test](shorter.md#focus-line-for-agents-other-than-claude-code)). The `/simplysay-stats` copy asks the agent to run its own `stats.mjs` by full path. Your agent asks before it runs. The script only reads local chat history.
+- **Safety:** each file setup writes ends with a signature, so a later setup or `remove` can tell its own files from yours. If a folder holds a skill with the same name that setup did not write, or a copy you edited, setup and `remove` leave that folder alone, name it and carry on.
+- **Duplicates:** `status` lists same-name skills in other folders, such as `~/.claude/skills` or an OpenCode command file. Your agent may show both. Delete the copy you don't want.
+- **Not yet covered:** Antigravity, Grok and Cline. Their skills folders are not tested. To add the skills by hand, copy `skills/shorter` and `skills/simplysay-stats` from this repository into that agent's skills folder. For stats, change the command in the copied `SKILL.md` to `node "<that folder>/stats.mjs" --format md`.
 
 ## Install an Agent Skill
 
