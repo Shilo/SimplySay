@@ -3,7 +3,7 @@
 // Reads only. Writes nothing, keeps nothing and sends nothing off the computer.
 import { closeSync, createReadStream, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { availableParallelism, cpus, homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import * as zlib from 'node:zlib';
@@ -572,6 +572,9 @@ const tableColumns = (db, table) => { try { return new Set(db.prepare(`select na
 // loaded (instruction_state maps sources such as core/instructions to texts in instruction_blob). A plugin's system
 // text is not recorded, so while a SimplySay plugin may have been installed, recorded texts without the marker do not
 // prove "off". Child sessions (subagents) are left out; a fork is the same chat as its source.
+// Since version 2.4, an assistant step's content parts can live in session_part (one row per part, by ordinal) and the
+// step's own data then has none; both places are read. Chats that exist only in the older tables (session, message,
+// part) record no instructions, so they count only by install times; synthetic and ignored text parts are not read.
 export function readOpenCode({ file, Database, since, list, roots, windows, pluginFile }) {
   const out = { chats: [], notSplit: false, failed: false, found: false };
   if (!Database || !existsSync(file)) return out;
@@ -581,8 +584,13 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
     const sessionCols = tableColumns(db, 'session_v2'), messageCols = tableColumns(db, 'session_message');
     const stateCols = tableColumns(db, 'instruction_state'), blobCols = tableColumns(db, 'instruction_blob');
     const v2 = ['id', 'parent_id', 'directory', 'time_created', 'time_updated'].every(col => sessionCols.has(col)) && ['session_id', 'type', 'seq', 'time_created', 'data'].every(col => messageCols.has(col));
-    if (!v2) { out.notSplit = tableColumns(db, 'session').size > 0; return out; }
+    const oldCols = [tableColumns(db, 'session'), tableColumns(db, 'message'), tableColumns(db, 'part')];
+    const v1 = ['id', 'parent_id', 'directory', 'time_created', 'time_updated'].every(col => oldCols[0].has(col)) &&
+      ['id', 'session_id', 'time_created', 'data'].every(col => oldCols[1].has(col)) && ['message_id', 'data'].every(col => oldCols[2].has(col));
+    if (!v2 && !v1) return out;
     out.found = true;
+    const seen = new Set();
+    if (v2) {
     const recordable = ['session_id', 'initial_values', 'current_values'].every(col => stateCols.has(col)) && ['hash', 'value'].every(col => blobCols.has(col));
     const marked = new Set();
     if (recordable) for (const marker of list) for (const row of db.prepare('select hash from instruction_blob where instr(value, ?) > 0').all(marker)) marked.add(row.hash);
@@ -597,11 +605,19 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
     const sessions = db.prepare(`select id, parent_id, directory, time_created, time_updated${forkOf ? ', fork_session_id' : ''} from session_v2`).all();
     const rootOf = new Map(sessions.map(row => [row.id, row.fork_session_id ?? null]));
     const root = id => { const seen = new Set(); while (rootOf.get(id) && !seen.has(id)) { seen.add(id); id = rootOf.get(id); } return id; };
-    const rows = db.prepare(`select type, seq, time_created at, case when type = 'user' then json_extract(data, '$.text')
-      else (select group_concat(json_extract(c.value, '$.text'), char(10)) from json_each(data, '$.content') c where json_extract(c.value, '$.type') = 'text') end txt,
-      case when type = 'assistant' then (select count(*) from json_each(data, '$.content') c where json_extract(c.value, '$.type') = 'tool') end tools,
-      json_extract(data, '$.model.id') model from session_message where session_id = ? and type in ('user', 'assistant') order by seq`);
+    const parts = ['message_id', 'ordinal', 'type', 'data'].every(col => tableColumns(db, 'session_part').has(col));
+    const inline = kind => kind === 'text'
+      ? `(select group_concat(json_extract(c.value, '$.text'), char(10)) from json_each(m.data, '$.content') c where json_extract(c.value, '$.type') = 'text')`
+      : `(select count(*) from json_each(m.data, '$.content') c where json_extract(c.value, '$.type') = 'tool')`;
+    const stored = kind => kind === 'text'
+      ? `(select group_concat(t, char(10)) from (select json_extract(p.data, '$.text') t from session_part p where p.message_id = m.id and p.type = 'text' order by p.ordinal))`
+      : `(select count(*) from session_part p where p.message_id = m.id and p.type = 'tool')`;
+    const either = kind => parts ? `case when exists (select 1 from session_part p where p.message_id = m.id) then ${stored(kind)} else ${inline(kind)} end` : inline(kind);
+    const rows = db.prepare(`select m.type, m.seq, m.time_created at, case when m.type = 'user' then json_extract(m.data, '$.text') else ${either('text')} end txt,
+      case when m.type = 'assistant' then ${either('tool')} end tools,
+      json_extract(m.data, '$.model.id') model from session_message m where m.session_id = ? and m.type in ('user', 'assistant') order by m.seq`);
     for (const session of sessions) {
+      seen.add(session.id);
       if (session.parent_id || !(session.time_updated >= since)) continue;
       if (session.directory && insideAny(session.directory, roots)) { out.chats.push({ automated: true }); continue; }
       const recorded = states.has(session.id) ? states.get(session.id) : undefined;
@@ -617,6 +633,31 @@ export function readOpenCode({ file, Database, since, list, roots, windows, plug
         }
       }
       out.chats.push({ session: `opencode:${root(session.id)}`, events, decision });
+    }
+    }
+    if (v1) {
+      const rows = db.prepare(`select m.id, m.time_created at, json_extract(m.data, '$.role') role,
+        coalesce(json_extract(m.data, '$.modelID'), json_extract(m.data, '$.model.modelID')) model,
+        (select group_concat(json_extract(p.data, '$.text'), char(10)) from part p where p.message_id = m.id and json_extract(p.data, '$.type') = 'text'
+          and not coalesce(json_extract(p.data, '$.synthetic'), 0) and not coalesce(json_extract(p.data, '$.ignored'), 0)) txt,
+        (select count(*) from part p where p.message_id = m.id and json_extract(p.data, '$.type') = 'tool') tools
+        from message m where m.session_id = ? order by m.time_created, m.id`);
+      for (const session of db.prepare('select id, parent_id, directory, time_created, time_updated from session').all()) {
+        if (seen.has(session.id) || session.parent_id || !(session.time_updated >= since)) continue;
+        if (session.directory && insideAny(session.directory, roots)) { out.chats.push({ automated: true }); continue; }
+        const decision = decideOn({ recorded: undefined, windows, at: session.time_created });
+        if (decision.on === null) { out.notSplit = true; continue; }
+        const events = [];
+        for (const row of rows.iterate(session.id)) {
+          if (row.role === 'user') { const text = String(row.txt ?? ''); events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: row.at }); }
+          else if (row.role === 'assistant') {
+            if (row.model) events.push({ k: 'model', model: row.model });
+            if (row.tools) events.push({ k: 'tool', count: row.tools });
+            events.push({ k: 'reply', id: row.id, words: row.txt ? wordsOf(row.txt) : null });
+          }
+        }
+        out.chats.push({ session: `opencode:${session.id}`, events, decision });
+      }
     }
   } catch { out.failed = true; } finally { db.close(); }
   return out;
@@ -799,7 +840,8 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   // Other agents' stores, and what each needs.
   const configHome = env.XDG_CONFIG_HOME || join(home, '.config');
   const dataHome = env.XDG_DATA_HOME || join(home, '.local', 'share');
-  const openCodeDb = join(dataHome, 'opencode', 'opencode.db');
+  // OPENCODE_DB names another database: a file name in OpenCode's data folder, or a full path.
+  const openCodeDb = env.OPENCODE_DB ? (isAbsolute(env.OPENCODE_DB) ? env.OPENCODE_DB : join(dataHome, 'opencode', env.OPENCODE_DB)) : join(dataHome, 'opencode', 'opencode.db');
   const Database = existsSync(openCodeDb) ? await loadSqlite() : null;
   const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), hasMark });
   const readOthers = () => ({

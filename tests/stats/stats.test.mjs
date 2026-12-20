@@ -1,7 +1,7 @@
 // Checks the stats command on small fake logs written here. It never reads real chats.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import * as zlib from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -767,19 +767,36 @@ function openCodeStore(file, sessions) {
   db.exec(`create table session_v2 (id text primary key, project_id text, parent_id text, fork_session_id text, directory text, time_created integer, time_updated integer);
     create table session_message (id text primary key, session_id text, type text, seq integer, time_created integer, time_updated integer, data text);
     create table instruction_state (session_id text primary key, initial_values text, current_values text);
-    create table instruction_blob (hash text primary key, value text);`);
+    create table instruction_blob (hash text primary key, value text);
+    create table session_part (message_id text, session_id text, ordinal integer, type text, call_id text, time_created integer, time_updated integer, data text);
+    create table session (id text primary key, parent_id text, directory text, time_created integer, time_updated integer);
+    create table message (id text primary key, session_id text, time_created integer, time_updated integer, data text);
+    create table part (id text primary key, message_id text, session_id text, time_created integer, time_updated integer, data text);`);
   db.prepare('insert into instruction_blob values (?, ?)').run('h-on', `# Rules\n\n${MARK} More text.`);
   db.prepare('insert into instruction_blob values (?, ?)').run('h-off', '# Rules\n\nBe nice.');
   let n = 0;
   for (const s of sessions) {
     const t = day + (n++) * 60e3;
+    if (s.old) {
+      db.prepare('insert into session values (?, ?, ?, ?, ?)').run(s.id, null, s.dir ?? '/work', t, t + 1e6);
+      for (let i = 0; i < s.prompts; i++) {
+        db.prepare('insert into message values (?, ?, ?, ?, ?)').run(`${s.id}u${i}`, s.id, t + i * 1000, t, JSON.stringify({ role: 'user' }));
+        db.prepare('insert into part values (?, ?, ?, ?, ?, ?)').run(`${s.id}pu${i}`, `${s.id}u${i}`, s.id, t, t, JSON.stringify({ type: 'text', text: `task ${i}` }));
+        db.prepare('insert into message values (?, ?, ?, ?, ?)').run(`${s.id}a${i}`, s.id, t + i * 1000 + 1, t, JSON.stringify({ role: 'assistant', modelID: 'big-model' }));
+        db.prepare('insert into part values (?, ?, ?, ?, ?, ?)').run(`${s.id}pa${i}`, `${s.id}a${i}`, s.id, t, t, JSON.stringify({ type: 'text', text: words(s.words) }));
+        db.prepare('insert into part values (?, ?, ?, ?, ?, ?)').run(`${s.id}ps${i}`, `${s.id}a${i}`, s.id, t, t, JSON.stringify({ type: 'text', text: words(900), synthetic: true }));
+        db.prepare('insert into part values (?, ?, ?, ?, ?, ?)').run(`${s.id}pt${i}`, `${s.id}a${i}`, s.id, t, t, JSON.stringify({ type: 'tool', tool: 'bash' }));
+      }
+      if (!s.both) continue;
+    }
     db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)').run(s.id, 'p', s.parent ?? null, s.fork ?? null, s.dir ?? '/work', t, t + 1e6);
     if (s.instructions !== undefined) db.prepare('insert into instruction_state values (?, ?, ?)').run(s.id, JSON.stringify({ 'core/environment': 'h-env', ...(s.instructions ? { 'core/instructions': s.instructions } : {}) }), '{}');
     let seq = 0;
     for (let i = 0; i < s.prompts; i++) {
       db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)').run(`${s.id}u${i}`, s.id, 'user', seq++, t + i * 1000, t, JSON.stringify({ time: { created: t + i * 1000 }, text: `task ${i}` }));
-      db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)').run(`${s.id}a${i}`, s.id, 'assistant', seq++, t + i * 1000 + 1, t, JSON.stringify({ model: { id: 'big-model' },
-        content: [{ type: 'reasoning', text: words(500) }, { type: 'tool', name: 'bash' }, { type: 'text', text: words(s.words) }] }));
+      const content = [{ type: 'reasoning', text: words(500) }, { type: 'tool', name: 'bash' }, { type: 'text', text: words(s.words) }];
+      db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)').run(`${s.id}a${i}`, s.id, 'assistant', seq++, t + i * 1000 + 1, t, JSON.stringify({ model: { id: 'big-model' }, content: s.parts ? [] : content }));
+      if (s.parts) content.forEach((item, ordinal) => db.prepare('insert into session_part values (?, ?, ?, ?, ?, ?, ?, ?)').run(`${s.id}a${i}`, s.id, ordinal, item.type, null, t, t, JSON.stringify(item)));
     }
   }
   db.close();
@@ -791,7 +808,9 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     const file = join(b.home, '.local', 'share', 'opencode', 'opencode.db');
     const sessions = [
       ...many(5, i => ({ id: `on${i}`, instructions: 'h-on', prompts: 4, words: 40 })),
-      ...many(6, i => ({ id: `off${i}`, instructions: 'h-off', prompts: 5, words: 100 })),
+      ...many(6, i => ({ id: `off${i}`, instructions: 'h-off', prompts: 5, words: 100, parts: i % 2 === 0 })),
+      { id: 'off0', old: true, prompts: 9, words: 999 }, // also in the newer tables: read once, from there
+      { id: 'v1only', old: true, prompts: 3, words: 70 }, // only in the older tables: no record, so install times only
       { id: 'child', parent: 'on0', instructions: 'h-on', prompts: 3, words: 500 },
       { id: 'temp', dir: join(tmpdir(), 'job'), instructions: 'h-off', prompts: 3, words: 500 },
       { id: 'old', prompts: 3, words: 500 }, // nothing recorded and no install times: unknown
@@ -820,6 +839,16 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     const timed = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], windows: { periods: [{ from: day + 11 * 60e3, to: null }], fresh: true }, pluginFile: join(b.home, 'none') });
     const old = timed.chats.find(chat => chat.session === 'opencode:old');
     assert.deepEqual(old.decision, { on: true, estimated: true });
+    const v1 = timed.chats.find(chat => chat.session === 'opencode:v1only');
+    assert.deepEqual(v1.decision, { on: true, estimated: true });
+    assert.deepEqual(v1.events.filter(e => e.k === 'reply').map(e => e.words.words), [70, 70, 70]); // synthetic parts not read
+    assert.equal(v1.events.filter(e => e.k === 'tool').length, 3);
+    assert.equal(timed.chats.filter(chat => chat.session === 'opencode:off0').length, 1);
+    // OPENCODE_DB: a full path to another database.
+    const moved = join(b.home, 'elsewhere.db');
+    cpSync(file, moved);
+    const viaEnv = await collect({ home: b.home, env: { OPENCODE_DB: moved, XDG_DATA_HOME: join(b.home, 'none') }, now: day + 864e5 * 30, temp: [] });
+    assert.ok(viaEnv.read.includes('OpenCode'));
     assert.equal(timed.notSplit, false);
     // Without the newer tables there is nothing to read.
     rmSync(file);
