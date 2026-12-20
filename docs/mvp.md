@@ -74,6 +74,8 @@ Fresh `held4` + `held5` (18 tasks; 2 runs on Opus, Sonnet and Sol; 1 run on the 
 | Haiku (guard) | 47%, 80.8% | 45%, 76.9% | 45%, 73.1% |
 | DeepSeek Flash (guard) | 32%, 86.1% | 37%, 82.2% | 36%, 87.5% |
 
+On DeepSeek Flash (1 run), the cuts made replies about 12% longer, not shorter: `n6s` about 80 words, `y1` and `y2` about 90.
+
 Both hold on Opus and Sonnet, but both lose 4 to 7 points on Sol with both judges. Round 1 had no Sol, so the cut that hurts Sol is not known. By the rule, neither ships.
 
 `/shorter` `sC` on Sol (2 runs, 7 tasks): 10 words against 13 for `sv8`, but 38% practical facts against 46% (Flash judge: 32% against 39%). It fails, so `sv8` stays.
