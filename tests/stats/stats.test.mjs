@@ -324,7 +324,7 @@ test('A very long line and a large history are handled', async () => {
 test('Odd results read plainly: no Infinity, no "0% less", and nothing to compare', async () => {
   const found = { read: ['Codex'], unsupported: [] };
   const turns = (on, count, read) => many(count, () => turn('Codex', on, read));
-  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^\[█{40}\]\n\nMore reading time \(estimate\)\n\nExtra reading\n- 3 minutes\n\n/);
+  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^\[█{40}\]\n\nMore reading time \(estimate\)\n\nExtra reading\n- 2 minutes\n\n/);
   assert.match(render(found, summarize([...turns(false, 20, 100), ...turns(true, 20, 100)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
   assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 0)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
   const nothing = render(found, summarize(turns(true, 20, 30)));
@@ -483,12 +483,12 @@ test('Template: by agent, sorted, merged after five, "too few prompts yet", and 
   for (const [host, withCount] of agents) turns.push(...many(20, () => turn(host, false, 200)), ...many(withCount, () => turn(host, true, 100)));
   const text = render({ read: ['Claude Code', 'Codex'], unsupported: [] }, summarize(turns), { unicode: true });
   // Five, Six and Seven merge into "Other agents".
-  assert.match(text, /\n- Claude: 50%\n- Codex: 50%\n- A very long agent name: 50%\n- Four: 50%\n- Other agents: 50%\n\nTime saved\n- 1 hour 40 minutes \(estimate\)\n- Enough time to watch 4 episodes of a show\.\n\nPrompts calculated\n/);
+  assert.match(text, /\n- Claude: 50%\n- Codex: 50%\n- A very long agent name: 50%\n- Four: 50%\n- Other agents: 50%\n\nTime saved\n- 1 hour 30 minutes \(estimate\)\n- Enough time to watch 4 episodes of a show\.\n\nPrompts calculated\n/);
   assert.doesNotMatch(text, /All agents/);
   assert.ok(text.split('\n').every(line => [...line].length <= 72), 'every line fits in 72 characters');
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => !['Four', 'Five', 'Six'].includes(t.host))), { unicode: false });
   assert.match(few, /\n- Seven: too few prompts yet(\n|$)/);
-  assert.match(few, /^\[#{20} {20}\]\n\n50% reading time \(estimate\)\n(- [^\n]+\n)+\nTime saved\n- 1 hour 10 minutes \(estimate\)\n- Enough time to watch 3 episodes of a show\.\n\n/);
+  assert.match(few, /^\[#{20} {20}\]\n\n50% reading time \(estimate\)\n(- [^\n]+\n)+\nTime saved\n- 1 hour \(estimate\)\n- Enough time to watch 2 episodes of a show\.\n\n/);
   assert.doesNotMatch(few, /[^\x00-\x7f]/);
   // With one agent, no agent line: the header is that agent's result.
   const one = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => t.host === 'Codex')), { unicode: true });
@@ -505,9 +505,11 @@ test('The time saved: one number at 238 words a minute, to the minute below an h
   assert.equal(duration(0.3), 'less than a minute');
   assert.equal(duration(1.4), '1 minute');
   assert.equal(duration(45.4), '45 minutes');
-  assert.equal(duration(59.6), '1 hour');
-  assert.equal(duration(138), '2 hours 20 minutes');
-  assert.equal(duration(176), '3 hours');
+  assert.equal(duration(59.6), '59 minutes'); // rounded down, so it never claims more
+  assert.equal(duration(138), '2 hours 10 minutes');
+  assert.equal(duration(176), '2 hours 50 minutes');
+  assert.equal(duration(180), '3 hours');
+  assert.equal(duration(109.99999999999), '1 hour 50 minutes'); // floating-point noise at a step is not rounded down
 });
 
 test('Each agent gets its own range, from its own chats; fewer than 5 chats or no spread give only the point', () => {
@@ -697,7 +699,7 @@ test('Sol review 3: raw values decide, the bar from the raw ratio, and the langu
   // A range that crosses zero is no clear change, even when both ends round to 0.
   assert.match(render(found, summary({ withWords: 99.99, withoutWords: 100, percent: 0.01, low: -0.05, high: 0.05 })), /\n\nNo clear change in reading time /);
   // A small clear saving keeps its time, and one decimal shows it.
-  assert.match(render(found, summary({ withWords: 996, withoutWords: 1000, percent: 0.4, low: 0.2, high: 0.6 })), /\n\n99\.6% reading time \(99–100%\)\n\nTime saved\n- 34 minutes\n- Enough time to take a power nap\.\n\n/);
+  assert.match(render(found, summary({ withWords: 996, withoutWords: 1000, percent: 0.4, low: 0.2, high: 0.6 })), /\n\n99\.6% reading time \(99–100%\)\n\nTime saved\n- 33 minutes\n- Enough time to take a power nap\.\n\n/);
   // 1 word against 40: 2.5% remains, which fills 1 of 40 cells.
   assert.match(render(found, summary({ withWords: 1, withoutWords: 40, percent: 97.5, low: 97, high: 98 })), /^\[█ {39}\]\n\n3% reading time /);
   // Unmatched replies in Chinese do not hide the time for a matched sample in English.
@@ -1925,9 +1927,24 @@ test('Time saved: the comparison at every step and on each side of every boundar
   // Apollo 11 (NASA): launch 16 Jul 1969 13:32 UTC, landing 20 Jul 20:17 UTC, splashdown 24 Jul 16:50 UTC.
   assert.equal(TIME_SCALE.moon, (Date.UTC(1969, 6, 20, 20, 17) - Date.UTC(1969, 6, 16, 13, 32)) / 60e3);
   assert.equal(TIME_SCALE.moonAndBack, (Date.UTC(1969, 6, 24, 16, 50) - Date.UTC(1969, 6, 16, 13, 32)) / 60e3);
-  // The line uses the unrounded minutes; the time shown is rounded: 104.6 minutes shows "1 hour 40 minutes" with 4 episodes.
-  assert.equal(duration(104.6), '1 hour 40 minutes');
-  assert.equal(timeComparison(104.6), 'Enough time to watch 4 episodes of a show.');
-  assert.equal(duration(4.6), '5 minutes');
-  assert.equal(timeComparison(4.6), null);
+  // In the output, the line uses the time as shown (rounded down), so the two always agree and neither claims more.
+  const found = { read: ['Codex'], unsupported: [] };
+  const section = minutes => {
+    const percent = 100 * minutes / (100 + minutes);
+    const summary = { total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50 }],
+      overall: { count: READING_RATE, sessions: 10, withoutCount: 50, withWords: 100, withoutWords: 100 + minutes, percent, low: percent - 1, high: percent + 1 } };
+    return render(found, summary, { unicode: true }).match(/\nTime saved\n((?:- [^\n]+\n?)+)/)?.[1].trim();
+  };
+  assert.equal(section(4.9), '- 4 minutes');
+  assert.equal(section(5), '- 5 minutes\n- Enough time to brew a cup of tea.');
+  assert.equal(section(104.9), '- 1 hour 40 minutes\n- Enough time to watch 4 episodes of a show.');
+  assert.equal(section(109.9), '- 1 hour 40 minutes\n- Enough time to watch 4 episodes of a show.'); // shown as 100 minutes
+  assert.equal(section(110), '- 1 hour 50 minutes\n- Enough time to watch a movie.');
+  assert.equal(section(419), '- 6 hours 50 minutes\n- Enough time to watch 3 movies.');
+  assert.equal(section(420), '- 7 hours\n- Enough time to watch 4 movies.');
+  assert.equal(section(479), '- 7 hours 50 minutes\n- Enough time to watch 4 movies.');
+  assert.equal(section(480), "- 8 hours\n- Enough time for a full night's sleep.");
+  assert.equal(section(6164), '- 102 hours 40 minutes\n- Enough time for 12 full nights of sleep.');
+  assert.equal(section(6165), '- 102 hours 40 minutes\n- Enough time for 12 full nights of sleep.'); // 6165 shows as 6160
+  assert.equal(section(6170), '- 102 hours 50 minutes\n- Enough time to fly to the Moon, like Apollo 11.');
 });

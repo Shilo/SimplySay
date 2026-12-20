@@ -1892,12 +1892,19 @@ export function timeComparison(minutes) {
   if (trips < 1) return 'Enough time to fly to the Moon, like Apollo 11.';
   return `Enough time to fly to the Moon and back${trips > 1 ? ` ${trips} times` : ''}, like Apollo 11.`;
 }
+// The time as shown, rounded down so it never claims more: whole minutes below an hour, steps of 10 minutes above.
+// The comparison line uses this value too, so the two always agree. (The tiny allowance keeps 105 computed as
+// 104.99999 at 105.)
+export function shownMinutes(minutes) {
+  const m = minutes + 1e-9;
+  return m < 60 ? Math.floor(m) : Math.floor(m / 10) * 10;
+}
 export function duration(minutes) {
-  if (Math.round(minutes) < 1) return 'less than a minute';
-  if (Math.round(minutes) < 60) return plural(minutes, 'minute');
-  const rounded = Math.round(minutes / 10) * 10;
-  const hours = Math.floor(rounded / 60);
-  const rest = rounded % 60;
+  const shown = shownMinutes(minutes);
+  if (!(shown >= 1)) return 'less than a minute';
+  if (shown < 60) return plural(shown, 'minute');
+  const hours = Math.floor(shown / 60);
+  const rest = shown % 60;
   return plural(hours, 'hour') + (rest ? ' ' + plural(rest, 'minute') : '');
 }
 export const unicodeOutput = (env = process.env, platform = process.platform) => {
@@ -1998,14 +2005,14 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     const lines = [bold(head) + headBracket];
     // The time saved (or the extra reading), read at 238 words a minute (see the docs), in its own section after the
     // agents. None when the change is unclear, or for chats mostly in Chinese, Japanese or Thai, because the reading
-    // rate is for English. The comparison line uses the unrounded minutes.
+    // rate is for English. The comparison line uses the time as shown (rounded down).
     const saved = (withoutWords - withWords) * count;
     const minutes = Math.abs(saved) / READING_RATE;
     const time = duration(minutes);
     const english = summary.cjkShare < 0.5;
     let timeBlock = null;
     if (clear && english && saving) {
-      const fun = timeComparison(minutes);
+      const fun = timeComparison(shownMinutes(minutes));
       timeBlock = [bold('Time saved'), `${bold(time)}${bracket(overall, false) ? '' : ' (estimate)'}`, ...(fun ? [fun] : [])];
     } else if (clear && english && saved < 0 && remaining > 100) timeBlock = [bold('Extra reading'), bold(time)]; // never under "Time saved", which would read as a saving
     // One line per agent with 2 or more agents, most prompts with SimplySay first, at most 5 (the rest merge into
