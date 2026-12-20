@@ -891,7 +891,7 @@ test('OpenCode: recorded instruction texts split the chats; subagents, temp fold
     assert.deepEqual(byId('on0'), { on: true });
     // Setup 0.2.12 records SimplySay as <config>/opencode/simplysay.md: the path alone shows it.
     const paths = join(b.home, 'paths.db');
-    openCodeStore(paths, [{ id: 'win', instructions: 'h-path-win', prompts: 1, words: 5 }, { id: 'posix', instructions: 'h-path-posix', prompts: 1, words: 5 }, { id: 'near', instructions: 'h-path-near', prompts: 1, words: 5 }, { id: 'other', instructions: 'h-path-other', prompts: 1, words: 5 }], ocDay);
+    openCodeStore(paths, [{ id: 'win', instructions: 'h-path-win', prompts: 5, words: 5 }, { id: 'posix', instructions: 'h-path-posix', prompts: 5, words: 5 }, { id: 'near', instructions: 'h-path-near', prompts: 1, words: 5 }, { id: 'other', instructions: 'h-path-other', prompts: 1, words: 5 }], ocDay);
     // Only the exact path in this person's config folder counts; a chat before the first recorded one with SimplySay is unknown.
     const byPath = configHome => Object.fromEntries(readOpenCode({ file: paths, Database, since: -Infinity, list: [MARK], roots: [], configHome }).chats.map(chat => [chat.session.slice(9), chat.decision.on]));
     assert.deepEqual(byPath('/home/pat/.config'), { posix: true, near: false, other: false });
@@ -1903,7 +1903,7 @@ test('Review 5 (Opus): Grok forks count copied prompts once; a missing OpenCode 
 
     // O3. A hash without its instruction_blob row may have held SimplySay: unknown, not off.
     const file = join(b.home, 'oc', 'opencode.db');
-    openCodeStore(file, [{ id: 'on', instructions: 'h-on', prompts: 1, words: 10 }, { id: 'off', instructions: 'h-off', prompts: 1, words: 10 }, { id: 'gone', instructions: 'h-missing', prompts: 1, words: 10 }]);
+    openCodeStore(file, [{ id: 'on', instructions: 'h-on', prompts: 5, words: 10 }, { id: 'off', instructions: 'h-off', prompts: 1, words: 10 }, { id: 'gone', instructions: 'h-missing', prompts: 1, words: 10 }]);
     const oc = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: join(b.home, '.config') });
     assert.deepEqual(oc.chats.map(c => [c.session, c.decision.on]).sort(), [['opencode:off', false], ['opencode:on', true]]);
     assert.equal(oc.notSplit, true);
@@ -2541,4 +2541,23 @@ test('Cursor: a deleted chat (a composerData row with no value) is skipped quiet
   } finally { b.done(); }
   const text = render({ read: ['OpenCode'], unsupported: [], walUnread: ['OpenCode'] }, summarize([]), { unicode: true, format: 'md' });
   assert.match(text, /\n- \*OpenCode: the newest chats are not saved to disk yet, so they are not counted\*$/);
+});
+
+test('OpenCode: chats without SimplySay are read only for a group with 5 or more prompts with it', { skip: !Database && 'needs Node 22.15 or later' }, () => {
+  const b = box();
+  try {
+    const read = prompts => {
+      const file = join(b.home, `oc${prompts}.db`);
+      openCodeStore(file, [{ id: 'on', instructions: 'h-on', prompts, words: 40 }, ...many(40, i => ({ id: `off${i}`, instructions: 'h-off', prompts: 1, words: 100 }))], ocDay);
+      return readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: b.home });
+    };
+    // 4 prompts with SimplySay: no group can be compared, so no chat without it is read.
+    assert.deepEqual(read(4).chats.map(chat => chat.session), ['opencode:on']);
+    // 5 prompts: the group is compared, and its baseline is read.
+    const five = read(5);
+    assert.equal(five.chats.length, 41);
+    const turns = [];
+    for (const chat of five.chats) replayEvents('OpenCode', chat.events, -Infinity, turns, chat.session, chat.decision, chat.client);
+    assert.deepEqual([turns.filter(turn => turn.on).length, turns.filter(turn => !turn.on).length], [5, 40]);
+  } finally { b.done(); }
 });

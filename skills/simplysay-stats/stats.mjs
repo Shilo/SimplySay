@@ -693,7 +693,7 @@ export function decideOn({ recorded, windows, at, recordedMayMiss = false }) {
 // skipped: chats or files of this agent that could not be read; problem: why the whole store could not be read.
 const newResult = () => ({ chats: [], notSplit: false, skipped: 0, found: false, problem: null });
 const dbProblem = error => /locked|busy/i.test(String(error?.message ?? error)) ? 'database locked' : 'database unreadable';
-export function settle(out, candidates, windows, latest = Infinity) {
+export function settle(out, candidates, windows, latest = Infinity, { onlyCompared = false } = {}) {
   const firstOn = candidates.reduce((low, chat) => chat.recorded === true ? Math.min(low, chat.at) : low, Infinity);
   const decided = [];
   for (const chat of candidates) {
@@ -729,11 +729,16 @@ export function settle(out, candidates, windows, latest = Infinity) {
   for (const item of decided) {
     if (item.automated || !item.decision.on || !load(item)) continue;
     for (const turn of replay(item)) {
-      const group = groups.get(key(turn)) ?? { first: Infinity, newer: 0, window: 0, older: [] };
-      group.first = Math.min(group.first, Number.isFinite(turn.at) && turn.at <= latest ? turn.at : Infinity);
+      const group = groups.get(key(turn)) ?? { first: Infinity, on: 0, newer: 0, window: 0, older: [] };
+      if (Number.isFinite(turn.at) && turn.at <= latest) { group.first = Math.min(group.first, turn.at); group.on++; }
       groups.set(key(turn), group);
     }
   }
+  // Only a group with 5 or more prompts with SimplySay is compared (MIN_GROUP_WITH), and the "already changing" check
+  // uses only compared groups, so the others need no baseline. A reader with a large store (OpenCode) asks for this
+  // (onlyCompared): with no such group, no chat without SimplySay is read at all. The result is the same; only the
+  // counts of chats without SimplySay that no group uses are left out.
+  if (onlyCompared) for (const [name, group] of groups) if (group.on < MIN_GROUP_WITH) groups.delete(name);
   // Chats without SimplySay: every chat that may hold a turn inside a group's 30-day baseline window, or the 30 days
   // before it that the "already changing" check compares with, is read. Older ones are read newest last change first,
   // only while a group still lacks, among turns newer than every unread chat: 30 baseline turns (the baseline tops up
@@ -1019,7 +1024,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
           } });
       }
     }
-    settle(out, candidates, windows, latest);
+    settle(out, candidates, windows, latest, { onlyCompared: true });
   } catch (error) { debug(file, error); out.problem = dbProblem(error); } finally { db.close(); }
   return out;
 }
