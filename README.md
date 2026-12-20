@@ -121,22 +121,22 @@ It comes with the Claude Code plugin that setup installs. For Codex or other age
 
 ## How it compares
 
-Six instructions ran on 18 invented tool-heavy tasks. In each task the agent read files and then answered a person in 1 to 3 turns. The table gives the average for Claude Opus 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol, with 2 runs each. A Claude Opus judge graded the replies without seeing the names.
+The average for Claude Opus 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol, with 2 runs each, on 18 invented tool-heavy tasks. A Claude Opus judge graded the replies without seeing the names. **Bold** marks the best result, or a tie for the best.
 
-| Instructions | Words to read, against none | Practical facts kept | Clear on first read (1 to 5) | Wrong claims per task |
+| Instructions | Words to read<br>(none = 100%) | Practical facts<br>kept | Clear on first read<br>(1 to 5) | Wrong claims<br>per task |
 | --- | ---: | ---: | ---: | ---: |
-| None | 100% | 84% | 4.0 | 0.38 |
+| [TLDR](https://github.com/0p9b/TLDR) | **41%** | 67% | **4.5** | 0.49 |
+| **SimplySay** | 46% | **83%** | **4.5** | **0.29** |
+| [concise-mode](https://github.com/YahyaZekry/agent-skills) | 57% | 75% | **4.5** | 0.42 |
 | "Be brief." | 72% | 77% | 4.2 | 0.52 |
 | [Caveman](https://github.com/JuliusBrussee/caveman) | 76% | 77% | 4.1 | 0.56 |
-| [concise-mode](https://github.com/YahyaZekry/agent-skills) | 57% | 75% | 4.5 | 0.42 |
-| [TLDR](https://github.com/0p9b/TLDR) | **41%** | 67% | 4.5 | 0.49 |
-| **SimplySay** | 46% | **83%** | 4.5 | **0.29** |
+| None | 100% | **84%** | 4.0 | 0.38 |
 
-Practical facts are what you must do, decide or watch for: actions, deadlines, risks, failures and exact commands.
+Practical facts are what you must do, decide or watch for: actions, deadlines, risks, failures and exact commands. A gap of 1 point is within noise.
 
-- **TLDR is shorter**, by about 5 points, but it drops about 16 points of practical facts.
-- **concise-mode and TLDR read as clearly** as SimplySay. The gaps are within noise.
-- **No instructions keep the most facts on Claude Opus** (95% against 92%). On GPT Sol, Caveman keeps as many as SimplySay, with more words.
+- TLDR is 5 points shorter than SimplySay, but it keeps 16 points fewer practical facts.
+- concise-mode and TLDR are as clear as SimplySay.
+- On Claude Opus alone, no instructions keep more facts (95% against 92%). On GPT Sol alone, Caveman keeps as many facts as SimplySay, with more words.
 
 A second judge, DeepSeek V4.1 Flash, gave the same result: SimplySay and no instructions kept 85% of practical facts, and the rivals kept 68% to 79%. [Results for each model, and the old chat test](docs/rival-comparison.md)
 
