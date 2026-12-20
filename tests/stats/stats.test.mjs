@@ -196,7 +196,7 @@ test('Messages for no history, no SimplySay chats, nothing to compare and more r
     assert.doesNotMatch(nothing, /saved|%/);
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 30, 20));
     const more = await report(b.home);
-    assert.match(more, /^\[█{40}\]\n\n200% reading time \(estimate\)\n\nExtra reading\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/); // the bar is capped at full
+    assert.match(more, /^\[█{40}\]\n\n200% reading time \(estimate\)\n\nTime lost\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/); // the bar is capped at full
     assert.doesNotMatch(more, /saved/);
   } finally { b.done(); }
 });
@@ -325,7 +325,7 @@ test('A very long line and a large history are handled', async () => {
 test('Odd results read plainly: no Infinity, no "0% less", and nothing to compare', async () => {
   const found = { read: ['Codex'], unsupported: [] };
   const turns = (on, count, read) => many(count, () => turn('Codex', on, read));
-  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^\[█{40}\]\n\nMore reading time \(estimate\)\n\nExtra reading\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/);
+  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^\[█{40}\]\n\nMore reading time \(estimate\)\n\nTime lost\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/);
   assert.match(render(found, summarize([...turns(false, 20, 100), ...turns(true, 20, 100)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
   assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 0)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
   const nothing = render(found, summarize(turns(true, 20, 30)));
@@ -2199,4 +2199,26 @@ test('Review 8 (Opus): a shared GEMINI.md keeps a removed agent unknown; bounds 
   const summary = { total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50 }],
     overall: { count: 2000, sessions: 10, withoutCount: 50, withWords: 99, withoutWords: 100, percent: 1, low: 0.04, high: 2 } };
   assert.match(render({ read: ['Codex'] }, summary, { unicode: true }), /\n\n99% reading time \(98–99\.9%\)/);
+});
+
+test('More reading: the true percent over 100 with its range, a full bar, and a Time lost section', () => {
+  const found = { read: ['Codex'], unsupported: [] };
+  // 20 prompts, 238 words more each: 4,760 more words, 20 minutes.
+  const summary = overall => ({ total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50, count: 20 }], overall: { count: 20, sessions: 10, withoutCount: 50, ...overall } });
+  const text = render(found, summary({ withWords: 2221.6667, withoutWords: 1983.6667, percent: -12, low: -21, high: -4 }), { format: 'md', unicode: true });
+  assert.equal(text, [
+    '```', `[${'█'.repeat(40)}]`, '```', '',
+    '**112% reading time** (104–121%)',
+    '',
+    '**Time lost**',
+    '- **20 minutes**',
+    '- **4,760** more words',
+    '',
+    '**Prompts calculated**',
+    '- With SimplySay: **20**',
+    '- Without SimplySay: **50**',
+  ].join('\n'));
+  // Bounds just over 100 follow the 100.1 rule; with no range, the time line says (estimate).
+  assert.match(render(found, summary({ withWords: 101, withoutWords: 100, percent: -0.5, low: -1, high: -0.04 }), { unicode: true }), /\n\n101% reading time \(100\.1–101%\)\n/);
+  assert.match(render(found, summary({ withWords: 2221.6667, withoutWords: 1983.6667, percent: -12, low: null, high: null }), { unicode: true }), /\nTime lost\n- 20 minutes \(estimate\)\n- 4,760 more words\n/);
 });

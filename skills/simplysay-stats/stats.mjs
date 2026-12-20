@@ -2148,8 +2148,8 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     if (clear && saving) {
       const fun = english ? timeComparison(shownMinutes(minutes)) : null;
       timeBlock = [bold('Time saved'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(false) && (english ? wordsLine(false) : wordsLine(false) + estimate), ...(fun ? [fun] : [])].filter(Boolean);
-    } else if (clear && saved < 0 && remaining > 100) { // never under "Time saved", which would read as a saving
-      timeBlock = [bold('Extra reading'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(true) && (english ? wordsLine(true) : wordsLine(true) + estimate)].filter(Boolean);
+    } else if (clear && saved < 0 && remaining > 100) { // the opposite of "Time saved"
+      timeBlock = [bold('Time lost'), ...(english ? [`${bold(time)}${estimate}`] : []), wordsLine(true) && (english ? wordsLine(true) : wordsLine(true) + estimate)].filter(Boolean);
     }
     if (timeBlock?.length === 1) timeBlock = null; // nothing to show under the title
     // One line per agent with 2 or more agents, most prompts with SimplySay first, at most 5 (the rest merge into
