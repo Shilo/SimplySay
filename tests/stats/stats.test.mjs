@@ -289,6 +289,21 @@ test('Claude Code: chats in a project whose CLAUDE.md holds SimplySay are left o
   } finally { b.done(); }
 });
 
+test('Codex: a continued thread inherits only from files that started before it, never from itself or later files', async () => {
+  const b = box();
+  try {
+    const file = time => ['.codex', 'sessions', '2026', '12', '01', `rollout-2026-12-01T${time}-${ids[0]}.jsonl`];
+    const base = { history_base: { thread_id: ids[0], end_ordinal_exclusive: 3 } };
+    b.write(file('10-00-00'), [xMeta(), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', 'first'), xMessage('assistant', 'a')]);
+    // The continuation turns SimplySay on in its own later instructions message: its earlier prompt stays off.
+    b.write(file('11-00-00'), [xMeta(base), xContext('gpt-6.2-sol'), xAgents(false), xMessage('user', 'before'), xMessage('assistant', 'b'), xAgents(true), xMessage('user', 'after'), xMessage('assistant', 'c')]);
+    // A later file of the same thread with SimplySay does not change the files before it.
+    b.write(file('12-00-00'), [xMeta(base), xContext('gpt-6.2-sol'), xAgents(true), xMessage('user', 'later'), xMessage('assistant', 'd')]);
+    const turns = (await run(b.home)).turns.sort((x, y) => x.at - y.at);
+    assert.deepEqual(turns.map(turn => turn.on), [false, false, true, true]);
+  } finally { b.done(); }
+});
+
 test('Codex: a model switch does not relabel the earlier reply', async () => {
   const b = box();
   try {

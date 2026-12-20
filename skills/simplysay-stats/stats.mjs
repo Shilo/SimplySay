@@ -405,6 +405,8 @@ function replayClaude({ cwd, events }, since, turns, seen, openTurns, hiddenIn, 
   if (hiddenIn(cwd)) for (let i = first; i < turns.length; i++) if (!turns[i].on) turns[i].on = null;
 }
 
+// The start time in a Codex file name (rollout-2026-12-12T13-38-00-<id>.jsonl), comparable as text; null without one.
+const startedAt = file => (file && basename(file).match(/^rollout-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})/)?.[1]) ?? null;
 const threadId = file => basename(file).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0];
 // Instructions Codex sends as a user message, in the exact shape Codex writes: a content part "# AGENTS.md instructions"
 // (newer versions add " for <folder>") then the files inside <INSTRUCTIONS>...</INSTRUCTIONS>, often followed by an
@@ -1848,15 +1850,20 @@ export async function collect({ home = homedir(), env = process.env, days, now =
       if (!threadResults.has(id)) threadResults.set(id, (threadFiles.get(id) ?? []).map(file => extracted.get(file) ?? extractOneSync('codex', file, list, roots)));
       return threadResults.get(id);
     };
-    // A fork of a fork inherits through every base thread. Cycles count as not marked.
-    const markedThread = id => {
+    // A fork of a fork inherits through every base thread. Cycles count as not marked. Only other files that started no
+    // later than the continuing file count (Codex names each file by its start time): the file itself, or a later file
+    // of the same thread, that turned SimplySay on says nothing about the prompts before that. A file without a start
+    // time in its name still counts.
+    const markedThread = (id, before = null, self = null) => {
       if (!id) return false;
-      if (!threadOn.has(id)) {
-        threadOn.set(id, false);
-        const found = resultsOf(id);
-        threadOn.set(id, found.some(result => result.marked) || found.some(result => result.base && result.base !== id && markedThread(result.base)));
+      const key = `${id}|${before}|${self}`;
+      if (!threadOn.has(key)) {
+        threadOn.set(key, false);
+        const files = threadFiles.get(id) ?? [];
+        const found = resultsOf(id).map((result, i) => [result, startedAt(files[i]), files[i]]).filter(([, start, file]) => file !== self && (before === null || start === null || start <= before));
+        threadOn.set(key, found.some(([result]) => result.marked) || found.some(([result, start]) => result.base && result.base !== id && markedThread(result.base, start ?? before)));
       }
-      return threadOn.get(id);
+      return threadOn.get(key);
     };
     // The first thread of a chain of continued or forked threads. They are one chat, so the range resamples them together.
     const rootThread = (id, visited = new Set()) => {
@@ -1879,7 +1886,8 @@ export async function collect({ home = homedir(), env = process.env, days, now =
         else {
           const thread = threadId(job.file);
           const root = rootThread(thread ?? result.base) ?? result.base;
-          replayCodex(result, since, turns, () => markedThread(thread) || markedThread(result.base), root ? `codex:${root}` : index);
+          const start = startedAt(job.file);
+          replayCodex(result, since, turns, () => markedThread(thread, start, job.file) || markedThread(result.base, start, job.file), root ? `codex:${root}` : index);
         }
       } catch (error) { debug(job.file, error); turns.length = before; failed++; failedBy[job.host]++; }
     });

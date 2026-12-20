@@ -343,7 +343,7 @@ Fixed:
 - A resumed Claude Code file that repeats a prompt and adds the rest of the answer now adds those replies to the same turn. Before, they were lost, depending on file order.
 - Reply text is counted while the file is read, so only word counts and the first 2,000 characters of each prompt stay in memory. A line is judged from its first 4 KB, and a huge tool output on one line is passed over without being kept.
 - A file that cannot be read is counted and named in the result, the same way with or without worker threads. If a worker stops, the remaining files are read in the main thread.
-- Codex: only a `subagent` source is left out as a subagent; other object sources such as `custom` count. A source of `exec` is automated. A fork of a fork inherits SimplySay through every base thread.
+- Codex: only a `subagent` source is left out as a subagent; other object sources such as `custom` count. A source of `exec` is automated. A fork of a fork inherits SimplySay through every base thread. A continued file inherits only from other files of its threads that started no later than it (by the start time in the file name): a file that turns SimplySay on partway, or a later file of the same thread, never puts the prompts before that on the "with" side.
 - The repeated-prompt filter is gone. The automated-chat check finds scripts, and the filter dropped questions a person asks every week. On one real history it changed the result by under 1 point.
 - `~~~` code blocks are code too. More agents are named as not read (Copilot, Grok, Cline, Amp). The footer says no chat text was sent, because in Claude Code the result itself goes to the model.
 - Tests pass on Node 18.17 (the oldest supported version), including the worker threads.
