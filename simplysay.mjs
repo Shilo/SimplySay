@@ -268,16 +268,20 @@ function localTime(date = new Date()) {
   const zone = `${offset < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}${zone}`;
 }
-// Setup opens a period once and keeps it on later runs. Remove closes it.
-function markInstall(host, action) {
+// Setup opens a period once and keeps it on later runs. Remove closes it. "fresh" marks a first period where
+// setup found no SimplySay for that host before, so chats before it were without SimplySay. Without it, the
+// time before is unknown, for example after a hand install or a version before 0.2.11.
+function markInstall(host, action, fresh) {
   const periods = receipt.installs[host] ??= [];
   const open = periods.at(-1)?.removed === null ? periods.at(-1) : null;
-  if (action === 'setup' && !open) periods.push({ enabled: localTime(), removed: null });
+  if (action === 'setup' && !open) periods.push({ enabled: localTime(), removed: null, ...(fresh && !periods.length ? { fresh: true } : {}) });
   if (action === 'remove' && open) open.removed = localTime();
   if (!periods.length) delete receipt.installs[host];
 }
 let receipt = emptyReceipt();
 let currentHost = null;
+let claudeFresh = false;
+let setupFresh = false;
 let hostMode = false;
 const strings = list => Array.isArray(list) && list.every(item => typeof item === 'string');
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -312,7 +316,8 @@ function loadReceipt() {
       !Object.values(data.users).every(strings) ||
       !Object.values(data.claude).every(item => object(item) && typeof item.marketplace === 'boolean' && typeof item.plugin === 'boolean') ||
       !object(data.installs ?? {}) || !Object.values(data.installs ?? {}).every(periods => Array.isArray(periods) && periods.every(period =>
-        object(period) && typeof period.enabled === 'string' && (typeof period.removed === 'string' || period.removed === null)))) {
+        object(period) && typeof period.enabled === 'string' && (typeof period.removed === 'string' || period.removed === null) &&
+        (period.fresh === undefined || typeof period.fresh === 'boolean')))) {
     throw bad();
   }
   receipt = { version: 2, files: data.files, dirs: data.dirs, users: data.users, claude: data.claude, installs: data.installs ?? {} };
@@ -864,6 +869,7 @@ const hosts = {
       if (action === 'setup') {
         // Recorded before the command runs, so a command that fails halfway still counts as setup's.
         if (!market) {
+          claudeFresh = true;
           Object.assign(own, { marketplace: true, plugin: true });
           save();
           flush();
@@ -871,6 +877,7 @@ const hosts = {
           return true;
         }
         if (!installed()) {
+          claudeFresh = true;
           own.plugin = true;
           save();
           flush();
@@ -1307,7 +1314,20 @@ function runAll(action, names) {
       if (action === 'status') {
         result = host.status();
         if (result === missing && absent) result = null;
-      } else result = action === 'setup' && absent ? null : host.change(action);
+      } else if (action === 'setup' && absent) result = null;
+      else {
+        // Fresh only if nothing of SimplySay was there for this host before this run.
+        claudeFresh = false;
+        let fresh = false;
+        if (action === 'setup' && !receipt.installs[name] && !receipt.files.some(item => item.hosts.includes(name))) {
+          try {
+            fresh = name === 'claude' || host.status() === missing;
+          } catch {}
+        }
+        result = host.change(action);
+        if (name === 'claude') fresh &&= claudeFresh;
+        setupFresh = fresh;
+      }
       if (result === null) status = 'skipped, not found';
       else if (typeof result === 'string') {
         status = `needs an action. ${result}`;
@@ -1316,7 +1336,7 @@ function runAll(action, names) {
       else if (result.note) status = `done. ${result.note}`;
       else if (!result) status = action === 'setup' ? 'done, already up to date' : 'done, nothing to remove';
       else status = host.note ? `done. ${host.note}` : 'done';
-      if (action !== 'status' && result !== null && typeof result !== 'string') markInstall(name, action);
+      if (action !== 'status' && result !== null && typeof result !== 'string') markInstall(name, action, setupFresh);
     } catch (error) {
       status = `needs an action. ${error.message}`;
       process.exitCode = 1;

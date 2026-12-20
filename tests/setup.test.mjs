@@ -523,11 +523,31 @@ test('the receipt keeps when setup turned SimplySay on and off for each host', t
   box.run('setup', 'codex');
   assert.equal(installs().codex.length, 2);
   assert.equal(installs().codex[1].removed, null);
+  // The first setup found nothing for these hosts, so their first period is fresh. A second period never is.
+  assert.equal(first.fresh, true);
+  assert.equal(installs().codex[1].fresh, undefined);
   // Hosts that setup skipped or could not set up get no time.
   assert.equal(installs().grok, undefined);
   // When nothing is left, remove deletes the receipt with its history.
   box.run('remove');
   assert.deepEqual(readdirSync(box.home), []);
+});
+
+test('a first install period is fresh only if setup found no SimplySay for that host', t => {
+  const box = isolatedHome(t);
+  const installs = () => JSON.parse(box.read(receiptFile)).installs;
+  // Upgrade: SimplySay was there from a version before 0.2.11, which kept no receipt.
+  box.run('setup', 'codex', 'grok');
+  rmSync(box.path(receiptFile));
+  box.run('setup', 'codex', 'grok');
+  assert.equal(installs().codex[0].fresh, undefined);
+  assert.equal(installs().grok[0].fresh, undefined);
+  box.run('remove');
+  // A block the person added by hand.
+  box.write(configure(null, 'enable'), '.codex/AGENTS.md');
+  box.run('setup', 'codex', 'copilot');
+  assert.equal(installs().codex[0].fresh, undefined);
+  assert.equal(installs().copilot[0].fresh, true);
 });
 
 test('the shared skills folder stays until the last host that uses it is removed', t => {
@@ -1013,6 +1033,7 @@ test('Claude Code setup and removal use only its plugin commands', t => {
   }
   fake('[]');
   assert.match(box.run('setup').stdout, /^claude: done$/m);
+  assert.equal(JSON.parse(box.read(receiptFile)).installs.claude[0].fresh, true);
   assert.deepEqual(calls(), ['plugin marketplace list --json',
     'plugin install simplysay --marketplace Shilo/SimplySay --scope user']);
   fake('[{"name":"other"}]');
