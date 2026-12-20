@@ -479,56 +479,128 @@ export function duration(minutes) {
 }
 const date = ms => new Date(ms).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
-export function render({ read, unsupported, hidden = 0, days, automated = 0, failed = 0 }, summary) {
-  const out = [];
-  const notes = [];
-  if (failed) notes.push(`${plural(failed, 'chat file')} could not be read and ${failed === 1 ? 'is' : 'are'} not counted.`);
-  if (automated) notes.push(`${plural(automated, 'automated chat')} left out: script, SDK and test runs, and chats in temp folders.`);
-  if (hidden) notes.push(`${plural(hidden, 'Claude Code prompt')} left out: SimplySay is in a CLAUDE.md file there, and Claude Code does not log that file, so they cannot count as with or without.`);
-  if (unsupported.length) notes.push(`Not read: ${unsupported.join(', ')}. ${unsupported.length === 1 ? 'This agent is' : 'These agents are'} not supported yet.`);
-  const testLine = 'In our tests, replies with SimplySay had about half the words of replies without it. That is a test result, not your own chats.';
-  if (!read.length) {
-    out.push('No chat history found for Claude Code or Codex on this computer.');
-  } else if (!summary.total) {
-    out.push(`No chats to count${days ? ` in the last ${plural(days, 'day')}` : ''} in ${read.join(' or ')}.`);
-  } else if (!summary.withCount) {
-    out.push(`No chats with SimplySay found in your history since ${date(summary.since)}.`, '', 'Start a new session after setup, use it for a while, and then run this again.');
-  } else if (!summary.overall || summary.overall.count < MIN_WITH) {
-    const matched = summary.overall?.count ?? 0;
-    out.push(`With SimplySay: ${number(summary.withWords)} words to read per prompt (${plural(summary.withCount, 'prompt')}).`, '');
-    if (!summary.withoutCount) out.push('No chats without SimplySay are left to compare, so this cannot estimate what you saved.' + (read.includes('Claude Code') ? ' Claude Code deletes chats older than 30 days by default.' : ''));
-    else out.push(`Too early to estimate what you saved: ${matched} of ${MIN_WITH} prompts with SimplySay match chats without it on the same agent, model and kind of work.`);
-    out.push('', testLine);
-  } else {
-    const { count, withWords, withoutWords, withoutCount } = summary.overall;
-    const change = withoutWords > 0 ? 1 - withWords / withoutWords : -Infinity;
-    const percent = Math.round(Math.abs(change) * 100);
-    out.push(`SimplySay reading estimate, from your local chat history since ${date(summary.since)}${days ? ` (last ${plural(days, 'day')})` : ''}`, '',
-      `Without SimplySay: ${number(withoutWords)} words to read per prompt (${plural(withoutCount, 'prompt')})`,
-      `With SimplySay:    ${number(withWords)} words to read per prompt (${plural(count, 'prompt')})`);
-    if (change > 0 && percent >= 1) out.push(`About ${percent}% less to read: about ${duration((withoutWords - withWords) * count / WORDS_PER_MINUTE)} saved over ${plural(count, 'prompt')} at ${WORDS_PER_MINUTE} words a minute.`);
-    else if (percent < 1) out.push('No reading saved: about the same amount to read with and without SimplySay.');
-    else out.push(`No reading saved: ${Number.isFinite(change) ? `about ${percent}% ` : ''}more to read with SimplySay.`);
-    if (summary.hosts.length > 1) {
-      out.push('');
-      for (const host of summary.hosts) out.push(`${host.host}: ${number(host.withoutWords)} words without, ${number(host.withWords)} with (${plural(host.count, 'prompt')})`);
-    }
-    out.push('', 'This is an estimate. It compares your prompts with and without SimplySay on the same agent, model and kind of work (questions or tool tasks). Different work also changes the numbers.');
-    if (count < summary.withCount) notes.push(`${number(summary.withCount - count)} prompts with SimplySay had fewer than ${MIN_WITHOUT} similar prompts without it (same agent, model and kind of work) and are not counted.`);
+// The output is a fixed template, at most 72 characters wide. Bars use '█', or '#' when the output is not UTF-8.
+const WIDTH = 72;
+const BAR = 30;
+export const unicodeOutput = (env = process.env, platform = process.platform) => {
+  if (env.SIMPLYSAY_ASCII === '1') return false;
+  const locale = env.LC_ALL || env.LC_CTYPE || env.LANG;
+  return platform === 'win32' || !locale || /utf-?8/i.test(locale);
+};
+const shortTime = minutes => {
+  if (minutes < 1) return 'less than 1 min';
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const rounded = Math.round(minutes / 10) * 10;
+  return `${Math.floor(rounded / 60)} h` + (rounded % 60 ? ` ${rounded % 60} min` : '');
+};
+// Wrap a footer sentence to the width, with the same two-space indent on every line.
+const wrap = text => {
+  const lines = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    if (line && 2 + line.length + 1 + word.length > WIDTH) { lines.push('  ' + line); line = word; } else line = line ? `${line} ${word}` : word;
   }
-  if (notes.length) out.push('', ...notes);
-  out.push('', 'Nothing was saved, and no chat text was sent anywhere. Code blocks, tool output and subagents are not counted.');
+  if (line) lines.push('  ' + line);
+  return lines;
+};
+const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+// Two fixed templates. 'text' is for terminals: at most 72 characters wide, bars in '█' or '#' when the output
+// is not UTF-8. 'md' is for Claude Code, which renders Markdown: a bold headline, the two bars in a small code
+// block so they line up, a Markdown table per agent, and the footer as a short list.
+export function render({ read, unsupported, hidden = 0, days, automated = 0, failed = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+  const md = format === 'md';
+  if (md) unicode = true;
+  const overall = summary.overall;
+  const enough = overall && overall.count >= MIN_WITH;
+  const percentLess = (without, withWords) => Math.round((1 - withWords / without) * 100);
+  const dash = unicode ? '–' : '-';
+  const bold = text => md ? `**${text}**` : text;
+  const head = [];
+  let bars = [];
+  let table = null;
+
+  if (!read.length) head.push(`${bold('SimplySay: no chat history found')} for Claude Code or Codex (estimate)`);
+  else if (!summary.total) head.push(`${bold('SimplySay: no chats to count')}${days ? ` in the last ${plural(days, 'day')}` : ''} (estimate)`);
+  else if (!enough) {
+    head.push(md ? '**SimplySay reading estimate**' : 'SimplySay reading estimate');
+    if (summary.withCount >= MIN_WITH && !summary.withoutCount) head.push('Not enough data yet: no chats without SimplySay are left to compare.');
+    else head.push(`Not enough data yet: ${plural(overall?.count ?? 0, 'prompt')} with SimplySay. Try again later.`);
+  } else {
+    const { count, withWords, withoutWords, withoutCount } = overall;
+    const less = withoutWords > 0 ? percentLess(withoutWords, withWords) : -Infinity;
+    const claim = !Number.isFinite(less) ? 'more to read' : less >= 1 ? `about ${less}% less to read` : less <= -1 ? `about ${-less}% more to read` : 'about the same amount to read';
+    head.push(md ? `**${claim[0].toUpperCase()}${claim.slice(1)}** (estimate)` : `SimplySay: ${claim} (estimate)`);
+    if (less >= 1) head.push(`About ${shortTime((withoutWords - withWords) * count / WORDS_PER_MINUTE)} saved over ${plural(count, 'prompt')}`);
+    // Bars: "Without" is always 30 cells; "With" is in proportion, at least 1 cell, and at most 90.
+    const cell = unicode ? '█' : '#';
+    const withCells = withoutWords > 0 ? Math.min(BAR * 3, Math.max(1, Math.round(BAR * withWords / withoutWords))) : BAR * 3;
+    const barWidth = Math.max(BAR, withCells);
+    const wordCol = Math.max(number(withoutWords).length, number(withWords).length);
+    const promptCol = Math.max(10, number(withoutCount).length, number(count).length);
+    const indent = md ? '' : '  ';
+    bars.push(`${indent}Words per prompt`.padEnd(indent.length + 9 + barWidth + 2 + wordCol + 2) + 'Prompts'.padStart(promptCol));
+    for (const [label, cells, words, prompts] of [['Without', BAR, withoutWords, withoutCount], ['With', withCells, withWords, count]]) {
+      bars.push(`${indent}${label.padEnd(9)}${cell.repeat(cells).padEnd(barWidth)}  ${number(words).padStart(wordCol)}  ${number(prompts).padStart(promptCol)}`);
+    }
+    // One row per agent, most prompts with SimplySay first. After 5 rows, the rest are merged.
+    if (summary.hosts.length > 1) {
+      const hosts = [...summary.hosts].sort((a, b) => b.count - a.count);
+      const rows = hosts.slice(0, 5);
+      if (hosts.length > 5) {
+        const rest = hosts.slice(4);
+        const total = rest.reduce((sum, host) => sum + host.count, 0);
+        const weigh = pick => rest.reduce((sum, host) => sum + host[pick] * host.count, 0) / total;
+        rows.splice(4, 1, { host: 'Other agents', count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') });
+      }
+      const name = text => text.length > 13 ? text.slice(0, 12).trimEnd() + (unicode ? '…' : '.') : text;
+      table = rows.map(host => [name(host.host), number(host.withoutWords), number(host.withWords),
+        host.count >= MIN_WITH && host.withoutWords > 0 ? `${percentLess(host.withoutWords, host.withWords)}%` : dash, number(host.count)]);
+    }
+  }
+
+  const footer = [];
+  if (enough) footer.push(`Since ${date(summary.since)}${days ? ` (last ${plural(days, 'day')})` : ''}. Same agent, model and work type compared.`);
+  const leftOut = [];
+  if (automated) leftOut.push(plural(automated, 'automated chat'));
+  if (hidden) leftOut.push(`${plural(hidden, 'prompt')} with SimplySay in CLAUDE.md (not logged)`);
+  if (enough && overall.count < summary.withCount) leftOut.push(`${plural(summary.withCount - overall.count, 'prompt')} with no similar chats to compare`);
+  if (failed) leftOut.push(plural(failed, 'unreadable file'));
+  if (leftOut.length) footer.push(`Left out: ${list(leftOut)}.`);
+  footer.push('Not counted: code, tool output, subagents.');
+  if (unsupported.length) footer.push(`Not read yet: ${unsupported.join(', ')}.`);
+  footer.push('Local only: nothing saved, no chat text sent.');
+
+  const header = ['By agent', 'Without', 'With', 'Less', 'Prompts with'];
+  if (md) {
+    const out = [head.join('  \n')];
+    if (bars.length) out.push(['```text', ...bars, '```'].join('\n'));
+    if (table) out.push([`| ${header.join(' | ')} |`, '| --- | ---: | ---: | ---: | ---: |', ...table.map(row => `| ${row.join(' | ')} |`)].join('\n'));
+    out.push(footer.map(line => `- ${line}`).join('\n'));
+    return out.join('\n\n');
+  }
+  const out = [...head];
+  if (bars.length) out.push('', ...bars);
+  if (table) {
+    const widths = [15, 7, 7, 7, 15];
+    const line = cells => '  ' + cells.map((cell, i) => i ? cell.padStart(widths[i]) : cell.padEnd(widths[i])).join('');
+    out.push('', line(header), ...table.map(line));
+  }
+  out.push('', ...footer.flatMap(wrap));
   return out.join('\n');
 }
 
 export async function main(args = process.argv.slice(2)) {
   let days;
-  if (args.length) {
-    if (args[0] !== '--days' || !(Number(args[1]) > 0) || args.length !== 2) throw new Error('Usage: stats [--days <number>]');
-    days = Number(args[1]);
+  let format = 'text';
+  const usage = 'Usage: stats [--days <number>] [--format text|md]';
+  for (let i = 0; i < args.length; i += 2) {
+    if (args[i] === '--days' && Number(args[i + 1]) > 0) days = Number(args[i + 1]);
+    else if (args[i] === '--format' && ['text', 'md'].includes(args[i + 1])) format = args[i + 1];
+    else throw new Error(usage);
   }
   const found = await collect({ days });
-  return render(found, summarize(found.turns));
+  return render(found, summarize(found.turns), { format });
 }
 
 if (isMainThread && process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

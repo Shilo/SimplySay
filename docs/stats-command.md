@@ -6,17 +6,50 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
+The script prints one of two fixed templates. In Claude Code, the skill runs it with `--format md`: a bold headline, the two bars in a small code block so they line up, a Markdown table per agent, and the footer as a short list. In a terminal (`--format text`, the default), it prints plain text at most 72 characters wide, with `#` bars when the output is not UTF-8. An example with made-up numbers:
+
+```text
+SimplySay: about 54% less to read (estimate)
+About 2 h 20 min saved over 240 prompts
+
+  Words per prompt                                 Prompts
+  Without  ██████████████████████████████  260       4,000
+  With     ██████████████                  120         240
+
+  By agent       Without   With   Less   Prompts with
+  Claude Code        300    150    50%            150
+  Codex              190     70    63%             90
+
+  Since November 20, 2026. Same agent, model and work type compared.
+  Left out: 120 automated chats.
+  Not counted: code, tool output, subagents.
+  Not read yet: OpenCode.
+  Local only: nothing saved, no chat text sent.
 ```
-SimplySay reading estimate, from your local chat history since November 20, 2026
 
-Without SimplySay: 260 words to read per prompt (4,000 prompts)
-With SimplySay:    120 words to read per prompt (240 prompts)
-About 54% less to read: about 2 hours 20 minutes saved over 240 prompts at 240 words a minute.
+The same result in Claude Code:
 
-This is an estimate. It compares your prompts with and without SimplySay on the same agent, model and kind of work (questions or tool tasks). Different work also changes the numbers.
+**About 54% less to read** (estimate)  
+About 2 h 20 min saved over 240 prompts
+
+```text
+Words per prompt                                 Prompts
+Without  ██████████████████████████████  260       4,000
+With     ██████████████                  120         240
 ```
 
-The numbers above are an example, not real results.
+| By agent | Without | With | Less | Prompts with |
+| --- | ---: | ---: | ---: | ---: |
+| Claude Code | 300 | 150 | 50% | 150 |
+| Codex | 190 | 70 | 63% | 90 |
+
+- Since November 20, 2026. Same agent, model and work type compared.
+- Left out: 120 automated chats.
+- Not counted: code, tool output, subagents.
+- Not read yet: OpenCode.
+- Local only: nothing saved, no chat text sent.
+
+Template rules: the "Without" bar is always 30 cells and the "With" bar is in proportion, at least 1 cell. With one agent, there is no agent table. With more, one row per agent, most "with" prompts first, at most 5 rows (the rest merge into "Other agents"), names over 13 characters shortened, and "–" in "Less" for an agent with fewer than 20 matched prompts. Below 20 matched prompts there are no bars, no percent and no time: "Not enough data yet: N prompts with SimplySay. Try again later."
 
 ## Rules
 

@@ -578,7 +578,7 @@ function runHosts(action, names) {
 }
 
 const usage = `Usage: simplysay setup|status|remove [host...]
-       simplysay stats [--days <number>]
+       simplysay stats [--days <number>] [--format text|md]
        node simplysay.mjs print
        node simplysay.mjs enable|disable <instruction-file>
        node simplysay.mjs install <skills-directory> [--replace <SHA-256>]
