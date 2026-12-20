@@ -2115,8 +2115,9 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     // keep the width of a full cell in every monospace font. With more words it is full; the header keeps the true percent.
     const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
     const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}]`;
-    // More reading (a clear change, shown over 100%, 100.1% included) is rare: one short italic note comes first, before the bar.
-    if (clear && (remaining === Infinity || Number(percentText(remaining)) > 100)) blocks.push([note('This is rare. It often improves with more chats.')]);
+    // When the shown reading time is 100% or more (exactly 100% too), one italic note comes first, before the bar. "No clear
+    // change" shows no percent, so it has no note.
+    if (clear && (remaining === Infinity || Number(percentText(remaining)) >= 100)) blocks.push([note('Replies were not shorter with SimplySay. This often improves with more chats.')]);
     blocks.push(md ? ['```', bar, '```'] : [bar]);
     // The 95% range in brackets, as reading time, from the same session bootstrap for the total and each agent. No range
     // when it is null, unbounded, or the agent has fewer than 5 chats. Estimated turns add ", estimated".

@@ -196,7 +196,7 @@ test('Messages for no history, no SimplySay chats, nothing to compare and more r
     assert.doesNotMatch(nothing, /saved|%/);
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 30, 20));
     const more = await report(b.home);
-    assert.match(more, /^This is rare\. It often improves with more chats\.\n\n\[█{40}\]\n\n200% reading time \(estimate\)\n\nTime lost\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/); // the bar is capped at full
+    assert.match(more, /^Replies were not shorter with SimplySay\. This often improves with more\nchats\.\n\n\[█{40}\]\n\n200% reading time \(estimate\)\n\nTime lost\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/); // the bar is capped at full
     assert.doesNotMatch(more, /saved/);
   } finally { b.done(); }
 });
@@ -325,9 +325,9 @@ test('A very long line and a large history are handled', async () => {
 test('Odd results read plainly: no Infinity, no "0% less", and nothing to compare', async () => {
   const found = { read: ['Codex'], unsupported: [] };
   const turns = (on, count, read) => many(count, () => turn('Codex', on, read));
-  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^This is rare\. It often improves with more chats\.\n\n\[█{40}\]\n\nMore reading time \(estimate\)\n\nTime lost\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/);
-  assert.match(render(found, summarize([...turns(false, 20, 100), ...turns(true, 20, 100)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
-  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 0)])), /^\[█{40}\]\n\n100% reading time \(estimate\)\n/);
+  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /^Replies were not shorter with SimplySay\. This often improves with more\nchats\.\n\n\[█{40}\]\n\nMore reading time \(estimate\)\n\nTime lost\n- 2 minutes \(estimate\)\n- [56]00 more words\n\n/);
+  assert.match(render(found, summarize([...turns(false, 20, 100), ...turns(true, 20, 100)])), /^Replies were not shorter with SimplySay\. This often improves with more\nchats\.\n\n\[█{40}\]\n\n100% reading time \(estimate\)\n/);
+  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 0)])), /^Replies were not shorter with SimplySay\. This often improves with more\nchats\.\n\n\[█{40}\]\n\n100% reading time \(estimate\)\n/);
   const nothing = render(found, summarize(turns(true, 20, 30)));
   assert.match(nothing, /There are no chats without SimplySay left to compare with$/);
 });
@@ -2207,7 +2207,7 @@ test('More reading: the true percent over 100 with its range, a full bar, and a 
   const summary = overall => ({ total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50, count: 20 }], overall: { count: 20, sessions: 10, withoutCount: 50, ...overall } });
   const text = render(found, summary({ withWords: 2221.6667, withoutWords: 1983.6667, percent: -12, low: -21, high: -4 }), { format: 'md', unicode: true });
   assert.equal(text, [
-    '*This is rare. It often improves with more chats.*', '',
+    '*Replies were not shorter with SimplySay. This often improves with more chats.*', '',
     '```', `[${'█'.repeat(40)}]`, '```', '',
     '**112% reading time** (104–121%)',
     '',
@@ -2224,10 +2224,10 @@ test('More reading: the true percent over 100 with its range, a full bar, and a 
   assert.match(render(found, summary({ withWords: 2221.6667, withoutWords: 1983.6667, percent: -12, low: null, high: null }), { unicode: true }), /\nTime lost\n- 20 minutes \(estimate\)\n- 4,760 more words\n/);
 });
 
-test('The "This is rare" note shows only when the shown reading time is over 100%', () => {
+test('The "not shorter" note shows only when the shown reading time is 100% or more', () => {
   const found = { read: ['Codex'], unsupported: [] };
   const summary = overall => ({ total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50, count: 20 }], overall: { count: 20, sessions: 10, withoutCount: 50, ...overall } });
-  const rare = /^\*This is rare\. It often improves with more chats\.\*\n\n```/;
+  const rare = /^\*Replies were not shorter with SimplySay\. This often improves with more chats\.\*\n\n```/;
   const md = overall => render(found, summary(overall), { format: 'md' });
   assert.match(md({ withWords: 112, withoutWords: 100, percent: -12, low: -21, high: -4 }), rare);
   assert.match(md({ withWords: 100.04, withoutWords: 100, percent: -0.04, low: -0.05, high: -0.03 }), rare); // shows 100.1%
@@ -2239,12 +2239,12 @@ test('The "This is rare" note shows only when the shown reading time is over 100
   assert.match(both, rare);
   assert.match(both, /- Claude: \*\*112%\*\*/);
   assert.match(both, /- Codex: \*\*112%\*\*/);
-  const any = /This is rare/;
-  assert.doesNotMatch(md({ withWords: 100, withoutWords: 100, percent: 0, low: 0, high: 0 }), any); // exactly 100%
+  assert.match(md({ withWords: 100, withoutWords: 100, percent: 0, low: 0, high: 0 }), rare); // exactly 100%
+  const any = /not shorter/;
   assert.doesNotMatch(md({ withWords: 99.96, withoutWords: 100, percent: 0.04, low: 0.03, high: 0.05 }), any); // shows 99.9%
   assert.doesNotMatch(md({ withWords: 60, withoutWords: 100, percent: 40, low: 35, high: 45 }), any); // saving
   assert.doesNotMatch(md({ withWords: 105, withoutWords: 100, percent: -5, low: -20, high: 10 }), any); // no clear change
   assert.doesNotMatch(md({ withWords: 112, withoutWords: 100, percent: -12, low: -21, high: -4, count: 10 }), any); // not enough data
   // Text mode: the same line without the stars.
-  assert.match(render(found, summary({ withWords: 112, withoutWords: 100, percent: -12, low: -21, high: -4 })), /^This is rare\. It often improves with more chats\.\n\n\[/);
+  assert.match(render(found, summary({ withWords: 112, withoutWords: 100, percent: -12, low: -21, high: -4 })), /^Replies were not shorter with SimplySay\. This often improves with more\nchats\.\n\n\[/);
 });
