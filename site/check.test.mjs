@@ -82,3 +82,13 @@ test("the install dialog uses the first prompt in the README install section", (
     .trim();
   assert.equal(data.install.replaceAll("\r", ""), prompt.replaceAll("\r", ""));
 });
+test("the stats guide renders its sample as Markdown between dividers", () => {
+  const index = json("../dist/files").indexOf("docs/stats-command.md");
+  const html = json("../dist/pages/" + index);
+  const sample = html
+    .split("Example with made-up numbers")[1]
+    .split(/<hr\s*\/?>/)[1];
+  assert.match(sample, /<pre><code>\[█[^\n]*\]\s*<\/code><\/pre>/);
+  assert.match(sample, /<strong>Time saved<\/strong>/);
+  assert.match(sample, /<li><em>Not included:/);
+});

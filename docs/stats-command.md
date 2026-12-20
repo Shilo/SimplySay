@@ -14,9 +14,12 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints a bar, the reading time, the time saved and the prompts it counted, each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: every number and the titles are bold, the ranges in brackets are not, the notes are italic, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**`, `*` and the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout. An example with made-up numbers:
+The script prints a bar, the reading time, the time saved and the prompts it counted, each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: every number and the titles are bold, the ranges in brackets are not, the notes are italic, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**`, `*` and the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it.
 
-````
+### Example with made-up numbers
+
+---
+
 ```
 [█████████████████████████               ]
 ```
@@ -34,7 +37,8 @@ The script prints a bar, the reading time, the time saved and the prompts it cou
 - With SimplySay: **432**
 - Without SimplySay: **2,737**
 - *Not included: OpenCode, Devin*
-````
+
+---
 
 What the lines mean:
 

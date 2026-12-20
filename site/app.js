@@ -6,6 +6,7 @@ import {
   FolderOpen,
   MessagesSquare,
   ArrowUpRight,
+  ArrowLeft,
   GitFork,
   Sun,
   Moon,
@@ -578,8 +579,10 @@ function localize() {
     const crumb = $("#crumb");
     crumb.hidden = hash === "library";
     crumb.href = isDemo ? "#demo" : "#library";
-    crumb.innerHTML = isDemo ? "" : icon(ChevronLeft);
-    crumb.append(isDemo ? t("demo") : t("library"));
+    crumb.innerHTML = isDemo ? "" : icon(ArrowLeft);
+    const crumbLabel = document.createElement("span");
+    crumbLabel.textContent = isDemo ? t("demo") : t("library");
+    crumb.append(crumbLabel);
     crumb.ariaLabel = isDemo ? t("demo") : t("back");
     crumb.title = crumb.ariaLabel;
     if (file)
