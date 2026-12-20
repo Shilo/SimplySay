@@ -91,7 +91,7 @@ A chat counts as "with SimplySay" only by evidence in the log, not by date:
 
 A SimplySay text is found by the first line of every released text (see [versions](versions.md)), plus the first line of the text in this package, so a new release is found without a code change.
 
-Left out: subagent chats; automated chats, which the result counts (SDK and `claude -p` runs, `codex exec` runs, and chats whose working folder is inside a system temp folder: `os.tmpdir()`, `TMPDIR`, `TEMP`, `TMP`, `%LOCALAPPDATA%\\Temp`, `%SystemRoot%\\Temp`, `/tmp`, `/var/tmp`, `/private/tmp`, `/var/folders`, `/private/var/folders`, `/dev/shm`); prompts the same person sent more than three times (scripts and tests), and prompts that are not from the person (tool results, compaction summaries, command output). Resumed Claude Code sessions copy old rows into a new file, so rows are counted once by their id.
+Left out: subagent chats; automated chats, which the result counts (SDK and `claude -p` runs, `codex exec` runs, and chats whose working folder is inside a system temp folder: `os.tmpdir()`, `TMPDIR`, `TEMP`, `TMP`, `%LOCALAPPDATA%\\Temp`, `%SystemRoot%\\Temp`, `/tmp`, `/var/tmp`, `/private/tmp`, `/var/folders`, `/private/var/folders`, `/dev/shm`); and prompts that are not from the person (tool results, compaction summaries, command output). Resumed Claude Code sessions copy old rows into a new file, so rows are counted once by their id.
 
 Known blind spots:
 
