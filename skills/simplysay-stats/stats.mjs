@@ -2115,6 +2115,8 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     // keep the width of a full cell in every monospace font. With more words it is full; the header keeps the true percent.
     const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
     const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}]`;
+    // Clearly more reading is rare and often changes as more chats come in: one short note says so, before the bar.
+    if (clear && remaining > 100) blocks.push([note('Replies got longer, which is rare. This often changes as more chats come in.')]);
     blocks.push(md ? ['```', bar, '```'] : [bar]);
     // The 95% range in brackets, as reading time, from the same session bootstrap for the total and each agent. No range
     // when it is null, unbounded, or the agent has fewer than 5 chats. Estimated turns add ", estimated".
