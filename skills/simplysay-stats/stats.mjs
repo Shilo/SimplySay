@@ -94,6 +94,9 @@ class Chat {
   // so the replies after it are not added to the person's prompt. Codex sends context such as
   // <environment_context> between the prompt and its reply, so there only host text that starts separate work ends it.
   prompt(text, at, sig = text) {
+    // A prompt with no text at all (an image only) is still the person's turn: the replies after it are not added to
+    // the previous prompt. Text that is only context (Codex's <environment_context>) is not a prompt and is handled below.
+    if (!String(text ?? '').trim()) return this.close();
     text = text.replace(leadingContext, '');
     if (!text.trim() || notPrompt.test(text)) return this.host === 'Claude Code' || separateWork.test(text) ? this.close() : undefined;
     // A chat that an agent started (a delegated task) never reaches a person directly.
@@ -135,6 +138,7 @@ const walk = (folder, compressed = false) => {
   return entries.flatMap(entry => {
     const file = join(folder, entry.name);
     if (entry.isDirectory()) return entry.name === 'subagents' ? [] : walk(file, compressed);
+    if (!entry.isFile()) return []; // a link, pipe or device is never read
     return entry.name.endsWith('.jsonl') || (compressed && entry.name.endsWith('.jsonl.zst')) ? [file] : [];
   });
 };
@@ -171,7 +175,11 @@ export const decodeText = bytes => {
 // A file read whole (the other agents' chat files, the receipt) above this size is skipped, so memory stays bounded.
 // Claude Code and Codex files are read as streams and have no limit.
 export const limits = { wholeFile: 256 << 20 };
+// Only regular files are read: a pipe named *.jsonl would block the open, and a link to a device such as /dev/zero
+// would never end.
+const regularFile = file => { if (!statSync(file).isFile()) throw Object.assign(new Error('not a regular file'), { code: 'NOT_FILE' }); };
 const readText = file => {
+  regularFile(file);
   if (statSync(file).size > limits.wholeFile) throw Object.assign(new Error('file too large'), { code: 'TOO_LARGE' });
   return decodeText(readFileSync(file));
 };
@@ -216,6 +224,7 @@ class LineReader {
 }
 function* lines(file, decide) {
   let fd;
+  regularFile(file);
   fd = openSync(file, 'r'); // no permission or gone: the caller counts the file as unreadable
   try {
     const reader = new LineReader(decide);
@@ -232,6 +241,7 @@ function* lines(file, decide) {
 // A compressed Codex chat, decompressed as a stream: the reader can stop at the first rows (a subagent, a script or
 // a chat another agent started) without decompressing the rest. Memory stays bounded, as for plain files.
 async function* zstLines(file, decide) {
+  regularFile(file);
   const source = createReadStream(file, { highWaterMark: 1 << 16 });
   const stream = zlib.createZstdDecompress();
   source.on('error', error => stream.destroy(error));
@@ -244,6 +254,7 @@ async function* zstLines(file, decide) {
 }
 // The same, all at once, for the rare file needed only to look up a fork's base thread.
 function* zstLinesSync(file, decide) {
+  regularFile(file);
   const data = zlib.zstdDecompressSync(readFileSync(file));
   const reader = new LineReader(decide);
   yield* reader.feed(data, data.length);
@@ -274,6 +285,8 @@ function codexPayloadType(head) {
   const end = head.indexOf('"', start);
   return end > start && end - start < 64 ? head.toString('latin1', start, end) : null;
 }
+// The largest finite number in a list, without spreading it (a spread throws above about 120,000 items).
+const maxOf = (values, start = -Infinity) => { let top = start; for (const value of values) if (Number.isFinite(value) && value > top) top = value; return top; };
 const fileTime = file => { try { const stat = statSync(file); return { mtime: stat.mtimeMs, size: stat.size }; } catch { return { mtime: -Infinity, size: 0 }; } };
 const textOf = content => typeof content === 'string' ? content : Array.isArray(content) ? content.map(part => part?.text ?? '').join('\n') : '';
 
@@ -405,7 +418,7 @@ function codexExtractor(markers, roots, head = false) {
         if (agentsMessage(payload)) { if (hasMark(text)) { marked = true; events.push({ k: 'on' }); } return; } // a later instructions message without the text must not undo it
         if (/^\s*<skill\b/.test(text)) { if (hasMark(text)) events.push({ k: 'skill' }); return; } // $simplysay
         const kinds = payload.internal_chat_message_metadata_passthrough?.content_item_kinds;
-        if (kinds && !kinds.includes('user.text')) return;
+        if (kinds && !kinds.includes('user.text')) { events.push({ k: 'end' }); return; } // an image only: the person's turn, no text
         if (first) {
           const own = text.replace(leadingContext, '');
           if (own.trim() && !notPrompt.test(own)) {
@@ -433,6 +446,7 @@ export function extractCodex(file, markers, roots) {
 // The start of a compressed chat: zstd can decompress the first bytes of a file on their own, so this reads a
 // growing start (16 KB, then 4 times more) until the first prompt decides, without a stream or the thread pool.
 export function extractCodexZstHead(file, markers, roots) {
+  regularFile(file);
   const fd = openSync(file, 'r');
   try {
     const size = statSync(file).size;
@@ -595,7 +609,7 @@ function settle(out, candidates, windows) {
     // event or last change (replies included) had SimplySay for only part of it, so it is unknown. This also catches a
     // chat that spans a whole install and removal with no prompt inside.
     if (decision.estimated) {
-      const last = Math.max(...[chat.end, ...events.map(event => event.at)].filter(Number.isFinite), chat.at);
+      const last = maxOf(events.map(event => event.at), maxOf([chat.end, chat.at]));
       const edges = (windows?.periods ?? []).flatMap(period => [period.from, period.to]).filter(Number.isFinite);
       if (edges.some(edge => edge > chat.at && edge <= last)) { out.notSplit = true; continue; }
     }
@@ -695,6 +709,7 @@ const walPending = file => fileTime(`${file}-wal`).size > 0;
 function openStore(out, Database, file) {
   let db;
   try {
+    regularFile(file);
     db = openSqlite(Database, file);
     db.prepare('select count(*) from sqlite_master').get(); // a file that is not a database, or is damaged, fails here
     if (walPending(file)) out.walUnread = true;
@@ -1264,7 +1279,7 @@ export function readAntigravity({ home, since, windows }) {
     let rows;
     try { rows = readText(file).split('\n').filter(line => line.trim()).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean); } catch (error) { debug(file, error); out.skipped++; continue; }
     const first = rows.find(row => row.type === 'USER_INPUT');
-    candidates.push({ session: `antigravity:${id}`, at: Date.parse(first?.created_at ?? rows[0]?.created_at), end: Math.max(...rows.map(row => Date.parse(row?.created_at)).filter(Number.isFinite)), recorded: undefined,
+    candidates.push({ session: `antigravity:${id}`, at: Date.parse(first?.created_at ?? rows[0]?.created_at), end: maxOf(rows.map(row => Date.parse(row?.created_at))), recorded: undefined,
       events: () => {
         const events = [];
         for (const row of rows) {
@@ -1319,7 +1334,7 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
             const text = textOf(message.content);
             const input = text.match(/<user_input\b[^>]*>([\s\S]*?)<\/user_input>/);
             if (!input && /^\s*</.test(text)) return;
-            if (!(input ? input[1] : text).trim()) return;
+            if (!(input ? input[1] : text).trim()) { events.push({ k: 'end' }); return; } // no text (an image only): ends the open turn
             const at = chat.messages.slice(index).map(next => Number(next?.ts)).find(Number.isFinite) ?? times.at(-1);
             events.push(prompt((input ? input[1] : text).trim(), at));
           } else if (message?.role === 'assistant') {
@@ -1383,9 +1398,9 @@ export function readKiro({ file, Database, since, roots, windows }) {
       const history = Array.isArray(state?.history) ? state.history : null;
       if (!history) { out.skipped++; continue; }
       const times = history.map(entry => Date.parse(entry?.user?.timestamp)).filter(Number.isFinite);
-      if (!(Math.max(...times) >= since)) continue;
+      if (!(maxOf(times) >= since)) continue;
       if (insideAny(String(row.key), roots)) { candidates.push({ automated: true }); continue; }
-      candidates.push({ session: `kiro:${row.key}:${state.conversation_id ?? ''}`, at: times[0], end: Math.max(...times), cwd: String(row.key), recorded: undefined,
+      candidates.push({ session: `kiro:${row.key}:${state.conversation_id ?? ''}`, at: times[0], end: maxOf(times), cwd: String(row.key), recorded: undefined,
         events: () => {
           const events = [];
           if (typeof state.model === 'string') events.push({ k: 'model', model: state.model });
@@ -1704,7 +1719,9 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   // Other agents whose history this cannot read yet, named so the result does not look complete.
   const unsupported = [
     ['OpenCode', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode')],
-    ['Gemini CLI', join(env.GEMINI_CLI_HOME || home, '.gemini')],
+    // Antigravity also makes ~/.gemini, so Gemini CLI is found by its own tmp folder.
+    ['Gemini CLI', join(env.GEMINI_CLI_HOME || home, '.gemini', 'tmp')],
+    ['Gemini CLI', join(env.GEMINI_CLI_HOME || home, '.cache', '.gemini', 'tmp')],
     ['Cursor', join(home, '.cursor')],
     ['Copilot', env.COPILOT_HOME || join(home, '.copilot')],
     ['Grok', env.GROK_HOME || join(home, '.grok')],
@@ -1715,7 +1732,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     ['Devin', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'devin', 'cli', 'sessions.db')],
     ['Devin', join(home, 'Library', 'Application Support', 'devin', 'cli', 'sessions.db')],
     ['Kiro', othersOptions.paths.kiroDb ?? ''],
-    ['Antigravity', join(home, '.gemini', 'antigravity')],
+    ...['antigravity', 'antigravity-cli', 'antigravity-ide', 'antigravity-backup'].map(name => ['Antigravity', join(home, '.gemini', name)]),
   ].filter(([, path]) => existsSync(path)).map(([name]) => name).filter((name, index, all) => all.indexOf(name) === index);
 
   // The other agents' chats, replayed after Claude Code and Codex.
@@ -2058,8 +2075,10 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     } else if (clear && english && saved < 0 && remaining > 100) timeBlock = [bold('Extra reading'), `${bold(time)}${bracket(overall, false) ? '' : ' (estimate)'}`]; // never under "Time saved", which would read as a saving
     // One line per agent with 2 or more agents, most prompts with SimplySay first, at most 5 (the rest merge into
     // "Other agents", which shows no range).
-    if (summary.hosts.length > 1) {
-      const hosts = [...summary.hosts].sort((x, y) => y.total - x.total);
+    // Only agents that add matched prompts get a line (an agent with none is under "Not included").
+    const adding = summary.hosts.filter(host => host.count > 0);
+    if (adding.length > 1) {
+      const hosts = [...adding].sort((x, y) => y.total - x.total);
       const rows = hosts.slice(0, 5);
       if (hosts.length > 5) {
         const rest = hosts.slice(4).filter(host => host.count);

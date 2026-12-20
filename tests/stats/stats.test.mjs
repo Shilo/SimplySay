@@ -2035,3 +2035,44 @@ test('Review 7: a malformed line with "type" is no record; OpenCode fork copies 
     assert.match(render({ read: ['Kiro'], receiptHosts: ['Kiro'] }, summary, { unicode: true }), /- Setup record damaged for Kiro, so its install times were not used/);
   } finally { c.done(); }
 });
+
+test('Review 7 (Opus): only agents that add prompts get lines; huge lists; a prompt with no text ends the turn; Antigravity alone; special files', async () => {
+  // Q1. An agent with no matched prompts gets no line; with one agent left, no agent line repeats the header.
+  const summary = { total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Claude Code', total: 50, count: 2000 }, { host: 'Codex', total: 90, count: 0 }],
+    overall: { count: 2000, sessions: 10, withoutCount: 50, withWords: 60, withoutWords: 100, percent: 40, low: 39, high: 41 } };
+  const text = render({ read: ['Claude Code', 'Codex'] }, summary, { unicode: true });
+  assert.doesNotMatch(text, /- (Claude|Codex):/);
+  assert.match(text, /\n- Not included: Codex$/);
+
+  // Q3. The reply to a prompt with no text (an image only) is not added to the prompt before it, for every agent.
+  for (const host of ['Gemini CLI', 'OpenCode', 'Cursor', 'Copilot', 'Kiro', 'Cline', 'Codex']) {
+    const turns = [];
+    replayEvents(host, [{ k: 'prompt', text: 'Fix it.', sig: 'a', at: day }, { k: 'reply', id: 'r1', words: measure(words(10)) }, { k: 'prompt', text: '', sig: '', at: day + 1 }, { k: 'reply', id: 'r2', words: measure(words(99)) }], -Infinity, turns, 's', { on: true });
+    assert.deepEqual(turns.map(turn => turn.read), [10], host);
+  }
+
+  const b = box();
+  try {
+    // Q2. A transcript with more rows than a spread allows is still read.
+    const rows = [JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', created_at: new Date(day).toISOString(), content: '<USER_REQUEST>Go.</USER_REQUEST>' }),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', source: 'MODEL', created_at: new Date(day + 1000).toISOString(), content: words(10) })];
+    const filler = JSON.stringify({ type: 'SYSTEM', source: 'SYSTEM', created_at: new Date(day + 2000).toISOString() });
+    const file = join(b.home, '.gemini', 'antigravity', 'brain', 'a', '.system_generated', 'logs', 'transcript_full.jsonl');
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, [...rows, ...Array(150000).fill(filler)].join('\n') + '\n');
+    const ag = readAntigravity({ home: b.home, since: -Infinity, windows: { periods: [{ from: 0, to: null }] } });
+    assert.equal(ag.skipped, 0);
+    assert.equal(ag.chats.length, 1);
+    // Q4. Antigravity alone makes ~/.gemini; Gemini CLI is not named.
+    const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
+    assert.ok(!found.unsupported.includes('Gemini CLI') && !found.read.includes('Gemini CLI'));
+    // Q5. A pipe named like a chat file is never opened (POSIX only).
+    if (process.platform !== 'win32') {
+      mkdirSync(join(b.home, '.claude', 'projects', 'p'), { recursive: true });
+      execFileSync('mkfifo', [join(b.home, '.claude', 'projects', 'p', 'pipe.jsonl')]);
+      const started = Date.now();
+      await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
+      assert.ok(Date.now() - started < 10000);
+    }
+  } finally { b.done(); }
+});
