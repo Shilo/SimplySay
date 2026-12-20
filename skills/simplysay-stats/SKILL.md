@@ -9,4 +9,4 @@ A local script read the chat history on this computer and printed this result. I
 
 !`node "${CLAUDE_SKILL_DIR}/stats.mjs" --format md`
 
-Show the result above to the person exactly as it is, as normal text, with no code block. Add nothing before or after it.
+Show the result above to the person exactly as it is, as Markdown. Keep the code block with the bars. Add nothing before or after it.

@@ -6,27 +6,34 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints one plain layout for every host: short sentences and "- " list lines, which read the same as Markdown and as plain text. In Claude Code, the skill runs it with `--format md`, and the only difference is a bold headline. Lines end in two spaces, so Markdown keeps the line breaks. Three reviewers (Opus 5.5, GPT Sol 6.2, DeepSeek 4.1 Flash) designed it on their own and agreed: the owner found the earlier code block, bars and "Without / With / Less / Prompts with" table unclear. An example with made-up numbers:
+The script prints a short conclusion, the two overall bars and a "Details" list. In Claude Code, the skill runs it with `--format md`: the headline and "Details" are bold, and the bars sit in a small code block so they line up. In a terminal (`--format text`, the default), it prints the same text without `**` and without the code fences. The owner liked the bars of the first template and wanted them simpler; a plain layout without bars, tried for one version, read worse. An example with made-up numbers:
 
+**About 54% less to read with SimplySay** (likely 45–60%)  
+About 2–3 hours saved over 240 prompts, if you read every word.
+
+Words per answer
 ```text
-About 45–60% less to read with SimplySay
-Replies went from 260 to 120 words per prompt on average.
-That saves about 2–3 h over 240 prompts, if you read every word.
-
-- Claude Code: 50% less (300 → 150 words)
-- Codex: 63% less (190 → 70 words)
-
-Compared with your 2,600 prompts without SimplySay, for the same agent, model and kind of work. Not counted: code (5% of reply words without SimplySay, 12% with), tool output, subagents and 120 automated chats. OpenCode chats found but not read yet.
+Before     ████████████████████  260
+SimplySay  █████████             120  54% less
 ```
+
+**Details**
+- By agent: Claude Code 50% less, Codex 63% less.
+- Compared with 2,600 answers without SimplySay, for the same agent,
+  model and kind of work.
+- Not counted: code blocks (5% of words before, 12% with), tool
+  output, subagents and 120 automated chats.
+- Not read yet: OpenCode.
 
 Template rules:
 
-- The headline shows the 95% range. "(estimate)" follows the headline only when there is no range to show, for example when every chat gives the same number. When the range crosses zero, the headline is "No clear change in reading with SimplySay", followed by the range.
+- "Words per answer" means all the words the agent wrote for one prompt, including its progress messages before the final reply. Code blocks, tool output and subagents are not counted.
+- The headline leads with the point estimate, which is also the percent on the SimplySay bar, and the 95% range follows in brackets ("likely 45–60%"). With no range to show (every chat gives the same number), "(estimate)" follows instead. When the range crosses zero, the headline is "No clear change in reading with SimplySay", followed by the range.
+- The "Before" bar is 20 cells. The "SimplySay" bar is round(20 × with ÷ before) cells, at least 1. Numbers are right-aligned. Without UTF-8, the bars use `#` and the dashes are `-`.
 - The time line shows only when the saving is clear, and not when most words are in Chinese, Japanese, Thai or similar scripts: the reading rates are for English.
-- With one agent there is no list. With more, one line per agent, most "with" prompts first, at most 5 lines (the rest merge into "Other agents"). An agent with fewer than 20 matched prompts shows "too few prompts yet".
-- "Replies were already changing before SimplySay, so treat this with care." shows when the placebo check below finds a clear change.
-- Another agent's folder that exists but cannot be read is named: "Gemini CLI chats found but not read yet."
-- Without UTF-8, "→" is "->" and "–" is "-".
+- "Replies were already changing before SimplySay, so treat this with care." follows the time when the placebo check below finds a clear change.
+- Each detail line shows only when it applies. "By agent" needs two or more agents: at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "Not read yet" names another agent only when its chat folder exists. "Older Codex chats not read: needs Node 22.15 or later." shows on older Node.
+- Text wraps at 72 characters; a wrapped detail line is indented, which Markdown reads as the same list item.
 - No "Since <date>": it looked like the install date. No "Local only": the command text and the README say it.
 - Below 20 matched prompts in 5 chats: "Not enough data yet for a SimplySay estimate." and "So far: N comparable prompts in M chats with SimplySay. It needs 20 prompts in 5 chats."
 

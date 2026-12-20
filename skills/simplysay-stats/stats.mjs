@@ -751,53 +751,71 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
   const locale = env.LC_ALL || env.LC_CTYPE || env.LANG;
   return platform === 'win32' || !locale || /utf-?8/i.test(locale);
 };
-// "2–4 h", "40–70 min" or "40 min to 1 h".
+// "2–3 hours", "15–25 minutes" or "40 minutes to 2 hours".
 const timeRange = (low, high, dash) => {
-  const minutes = value => `${Math.max(1, Math.round(value))} min`;
-  if (high < 60) return Math.round(low) === Math.round(high) ? minutes(low) : `${Math.max(1, Math.round(low))}${dash}${minutes(high)}`;
-  if (low >= 60) { const a = Math.round(low / 60), b = Math.round(high / 60); return a === b ? `${a} h` : `${a}${dash}${b} h`; }
-  return `${minutes(low)} to ${Math.round(high / 60)} h`;
+  const unit = (value, word) => `${value} ${word}${value === 1 ? '' : 's'}`;
+  const minutes = value => Math.max(1, Math.round(value));
+  if (high < 60) { const a = minutes(low), b = minutes(high); return a === b ? unit(a, 'minute') : `${a}${dash}${unit(b, 'minute')}`; }
+  if (low >= 60) { const a = Math.round(low / 60), b = Math.round(high / 60); return a === b ? unit(a, 'hour') : `${a}${dash}${unit(b, 'hour')}`; }
+  return `${unit(minutes(low), 'minute')} to ${unit(Math.round(high / 60), 'hour')}`;
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+const change = percent => {
+  if (!Number.isFinite(percent)) return 'more';
+  const p = Math.round(percent);
+  return p >= 1 ? `${p}% less` : p <= -1 ? `${-p}% more` : 'about the same';
+};
 
-// One plain layout for every host: short sentences and "- " list lines, the same as Markdown and as plain text.
-// The only Markdown is the bold headline in --format md. Lines end in two spaces, so Markdown keeps the breaks.
+// The layout: the conclusion (headline and time), "Words per answer" and the two overall bars in a small code block so they line up, then
+// "Details" as a short list. --format md makes the headline and "Details" bold and fences the bars; plain text is
+// the same without them. The "Before" bar is 20 cells; "SimplySay" is in proportion, at least 1 cell.
+const BAR = 20;
+const WIDTH = 72;
 export function render({ read, unsupported, hidden = 0, days, automated = 0, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const dash = unicode ? '–' : '-';
-  const arrow = unicode ? '→' : '->';
+  const cell = unicode ? '█' : '#';
   const overall = summary.overall;
   const enough = overall && overall.count >= MIN_WITH && overall.sessions >= MIN_SESSIONS;
-  const lines = [];
-  const notes = [];
+  const head = [];
+  let bars = null;
+  const details = [];
   const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
 
-  if (!read.length) lines.push(`${bold('No chat history found')} for Claude Code or Codex.`);
-  else if (!summary.total) lines.push(`${bold('No chats to count yet')}${inDays}.`);
+  if (!read.length) head.push(`${bold('No chat history found')} for Claude Code or Codex.`);
+  else if (!summary.total) head.push(`${bold('No chats to count yet')}${inDays}.`);
   else if (!enough) {
-    lines.push(`${bold('Not enough data yet')} for a SimplySay estimate${inDays}.`);
-    if (summary.withCount && !summary.withoutCount) lines.push('There are no chats without SimplySay left to compare with.');
-    else lines.push(`So far: ${plural(overall?.count ?? 0, 'comparable prompt')} in ${plural(overall?.sessions ?? 0, 'chat')} with SimplySay. It needs ${MIN_WITH} prompts in ${MIN_SESSIONS} chats.`);
+    head.push(`${bold('Not enough data yet')} for a SimplySay estimate${inDays}.`);
+    if (summary.withCount && !summary.withoutCount) head.push('There are no chats without SimplySay left to compare with.');
+    else head.push(`So far: ${plural(overall?.count ?? 0, 'comparable prompt')} in ${plural(overall?.sessions ?? 0, 'chat')} with SimplySay. It needs ${MIN_WITH} prompts in ${MIN_SESSIONS} chats.`);
   } else {
     const { count, withWords, withoutWords, withoutCount, low, high } = overall;
     const ranged = low != null && high != null && Math.round(low) !== Math.round(high);
     const point = Math.round(overall.percent);
     let headline;
-    if (ranged && Math.round(low) >= 1) headline = `About ${Math.round(low)}${dash}${Math.round(high)}% less to read with SimplySay`;
-    else if (ranged && Math.round(high) <= -1) headline = `About ${Math.round(-high)}${dash}${Math.round(-low)}% more to read with SimplySay`;
+    // The point value leads, so it agrees with the SimplySay bar; the 95% range follows it.
+    let likely = '';
+    if (ranged && Math.round(low) >= 1) { headline = `About ${point}% less to read with SimplySay`; likely = ` (likely ${Math.round(low)}${dash}${Math.round(high)}%)`; }
+    else if (ranged && Math.round(high) <= -1) { headline = `About ${-point}% more to read with SimplySay`; likely = ` (likely ${Math.round(-high)}${dash}${Math.round(-low)}%)`; }
     else if (ranged) headline = 'No clear change in reading with SimplySay';
     else headline = !Number.isFinite(overall.percent) ? 'More to read with SimplySay' : point >= 1 ? `About ${point}% less to read with SimplySay` : point <= -1 ? `About ${-point}% more to read with SimplySay` : 'About the same to read with SimplySay';
-    lines.push(bold(headline) + (ranged ? '' : ' (estimate)'));
-    lines.push(`Replies went from ${number(withoutWords)} to ${number(withWords)} words per prompt on average.`);
-    if (ranged && Math.round(low) < 1 && Math.round(high) >= 1) lines.push(`The range is from ${Math.round(Math.max(0, -low)) ? `${Math.round(-low)}% more` : 'no change'} to ${Math.round(high)}% less.`);
+    head.push(bold(headline) + (ranged ? likely : ' (estimate)'));
+    if (ranged && Math.round(low) < 1 && Math.round(high) >= 1) head.push(`The range is from ${Math.round(Math.max(0, -low)) ? `${Math.round(-low)}% more` : 'no change'} to ${Math.round(high)}% less.`);
     // Time only when the saving is clear, and not for chats mostly in Chinese, Japanese or Thai: the reading rates are for English.
     const saved = (withoutWords - withWords) * count;
     if ((ranged ? Math.round(low) >= 1 : point >= 1) && summary.cjkShare < 0.5) {
-      lines.push(`That saves about ${timeRange(saved / READING_RATE.high, saved / READING_RATE.low, dash)} over ${plural(count, 'prompt')}, if you read every word.`);
+      head.push(`About ${timeRange(saved / READING_RATE.high, saved / READING_RATE.low, dash)} saved over ${plural(count, 'prompt')}, if you read every word.`);
     }
-    if (summary.changing) lines.push('Replies were already changing before SimplySay, so treat this with care.');
-    // One line per agent, most prompts with SimplySay first. After 5 lines, the rest are merged.
+    if (summary.changing) head.push('Replies were already changing before SimplySay, so treat this with care.');
+
+    const withCells = withoutWords > 0 ? Math.min(BAR * 3, Math.max(1, Math.round(BAR * withWords / withoutWords))) : BAR;
+    const barWidth = Math.max(BAR, withCells);
+    const width = Math.max(number(withoutWords).length, number(withWords).length);
+    bars = [`Before     ${cell.repeat(BAR).padEnd(barWidth)}  ${number(withoutWords).padStart(width)}`,
+      `SimplySay  ${cell.repeat(withCells).padEnd(barWidth)}  ${number(withWords).padStart(width)}  ${change(overall.percent)}`];
+
+    // One short line per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
     if (summary.hosts.length > 1) {
       const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
       const rows = hosts.slice(0, 5);
@@ -808,35 +826,37 @@ export function render({ read, unsupported, hidden = 0, days, automated = 0, fai
         const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      lines.push('');
-      for (const host of rows) {
-        if (host.count < MIN_WITH) { lines.push(`- ${host.host}: too few prompts yet`); continue; }
-        const p = Math.round(host.percent);
-        const change = !Number.isFinite(host.percent) ? 'more' : p >= 1 ? `${p}% less` : p <= -1 ? `${-p}% more` : 'about the same';
-        lines.push(`- ${host.host}: ${change} (${number(host.withoutWords)} ${arrow} ${number(host.withWords)} words)`);
-      }
+      details.push(`By agent: ${rows.map(host => `${host.host} ${host.count >= MIN_WITH ? change(host.percent) : 'too few prompts yet'}`).join(', ')}.`);
     }
-    notes.push(`Compared with your ${plural(withoutCount, 'prompt')} without SimplySay, for the same agent, model and kind of work.`);
+    details.push(`Compared with ${plural(withoutCount, 'answer')} without SimplySay, for the same agent, model and kind of work.`);
   }
 
-  const notCounted = [];
-  if (enough) {
-    const share = (codeWords, words) => Math.round(100 * codeWords / (codeWords + words || 1));
-    const before = share(overall.withoutCode, overall.withoutWords), after = share(overall.withCode, overall.withWords);
-    notCounted.push(before || after ? `code (${before}% of reply words without SimplySay, ${after}% with)` : 'code');
-  } else notCounted.push('code');
-  notCounted.push('tool output', 'subagents');
+  const share = (codeWords, words) => Math.round(100 * codeWords / (codeWords + words || 1));
+  const before = enough ? share(overall.withoutCode, overall.withoutWords) : 0;
+  const after = enough ? share(overall.withCode, overall.withWords) : 0;
+  const notCounted = [before || after ? `code blocks (${before}% of words before, ${after}% with)` : 'code blocks', 'tool output', 'subagents'];
   if (automated) notCounted.push(plural(automated, 'automated chat'));
   if (hidden) notCounted.push(`${plural(hidden, 'prompt')} with SimplySay in CLAUDE.md, which the logs do not show`);
   if (enough && overall.count < summary.withCount) notCounted.push(`${plural(summary.withCount - overall.count, 'prompt')} with no similar chats to compare`);
   if (failed) notCounted.push(plural(failed, 'unreadable file'));
-  if (read.length && summary.total) notes.push(`Not counted: ${list(notCounted)}.`);
-  if (unsupported.length) notes.push(`${list(unsupported)} chats found but not read yet.`);
-  if (zstSkipped) notes.push('Older Codex chats not read: needs Node 22.15 or later.');
+  if (read.length && summary.total) details.push(`Not counted: ${list(notCounted)}.`);
+  if (unsupported.length) details.push(`Not read yet: ${unsupported.join(', ')}.`);
+  if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later.');
 
-  const out = [...lines];
-  if (notes.length) out.push('', notes.join(' '));
-  return out.map((line, i) => line && out[i + 1] ? line + '  ' : line).join('\n');
+  // Text wraps at 72 characters. Wrapped list lines are indented, which Markdown reads as the same item.
+  const wrap = (line, indent = '') => {
+    const out = [];
+    let piece = '';
+    for (const word of line.split(' ')) {
+      if (piece && piece.length + 1 + word.length > WIDTH - 2) { out.push(piece); piece = indent + word; } else piece = piece ? piece + ' ' + word : word;
+    }
+    return [...out, piece].join('\n');
+  };
+  // Headline lines end in two spaces when another follows, so Markdown keeps the line breaks.
+  const parts = [head.map((line, i) => wrap(line) + (i < head.length - 1 ? '  ' : '')).join('\n')];
+  if (bars) parts.push(['Words per answer', ...(md ? ['```text', ...bars, '```'] : bars)].join('\n'));
+  if (details.length) parts.push([bold('Details'), ...details.map(line => wrap(`- ${line}`, '  '))].join('\n'));
+  return parts.join('\n\n');
 }
 
 export async function main(args = process.argv.slice(2)) {

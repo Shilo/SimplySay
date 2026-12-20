@@ -60,6 +60,7 @@ const claudeChats = (b, on, files, perFile, replyWords, options) => {
 // Turns made by hand, for the math. Each turn is its own chat unless a session is given.
 let sid = 0;
 const turn = (host, on, read, extra = {}) => ({ host, on, model: 'm', kind: 'task', tools: 1, at: day, read, code: 0, cjk: 0, session: sid++, ...extra });
+const flat = text => text.replace(/\s+/g, ' '); // wrapped lines joined, for matching sentences
 const many = (count, make) => Array.from({ length: count }, (_, i) => make(i));
 
 // The fake homes live in the system temp folder, so the temp-folder filter is turned off here and tested on its own.
@@ -81,10 +82,16 @@ test('Claude Code: compares chats with and without SimplySay and shows the savin
     const text = render(found, summary, { unicode: true });
     assert.equal(text, [
       'About 60% less to read with SimplySay (estimate)  ',
-      'Replies went from 100 to 40 words per prompt on average.  ',
-      'That saves about 4–7 min over 20 prompts, if you read every word.',
+      'About 4–7 minutes saved over 20 prompts, if you read every word.',
       '',
-      'Compared with your 30 prompts without SimplySay, for the same agent, model and kind of work. Not counted: code, tool output and subagents.',
+      'Words per answer',
+      `Before     ${'█'.repeat(20)}  100`,
+      `SimplySay  ${'█'.repeat(8).padEnd(20)}   40  60% less`,
+      '',
+      'Details',
+      '- Compared with 30 answers without SimplySay, for the same agent,',
+      '  model and kind of work.',
+      '- Not counted: code blocks, tool output and subagents.',
     ].join('\n'));
   } finally { b.done(); }
 });
@@ -169,7 +176,7 @@ test('Only the same agent, model and kind of work are compared', async () => {
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 30, 100, { model: 'claude-sonnet-5-5' }));
     b.write(['.claude', 'projects', 'p', 'on.jsonl'], claudeSession(true, 25, 40));
     const text = (await report(b.home));
-    assert.match(text, /^Not enough data yet for a SimplySay estimate\.  \nSo far: 0 comparable prompts in 0 chats with SimplySay\. It needs 20 prompts in 5 chats\./);
+    assert.match(flat(text), /^Not enough data yet for a SimplySay estimate\. So far: 0 comparable prompts in 0 chats with SimplySay\. It needs 20 prompts in 5 chats\./);
     assert.doesNotMatch(text, /less to read/);
   } finally { b.done(); }
 });
@@ -184,11 +191,11 @@ test('Messages for no history, no SimplySay chats, nothing to compare and more r
     claudeChats(b, true, 5, 5, 40);
     const nothing = (await report(b.home));
     assert.match(nothing, /There are no chats without SimplySay left to compare with\./);
-    assert.doesNotMatch(nothing, /saves|%/);
+    assert.doesNotMatch(nothing, /saved over|%/);
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 30, 20));
     const more = await report(b.home);
     assert.match(more, /^About 100% more to read with SimplySay \(estimate\)/);
-    assert.doesNotMatch(more, /saves/);
+    assert.doesNotMatch(more, /saved over/);
   } finally { b.done(); }
 });
 
@@ -197,7 +204,7 @@ test('Unsupported agents are named, not read', async () => {
   try {
     b.write(['.local', 'share', 'opencode', 'opencode.db'], ['not a database']);
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 3, 100));
-    assert.match((await report(b.home)), / OpenCode chats found but not read yet\.$/);
+    assert.match((await report(b.home)), /\n- Not read yet: OpenCode\.$/);
   } finally { b.done(); }
 });
 
@@ -276,7 +283,7 @@ test('Claude Code: chats in a project whose CLAUDE.md holds SimplySay are left o
     const found = (await run(b.home));
     assert.equal(found.hidden, 5);
     assert.deepEqual(found.turns.map(turn => turn.on), [true, true]);
-    assert.match(render(found, summarize(found.turns)), /Not counted: code, tool output, subagents and 5 prompts with SimplySay in CLAUDE\.md, which the logs do not show\./);
+    assert.match(flat(render(found, summarize(found.turns))), /Not counted: code blocks, tool output, subagents and 5 prompts with SimplySay in CLAUDE\.md, which the logs do not show\./);
   } finally { b.done(); }
 });
 
@@ -401,7 +408,7 @@ test('Automated chats are left out and counted: SDK and -p runs, codex exec, and
     const found = await collect({ home: b.home, env: {}, temp: [temp.replace(/\\/g, '/').toLowerCase()] });
     assert.equal(found.turns.length, 2);
     assert.equal(found.automated, 4);
-    assert.match(render(found, summarize(found.turns)), /Not counted: code, tool output, subagents and 4 automated chats\./);
+    assert.match(flat(render(found, summarize(found.turns))), /Not counted: code blocks, tool output, subagents and 4 automated chats\./);
   } finally { b.done(); }
 });
 
@@ -457,55 +464,60 @@ test('Sol review 2 cases: resumed answers, forks of forks, Codex sources, huge l
     assert.ok(process.memoryUsage().rss - before < 30e6, 'the huge line was not kept in memory');
 
     b.write(['.copilot', 'config.json'], ['{}']);
-    assert.match(await report(b.home), / Copilot chats found but not read yet\.$/);
+    assert.match(await report(b.home), /\n- Not read yet: Copilot\.$/);
   } finally { b.done(); }
   assert.equal(countWords('Run this:\n~~~\nnpm run build --watch\n~~~\nthen check.'), 4);
 });
 
-test('Template: agents sorted, merged after five lines, "too few prompts yet", and plain text without UTF-8', () => {
+test('Template: by agent, sorted, merged after five, "too few prompts yet", and # bars without UTF-8', () => {
   const turns = [];
   const agents = [['Codex', 40], ['Claude Code', 90], ['A very long agent name', 30], ['Four', 25], ['Five', 22], ['Six', 21], ['Seven', 5]];
   for (const [host, withCount] of agents) turns.push(...many(20, () => turn(host, false, 200)), ...many(withCount, () => turn(host, true, 100)));
   const text = render({ read: ['Claude Code', 'Codex'], unsupported: [] }, summarize(turns), { unicode: true });
-  assert.deepEqual(text.split('\n').filter(line => line.startsWith('- ')).map(line => line.trimEnd()), [
-    '- Claude Code: 50% less (200 → 100 words)',
-    '- Codex: 50% less (200 → 100 words)',
-    '- A very long agent name: 50% less (200 → 100 words)',
-    '- Four: 50% less (200 → 100 words)',
-    '- Other agents: 50% less (200 → 100 words)', // Five, Six and Seven
-  ]);
+  // Five, Six and Seven merge into "Other agents".
+  assert.match(flat(text), /- By agent: Claude Code 50% less, Codex 50% less, A very long agent name 50% less, Four 50% less, Other agents 50% less\./);
+  assert.ok(text.split('\n').every(line => [...line].length <= 72), 'every line fits in 72 characters');
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => !['Four', 'Five', 'Six'].includes(t.host))), { unicode: false });
-  assert.match(few, /\n- Seven: too few prompts yet\n/);
-  assert.match(few, /- Codex: 50% less \(200 -> 100 words\)/);
+  assert.match(flat(few), /, Seven too few prompts yet\./);
+  assert.match(few, /\nWords per answer\nBefore {5}#{20} {2}200\nSimplySay {2}#{10} {12}100 {2}50% less\n/);
   assert.doesNotMatch(few, /[^\x00-\x7f]/);
-  // With one agent there is no list.
+  // With one agent there is no "By agent" line.
   const one = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => t.host === 'Codex')), { unicode: true });
-  assert.doesNotMatch(one, /^- /m);
+  assert.doesNotMatch(one, /By agent/);
   assert.equal(unicodeOutput({ LANG: 'C' }, 'linux'), false);
   assert.equal(unicodeOutput({ LANG: 'en_US.UTF-8' }, 'linux'), true);
   assert.equal(unicodeOutput({}, 'win32'), true);
   assert.equal(unicodeOutput({ SIMPLYSAY_ASCII: '1' }, 'darwin'), false);
 });
 
-test('Markdown mode differs only in the bold headline', async () => {
+test('Markdown mode: bold headline and "Details", and the bars in a code block', async () => {
   const turns = [];
   turns.push(...many(30, () => turn('Claude Code', false, 200)), ...many(25, () => turn('Claude Code', true, 100)));
   turns.push(...many(30, () => turn('Codex', false, 100)), ...many(25, () => turn('Codex', true, 25)));
   const found = { read: ['Claude Code', 'Codex'], unsupported: ['Cursor'], automated: 3 };
   const text = render(found, summarize(turns), { format: 'md' });
   assert.equal(text, [
-    '**About 55–62% less to read with SimplySay**  ', // the mix of the two agents varies between resampled chats
-    'Replies went from 150 to 63 words per prompt on average.  ',
-    'That saves about 15–25 min over 50 prompts, if you read every word.',
+    '**About 58% less to read with SimplySay** (likely 55–62%)  ', // the mix of the two agents varies between resampled chats
+    'About 15–25 minutes saved over 50 prompts, if you read every word.',
     '',
-    '- Claude Code: 50% less (200 → 100 words)  ',
-    '- Codex: 75% less (100 → 25 words)',
+    'Words per answer',
+    '```text',
+    `Before     ${'█'.repeat(20)}  150`,
+    `SimplySay  ${'█'.repeat(8).padEnd(20)}   63  58% less`,
+    '```',
     '',
-    'Compared with your 60 prompts without SimplySay, for the same agent, model and kind of work. Not counted: code, tool output, subagents and 3 automated chats. Cursor chats found but not read yet.',
+    '**Details**',
+    '- By agent: Claude Code 50% less, Codex 75% less.',
+    '- Compared with 60 answers without SimplySay, for the same agent,',
+    '  model and kind of work.',
+    '- Not counted: code blocks, tool output, subagents and 3 automated',
+    '  chats.',
+    '- Not read yet: Cursor.',
   ].join('\n'));
-  assert.equal(render(found, summarize(turns), { format: 'text', unicode: true }), text.replace(/\*\*/g, ''));
+  // Plain text: the same, without ** and the code fences.
+  assert.equal(render(found, summarize(turns), { format: 'text', unicode: true }), text.replace(/\*\*/g, '').replace(/```(text)?\n/g, ''));
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.slice(0, 40)), { format: 'md' });
-  assert.equal(few, '**Not enough data yet** for a SimplySay estimate.  \nSo far: 10 comparable prompts in 10 chats with SimplySay. It needs 20 prompts in 5 chats.\n\nNot counted: code, tool output and subagents.');
+  assert.equal(few, '**Not enough data yet** for a SimplySay estimate.  \nSo far: 10 comparable prompts in 10 chats with SimplySay. It needs 20\nprompts in 5 chats.\n\n**Details**\n- Not counted: code blocks, tool output and subagents.');
 });
 
 test('The --format flag and the Claude Code skill', async () => {
@@ -521,8 +533,8 @@ test('The --format flag and the Claude Code skill', async () => {
   } finally { b.done(); }
   const skill = readFileSync(new URL('../../skills/simplysay-stats/SKILL.md', import.meta.url), 'utf8');
   assert.match(skill, /stats\.mjs" --format md`/);
-  assert.match(skill, /exactly as it is, as normal text/);
-  assert.match(skill, /no code block/);
+  assert.match(skill, /exactly as it is/);
+  assert.match(skill, /keep the code block/i);
 });
 
 test('Baseline: the newest history without SimplySay, widened only to reach 30 prompts', () => {
@@ -570,15 +582,16 @@ test('Range: a 95% range from whole chats, the same for the same logs, shown in 
   assert.deepEqual([a.low, a.high], [b.low, b.high]);
   assert.ok(a.low < a.percent && a.percent < a.high);
   const text = render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...on]), { unicode: true });
-  assert.match(text, /^About \d+–\d+% less to read with SimplySay {2}\n/);
+  assert.match(text, new RegExp(`^About ${Math.round(a.percent)}% less to read with SimplySay \\(likely \\d+–\\d+%\\) {2}\\n`));
+  assert.match(text, new RegExp(`\\nSimplySay .* ${Math.round(a.percent)}% less\\n`));
   assert.doesNotMatch(text, /estimate/);
   const saved = (a.withoutWords - a.withWords) * a.count;
-  assert.match(text, new RegExp(`That saves about ${Math.round(saved / READING_RATE.high)}–${Math.round(saved / READING_RATE.low)} min over 40 prompts, if you read every word\\.`));
-  assert.match(render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...on]), { unicode: false }), /^About \d+-\d+% less/);
+  assert.match(text, new RegExp(`\\nAbout ${Math.round(saved / READING_RATE.high)}–${Math.round(saved / READING_RATE.low)} minutes saved over 40 prompts, if you read every word\\.`));
+  assert.match(render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...on]), { unicode: false }), /^About \d+% less to read with SimplySay \(likely \d+-\d+%\)/);
   // No clear change: the range crosses zero.
   const unclear = render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...many(40, i => turn('Codex', true, [20, 100, 180, 260][i % 4], { session: `u${Math.floor(i / 4)}` }))]), { unicode: true });
   assert.match(unclear, /^No clear change in reading with SimplySay {2}\n.*\n?The range is from /);
-  assert.doesNotMatch(unclear, /saves/);
+  assert.doesNotMatch(unclear, /saved over/);
 });
 
 test('Checks: a placebo date warns when replies were already changing, code share, and no time for Chinese chats', () => {
@@ -593,15 +606,15 @@ test('Checks: a placebo date warns when replies were already changing, code shar
   const step = steady.map(t => t.at < start - 30 * D ? { ...t, read: t.read * 2 } : t);
   const changed = summarize([...step, ...on]);
   assert.equal(changed.changing, true);
-  assert.match(render(found, changed), /\nReplies were already changing before SimplySay, so treat this with care\./);
+  assert.match(flat(render(found, changed)), /every word\. Replies were already changing before SimplySay, so treat this with care\./);
   // Code share is shown when there is code.
   const coded = summarize([...steady.map(t => ({ ...t, code: 10 })), ...on.map(t => ({ ...t, code: 40 }))]);
-  assert.match(render(found, coded), /Not counted: code \(9% of reply words without SimplySay, 40% with\), tool output and subagents\./);
+  assert.match(flat(render(found, coded)), /Not counted: code blocks \(9% of words before, 40% with\), tool output and subagents\./);
   // Chats mostly in Chinese, Japanese or Thai get no time line: the reading rates are for English.
   const chinese = summarize([...steady, ...on].map(t => ({ ...t, cjk: t.read })));
   const text = render(found, chinese);
   assert.match(text, /less to read/);
-  assert.doesNotMatch(text, /saves/);
+  assert.doesNotMatch(text, /saved over/);
 });
 
 test('Codex: compressed chats (.jsonl.zst) are read in stages, or named when Node cannot read them', { skip: !canReadZstd && 'needs Node 22.15 or later' }, async () => {
@@ -639,5 +652,5 @@ test('Codex: compressed chats (.jsonl.zst) are read in stages, or named when Nod
 
 test('Older Codex chats are named when this Node cannot read them', () => {
   const text = render({ read: ['Codex'], unsupported: [], zstSkipped: 12 }, summarize([turn('Codex', false, 10)]));
-  assert.match(text, / Older Codex chats not read: needs Node 22\.15 or later\.$/);
+  assert.match(text, /\n- Older Codex chats not read: needs Node 22\.15 or later\.$/);
 });
