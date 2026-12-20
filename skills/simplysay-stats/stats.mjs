@@ -746,7 +746,9 @@ export function settle(out, candidates, windows, latest = Infinity, { onlyCompar
   const useless = item => onlyCompared && Array.isArray(item.chat.models) && !models.has('unknown') && !item.chat.models.some(model => models.has(model));
   // A reader may also tell, from the chat's prompts alone (chat.startedByAgent), that an agent started it: it gives no
   // turns, so its replies, the slow part, are not read.
-  const fromAnAgent = item => typeof item.chat.startedByAgent === 'function' && item.chat.startedByAgent();
+  const fromAnAgent = item => {
+    try { return typeof item.chat.startedByAgent === 'function' && item.chat.startedByAgent(); } catch (error) { debug(item.chat.session, error); out.skipped++; return true; } // a bad row skips only this chat
+  };
   const read = item => !fromAnAgent(item) && load(item);
   // Chats without SimplySay: every chat that may hold a turn inside a group's 30-day baseline window, or the 30 days
   // before it that the "already changing" check compares with, is read. Older ones are read newest last change first,
@@ -917,9 +919,8 @@ function openSqlite(Database, file) {
 function openStore(out, Database, file) {
   let db;
   try {
-    regularFile(file);
     db = openSqlite(Database, file);
-    db.prepare('select count(*) from sqlite_master').get(); // a file that is not a database, or is damaged, fails here
+    if (!db.liveWal) db.prepare('select count(*) from sqlite_master').get(); // a file that is not a database, or is damaged, fails here (the live open checked it already)
     if (!db.liveWal && walPending(file)) out.walUnread = true;
     return db;
   } catch (error) { debug(file, error); try { db?.close(); } catch { /* closed */ } out.problem = dbProblem(error); return null; }
@@ -1010,11 +1011,14 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
         if (session.parent_id || !(session.time_updated >= since)) continue;
         if (session.directory && insideAny(session.directory, roots)) { candidates.push({ automated: true }); continue; }
         candidates.push({ session: `opencode:${root(session.id)}`, source: `opencode:${session.id}`, client: 'v2', at: session.time_created, end: session.time_updated, cwd: session.directory, recorded: states.get(session.id), mayMiss: mayMiss(session.time_created),
-          ...(typeof session.model === 'string' && session.model && !switched.has(session.id) ? { models: [session.model] } : {}), recordedSure: session.time_created < OPENCODE_PLUGIN_FIRST,
+          ...(typeof session.model === 'string' && session.model && !switched.has(session.id) && !session.fork_session_id ? { models: [session.model] } : {}), recordedSure: session.time_created < OPENCODE_PLUGIN_FIRST,
           startedByAgent: () => startedByAgent((function* () { for (const row of userTexts.iterate(session.id)) yield row.txt; })()),
           events: () => {
             const events = [];
+            // A chat started before any SimplySay plugin could exist and resumed after: its later prompts are unknown.
+            const cut = states.get(session.id) !== true && session.time_created < OPENCODE_PLUGIN_FIRST ? OPENCODE_PLUGIN_FIRST : Infinity;
             for (const row of rows.iterate(session.id)) {
+              if (row.type === 'user' && row.at >= cut) { out.notSplit = true; break; }
               if (row.type === 'user') events.push(prompt(String(row.txt ?? ''), row.at));
               else {
                 if (row.model) events.push({ k: 'model', model: row.model });
@@ -1707,10 +1711,10 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   const end = Date.now() + deadline;
   const queue = [...OTHER_NAMES];
   const results = {}, here = [], workers = new Set();
-  let finished = null, release = () => {}, broken = false;
+  let finished = null, release = () => {}, broken = false, timer = null;
   const retried = new Set();
   let started = 0;
-  const stop = late => { if (finished) return; finished = { late }; for (const worker of workers) worker.terminate().catch(() => {}); release(); };
+  const stop = late => { if (finished) return; finished = { late }; clearTimeout(timer); for (const worker of workers) worker.terminate().catch(() => {}); release(); };
   const settled = () => !queue.length && Object.keys(results).length + here.length === OTHER_NAMES.length;
   const start = () => {
     if (!queue.length || finished) return;
@@ -1730,6 +1734,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
       if (settled()) stop(false); else if (!broken) start(); // a new thread for the rest
     };
     worker.on('message', message => {
+      if (finished) return; // after the cap, or once all are read
       if (message?.ready) { ready = true; next(); return; }
       results[message.name] = message.result;
       if (settled()) stop(false); else next();
@@ -1741,8 +1746,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   if (settled()) stop(false);
   return {
     wait: async () => {
-      if (!finished) await new Promise(resolve => { release = resolve; const timer = setTimeout(() => stop(true), Math.max(0, end - Date.now())); timer.unref?.(); });
-      stop(false);
+      if (!finished) await new Promise(resolve => { release = resolve; timer = setTimeout(() => stop(true), Math.max(0, end - Date.now())); timer.unref?.(); });
       if (broken) here.push(...queue.splice(0));
       if (here.length) Object.assign(results, await readOthers(options, here.filter(name => !results[name])));
       return { results, late: finished.late };

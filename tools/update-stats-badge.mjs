@@ -335,7 +335,7 @@ export async function main(args = process.argv.slice(2)) {
   if (!previous) throw new Error('The badge section is missing from the results docs.');
   const previousAgents = previous.match(/Agents counted: ([^.]+)\./)?.[1].split(', ') ?? ['Claude Code', 'Codex'];
   process.stdout.write('Reading local chat history and matching comparable prompts.\n');
-  const found = await collect({ now, othersDeadline: 60_000 });
+  const found = await collect({ now });
   const data = badgeData(found, previousAgents);
   process.stdout.write(badgeRefreshReport(found, data, now));
   const output = new Map(Object.entries(themes).map(([theme, colors]) => {

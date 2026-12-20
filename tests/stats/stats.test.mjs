@@ -2551,7 +2551,7 @@ test('OpenCode: chats without SimplySay are read only for a group with 5 or more
 });
 
 // A store in the T3 Code OpenCode shape, with the session's model. Each chat: [id, minutes after ocDay, recorded
-// SimplySay, prompts, session model (null: none), reply model, a recorded model switch, first prompt text (optional)].
+// SimplySay, prompts, session model (null: none), reply model, a recorded model switch, first prompt text (optional), the session it forks (optional)].
 function t3OpenCodeStore(file, chats, { sessionModel = true } = {}) {
   mkdirSync(join(file, '..'), { recursive: true });
   const db = new Database(file);
@@ -2562,10 +2562,10 @@ function t3OpenCodeStore(file, chats, { sessionModel = true } = {}) {
   db.prepare('insert into instruction_blob values (?, ?)').run('h-on', `# Rules\n\n${MARK}`);
   db.prepare('insert into instruction_blob values (?, ?)').run('h-off', '# Rules\n\nBe nice.');
   const message = db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?, ?)');
-  for (const [id, minutes, on, prompts, model, replyModel, switched, firstText] of chats) {
+  for (const [id, minutes, on, prompts, model, replyModel, switched, firstText, forkOf = null] of chats) {
     const at = ocDay + minutes * 60e3;
-    if (sessionModel) db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)').run(id, null, null, '/work', model === null ? null : JSON.stringify({ id: model, providerID: 'p' }), at, at + 600e3);
-    else db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run(id, null, null, '/work', at, at + 600e3);
+    if (sessionModel) db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)').run(id, null, forkOf, '/work', model === null ? null : JSON.stringify({ id: model, providerID: 'p' }), at, at + 600e3);
+    else db.prepare('insert into session_v2 values (?, ?, ?, ?, ?, ?)').run(id, null, forkOf, '/work', at, at + 600e3);
     db.prepare('insert into instruction_state values (?, ?, ?)').run(id, JSON.stringify({ 'core/instructions': on ? 'h-on' : 'h-off' }), '{}');
     let seq = 0;
     if (switched) message.run(`${id}-sw`, id, 'model-switched', seq++, at, at, '{}');
@@ -2629,5 +2629,32 @@ test('OpenCode: a chat an agent started is skipped from its prompts alone, and t
     const turns = [];
     for (const chat of out.chats) replayEvents('OpenCode', chat.events, -Infinity, turns, chat.session, chat.decision, chat.client);
     assert.equal(summarize(turns.map(turn => ({ ...turn, host: 'OpenCode' }))).overall.withoutCount, 12); // 10 + g2's 2 later prompts
+  } finally { b.done(); }
+});
+
+test('OpenCode: a resumed chat from before the first plugin, a bad row, and a fork with another model', { skip: !Database && 'needs Node 22.15 or later' }, () => {
+  const b = box();
+  try {
+    const before = (OPENCODE_PLUGIN_FIRST - 1500 - ocDay) / 60e3; // prompts 0.5 s before and 0.5 s after the first plugin
+    const chats = [
+      ...many(6, i => [`on${i}`, 1000 + i, true, 1, 'm-a', 'm-a', false]),
+      ['old', before, false, 2, 'm-a', 'm-a', false],
+      ['bad', 1100, false, 1, 'm-a', 'm-a', false],
+      ['src', 1101, false, 1, 'm-a', 'm-a', false],
+      ['fork', 1102, false, 1, 'm-b', 'm-a', false, null, 'src'], // copied replies of m-a, no recorded switch
+    ];
+    const file = join(b.home, 'review.db');
+    t3OpenCodeStore(file, chats);
+    const db = new Database(file);
+    db.prepare("update session_message set data = '{bad' where id = 'bad-u0'").run();
+    db.close();
+    const out = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: b.home });
+    assert.equal(out.problem, null); // a bad row skips only its chat
+    const sources = out.chats.map(chat => chat.source.slice(9));
+    assert.ok(!sources.includes('bad') && sources.includes('fork') && sources.includes('old'));
+    assert.ok(out.notSplit);
+    const turns = [];
+    for (const chat of out.chats) replayEvents('OpenCode', chat.events, -Infinity, turns, chat.session, chat.decision, chat.client, chat.source);
+    assert.equal(turns.filter(turn => turn.source === 'opencode:old').length, 1); // the prompt after the first plugin is unknown
   } finally { b.done(); }
 });
