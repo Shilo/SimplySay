@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center"><b>Less to read, everything you need.</b><br>It makes AI agents reply in short, plain messages, with the answer first.</p>
+<p align="center"><b>Less to read, everything you need.</b><br>AI agents reply in short, plain messages, with the answer first.</p>
 
 <p align="center"><a href="#install">Install</a> · <a href="#use-it">Use it</a> · <a href="#how-it-compares">How it compares</a> · <a href="#limits">Limits</a> · <a href="docs/install.md">Setup guide</a></p>
 
