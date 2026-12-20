@@ -1047,7 +1047,7 @@ const quote = path => {
 // copies ask the agent to run it. The script only reads local files.
 const statsSkill = folder => `---
 name: simplysay-stats
-description: Shows an estimate of how much less you read with SimplySay, from your local Claude Code and Codex chat history. Use only when the person types /simplysay-stats or $simplysay-stats.
+description: Shows an estimate of how much less you read with SimplySay, from the chat history your agents keep on this computer. Use only when the person types /simplysay-stats or $simplysay-stats.
 disable-model-invocation: true
 ---
 
@@ -1055,7 +1055,7 @@ Run this command, then show its output to the person exactly as it is, as Markdo
 
 node ${quote(join(folder, 'stats.mjs'))} --format md
 
-The script reads only the Claude Code and Codex chat history on this computer. It saves nothing and sends nothing. If node is not found, tell the person to run "npx -y github:Shilo/SimplySay stats" in a terminal.
+The script reads only the chat history that your agents keep on this computer. It saves nothing and sends nothing. If node is not found, tell the person to run "npx -y github:Shilo/SimplySay stats" in a terminal.
 `;
 // Every file ends with the hash of the text above it, except LICENSE, which must match exactly.
 // agents/openai.yaml stops Codex from running the skill unless the person types it.
