@@ -227,7 +227,7 @@ Not covered: a file on a network drive that never answers can hold up the Claude
 
 ## Time saved comparison
 
-The second line of "Time saved" says what the time is enough for. It uses the time as shown above it, which comes from the words as shown, both rounded down, so the three lines always agree and none claims more: "7 hours 50 minutes" gives 4 movies and "8 hours" a full night's sleep. So a row starts a little after its own length: above an hour at the first 10-minute step at or after it, and later still when 3 significant figures drop words (a movie from 26,200 words, 8 hours from 115,000, the Moon from 1,470,000). Counts are whole and rounded down: "2 movies" until there are 3 full movies. One is "a" ("a movie"), two or more are digits. The same time always gives the same line; nothing is random. The owner chose the rows and wording; no distances, running or driving, and no emoji. In Markdown the part that changes is bold: everything after "Enough time to" or "Enough time for", up to ", like Apollo 11" or the period ("Enough time to **watch 2 episodes of a show**.", "Enough time to **fly to the Moon**, like Apollo 11."). Text mode has no asterisks.
+The second line of "Time saved" says what the time is enough for. It uses the time as shown above it, which comes from the words as shown, both rounded down, so the three lines always agree and none claims more: "7 hours 50 minutes" gives 4 movies and "8 hours" a full night's sleep. So a row starts a little after its own length: above an hour at the first 10-minute step at or after it, and later still when 3 significant figures drop words (a movie from 26,200 words, 8 hours from 115,000, the Moon from 1,470,000). Counts are whole and rounded down: "2 movies" until there are 3 full movies. One is "a" ("a movie"), two or more are digits. The same time always gives the same line; nothing is random. The owner chose the rows and wording; no distances, running or driving, and no emoji. In Markdown the part that changes is bold: everything after "Enough time to" or "Enough time for", up to the period ("Enough time to **watch 2 episodes of a show**.", "Enough time to **fly to the Moon**."). Text mode has no asterisks.
 
 | Minutes | Line | Constant and source |
 | --- | --- | --- |
@@ -238,8 +238,8 @@ The second line of "Time saved" says what the time is enough for. It uses the ti
 | 44 to under 105 | "Enough time to watch N episodes of a show." (2 to 4) | 22 min: a half-hour sitcom episode without ads; N = floor(minutes ÷ 22) |
 | 105 to under 480 | "Enough time to watch a movie." or "… N movies." (1 to 4) | 105 min: the 2024 worldwide mean film length, 103.6 minutes (Stephen Follows, stephenfollows.com), rounded up |
 | 480 to under 6,165 | "Enough time for a full night's sleep." or "Enough time for N full nights of sleep." (1 to 12) | 480 min: 8 hours, the middle of the 7 to 9 hours the National Sleep Foundation recommends for adults (the AASM says 7 or more) |
-| 6,165 to under 11,718 | "Enough time to fly to the Moon, like Apollo 11." | 6,165 min: Apollo 11 launch (16 July 1969, 13:32 UTC) to landing (20 July, 20:17 UTC), NASA SP-4029 |
-| 11,718 and more | "Enough time to fly to the Moon and back, like Apollo 11.", or "… and back N times, …" for 2 or more | 11,718 min: launch to splashdown (24 July 1969, 16:50 UTC), 195 h 18 min, NASA SP-4029 and SP-4012 |
+| 6,165 to under 11,718 | "Enough time to fly to the Moon." | 6,165 min: Apollo 11 launch (16 July 1969, 13:32 UTC) to landing (20 July, 20:17 UTC), NASA SP-4029 |
+| 11,718 and more | "Enough time to fly to the Moon and back.", or "… and back N times." for 2 or more | 11,718 min: launch to splashdown (24 July 1969, 16:50 UTC), 195 h 18 min, NASA SP-4029 and SP-4012 |
 
 The constants are `TIME_SCALE` in `stats.mjs`. A test checks each row at its start and just below it, every count, and the Apollo 11 minutes from the UTC times.
 

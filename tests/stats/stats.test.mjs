@@ -1937,9 +1937,9 @@ test('Time saved: the comparison at every step and on each side of every boundar
     [210, 'Enough time to watch 2 movies.'], [315, 'Enough time to watch 3 movies.'], [420, 'Enough time to watch 4 movies.'], [479.99, 'Enough time to watch 4 movies.'],
     [480, "Enough time for a full night's sleep."], [959.99, "Enough time for a full night's sleep."],
     [960, 'Enough time for 2 full nights of sleep.'], [5760, 'Enough time for 12 full nights of sleep.'], [6164.99, 'Enough time for 12 full nights of sleep.'],
-    [6165, 'Enough time to fly to the Moon, like Apollo 11.'], [11717.99, 'Enough time to fly to the Moon, like Apollo 11.'],
-    [11718, 'Enough time to fly to the Moon and back, like Apollo 11.'], [23435.99, 'Enough time to fly to the Moon and back, like Apollo 11.'],
-    [23436, 'Enough time to fly to the Moon and back 2 times, like Apollo 11.'], [0, null], [NaN, null], [-5, null],
+    [6165, 'Enough time to fly to the Moon.'], [11717.99, 'Enough time to fly to the Moon.'],
+    [11718, 'Enough time to fly to the Moon and back.'], [23435.99, 'Enough time to fly to the Moon and back.'],
+    [23436, 'Enough time to fly to the Moon and back 2 times.'], [0, null], [NaN, null], [-5, null],
   ];
   for (const [minutes, line] of steps) assert.equal(timeComparison(minutes), line, String(minutes));
   // Markdown bolds only the part that changes.
@@ -1949,8 +1949,8 @@ test('Time saved: the comparison at every step and on each side of every boundar
   assert.equal(timeComparison(105, bold), 'Enough time to **watch a movie**.');
   assert.equal(timeComparison(480, bold), "Enough time for **a full night's sleep**.");
   assert.equal(timeComparison(1440, bold), 'Enough time for **3 full nights of sleep**.');
-  assert.equal(timeComparison(6165, bold), 'Enough time to **fly to the Moon**, like Apollo 11.');
-  assert.equal(timeComparison(23436, bold), 'Enough time to **fly to the Moon and back 2 times**, like Apollo 11.');
+  assert.equal(timeComparison(6165, bold), 'Enough time to **fly to the Moon**.');
+  assert.equal(timeComparison(23436, bold), 'Enough time to **fly to the Moon and back 2 times**.');
   for (let n = 1; n <= 12; n++) assert.equal(timeComparison(n * 480), n === 1 ? "Enough time for a full night's sleep." : `Enough time for ${n} full nights of sleep.`);
   // Apollo 11 (NASA): launch 16 Jul 1969 13:32 UTC, landing 20 Jul 20:17 UTC, splashdown 24 Jul 16:50 UTC.
   assert.equal(TIME_SCALE.moon, (Date.UTC(1969, 6, 20, 20, 17) - Date.UTC(1969, 6, 16, 13, 32)) / 60e3);
@@ -1974,7 +1974,7 @@ test('Time saved: the comparison at every step and on each side of every boundar
   assert.equal(byWords(114999), '- 7 hours 50 minutes\n- Enough time to watch 4 movies.'); // 114,000 words: 479 minutes
   assert.equal(byWords(115000), "- 8 hours\n- Enough time for a full night's sleep.");
   assert.equal(byWords(1469999), '- 102 hours 10 minutes\n- Enough time for 12 full nights of sleep.'); // 1,460,000 words
-  assert.equal(byWords(1470000), '- 102 hours 50 minutes\n- Enough time to fly to the Moon, like Apollo 11.');
+  assert.equal(byWords(1470000), '- 102 hours 50 minutes\n- Enough time to fly to the Moon.');
   // The words line: 3 significant figures, rounded down; whole words below 1,000; one word is singular.
   const wordsLine = words => render(found, { total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50 }],
     overall: { count: 20, sessions: 10, withoutCount: 50, withWords: 100, withoutWords: 100 + words / 20, percent: 100 * (words / 20) / (100 + words / 20), low: 0.001, high: 99.9 } }, { format: 'md', unicode: true }).match(/\n- (\*\*[\d,]+\*\* fewer words?)/)?.[1];

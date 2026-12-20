@@ -2170,8 +2170,8 @@ export function timeComparison(minutes, strong = text => text) {
   if (minutes < t.night) return to(`watch ${many(Math.floor(minutes / t.movie), 'a movie', 'movies')}`);
   if (minutes < t.moon) { const nights = Math.floor(minutes / t.night); return `Enough time for ${strong(nights === 1 ? "a full night's sleep" : `${nights} full nights of sleep`)}.`; }
   const trips = Math.floor(minutes / t.moonAndBack);
-  if (trips < 1) return to('fly to the Moon', ', like Apollo 11.');
-  return to(`fly to the Moon and back${trips > 1 ? ` ${trips} times` : ''}`, ', like Apollo 11.');
+  if (trips < 1) return to('fly to the Moon');
+  return to(`fly to the Moon and back${trips > 1 ? ` ${trips} times` : ''}`);
 }
 // The time as shown, rounded down so it never claims more: whole minutes below an hour, steps of 10 minutes above.
 // The comparison line uses this value too, so the two always agree. (The tiny allowance keeps 105 computed as
