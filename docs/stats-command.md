@@ -6,15 +6,16 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints a title, one bar, the headline and a short "Details" list, each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: the title, headline and "Details" are bold, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**` and without the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout after checking it in T3 Code. An example with made-up numbers:
+The script prints a title, one bar, two bullets and a short "Details" list, each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: the title, the two bullets and "Details" are bold, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**` and without the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout after checking it in T3 Code. An example with made-up numbers:
 
 **SimplySay**
 
 ```
-[███████████         ]
+[█████████           ]
 ```
 
-**54% fewer words** (2–3 hours saved)
+- **46% reading time**
+- **2 hours 20 minutes saved**
 
 **Details**
 - 240 prompts, compared with 2,600 before SimplySay.
@@ -26,10 +27,10 @@ The script prints a title, one bar, the headline and a short "Details" list, eac
 
 What the lines mean:
 
-- The bar is 20 cells in brackets. Its filled part is the share of words saved: round(20 × saved ÷ 100) cells of `█`, and the rest are spaces, which keep the width of a full cell in every monospace font. More words, about the same, or no clear change give an empty bar. Without UTF-8, the fill is `#`.
-- The headline is the point estimate of fewer words per answer. "Words per answer" is all the words the agent wrote for one prompt, including its progress messages before the final reply. Code blocks, tool output and subagents are not counted.
-- The time in brackets is the words saved read at 175 to 300 words per minute, the range for most adults reading English non-fiction (see "Reading rate"). It assumes the person reads every word. It shows only when the saving is clear, and not when most words are in Chinese, Japanese, Thai or similar scripts.
-- "Real saving: likely 45–60% fewer words" is the 95% range from the session bootstrap. Label the result as an estimate: this line does it, or "estimate" in the headline's brackets when there is no range (every chat gives the same number). When the range crosses zero, the headline is "No clear change in words".
+- The bar is 20 cells in brackets, with no label. Its filled part is the reading time that remains: round(20 × remaining ÷ 100) cells of `█`, where remaining = 100 − the percent of words saved. The rest are spaces, which keep the width of a full cell in every monospace font. With more words than before, the bar is full. With no clear change, it still shows the point estimate. Without UTF-8, the fill is `#`.
+- The first bullet is the same fact in words: "46% reading time". With more words, it keeps the true percent ("112% reading time"), or says "More reading time" when there were no words before. When the range crosses zero, it is "No clear change in reading time". The percent comes from words per answer. "Words per answer" is all the words the agent wrote for one prompt, including its progress messages before the final reply. Code blocks, tool output and subagents are not counted.
+- The second bullet is the words saved read at 238 words per minute, the adult mean for English non-fiction (see "Reading rate"). It is one number in full words: to the nearest minute below an hour ("45 minutes saved"), to the nearest 10 minutes above ("2 hours 20 minutes saved", "1 hour saved"). With clearly more words, it is "20 minutes more reading". It assumes the person reads every word. It shows only when the change is clear, and not when most words are in Chinese, Japanese, Thai or similar scripts.
+- "Real saving: likely 45–60% fewer words" is the 95% range from the session bootstrap. Label the result as an estimate: this line does it, or "(estimate)" after the last bullet when there is no range (every chat gives the same number): "**4 minutes saved** (estimate)".
 - "Compared with N before SimplySay" counts the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".
 - The code line gives the share of code-block words in all answer words, before and with SimplySay. It shows only when there was code on both sides.
 - Each detail line shows only when it applies. Agent lines need two or more agents: one line each, at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "No data yet from …" names another agent only when its chat folder exists. Short warnings are detail lines: "Replies were already changing before SimplySay. Treat with care." (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md." and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later."
@@ -141,13 +142,13 @@ Known blind spots:
 
 ## Reading rate
 
-Time saved is shown as a range: words saved ÷ 300 to words saved ÷ 175 words per minute, "if you read every word". The rates are fixed, so the same logs always give the same result.
+Time saved is one number: words saved ÷ 238 words per minute, "if you read every word". The rate is fixed, so the same logs always give the same result. The owner chose one number over a range, because a range was harder to read. The spread for slow and fast readers is 175 to 300 words per minute: the real time can be about 20% shorter or 35% longer than the number shown.
 
 - Source: Brysbaert, M. (2019). How many words do we read per minute? A review and meta-analysis of reading rate. *Journal of Memory and Language*, 109, 104047. Adults who are native English readers read non-fiction silently at 238 words per minute on average (fiction 260, aloud 183), from 190 studies with 18,573 participants, and most adults read non-fiction at 175 to 300 words per minute.
 - No reviewer found a measured rate for technical or coding-agent text. Brysbaert shows that text difficulty follows word length, and that letters per minute stay about the same (after Miller & Coleman, 1971, and Carver, 1976). He gives the rate for a text as 238 × 4.6 ÷ its mean word length in letters. His own example: easy passages of 4.2 letters per word give 261 wpm, difficult passages of 5.4 letters give 203 wpm (182 measured).
 - Checked once with a throwaway script on one real history (numbers not recorded here, by rule). Agent replies had longer words than average non-fiction, so the letter rule gives a slower rate. But the words that SimplySay removed were not plainer than the words it kept: about the same letters per word, and fewer paths, code and names. So the saved words need no rate of their own.
 - Skimming works the other way. Brysbaert finds no separate skimming speed: people skip parts and read the rest at the normal rate. Cut filler that a person would have skipped saved them no time.
-- Dense words slow reading, skimming speeds it up, and readers differ. No single rate is right, so the time is a range, and both ends come from the same published study. The percent of words is measured, so it leads; the time is a model.
+- Dense words slow reading, skimming speeds it up, and readers differ. No single rate is right; the mean is the honest middle, and the spread stays here. The percent of words is measured, so it leads; the time is a model.
 - Effort: dense text also costs effort, not only time. Minutes cannot show effort.
 - The rates assume a native English reader. There is no adjustment for second-language readers.
 - For chats mostly in Chinese, Japanese, Thai or similar scripts there is no time line: the rates are for English words.
@@ -203,7 +204,7 @@ An earlier version of this page compared sample caps with the full-scan result, 
 
 ### Range
 
-The headline shows a 95% range from a bootstrap that resamples whole chats (sessions, one per log file), because prompts in one chat are not independent. It uses 400 rounds and a fixed seed, so the same logs give the same range. On synthetic histories the range covers the true effect in 88–98% of histories when the work does not change (table above).
+The "Real saving" line shows a 95% range from a bootstrap that resamples whole chats (sessions, one per log file), because prompts in one chat are not independent. It uses 400 rounds and a fixed seed, so the same logs give the same range. On synthetic histories the range covers the true effect in 88–98% of histories when the work does not change (table above).
 
 ### Placebo check
 
@@ -216,7 +217,7 @@ Each point the three agreed on was checked on synthetic data and on one real his
 Kept:
 
 - Baseline window, placebo check, session bootstrap range, at least 5 chats with SimplySay and at least 5 "with" prompts per group: see above.
-- Time as a range at 175–300 words per minute, "if you read every word"; no time for mostly Chinese, Japanese or Thai chats.
+- Time as one number at 238 words per minute (the 175–300 spread stays in these docs), "if you read every word"; no time for mostly Chinese, Japanese or Thai chats.
 - Wording: "Compared with your N prompts without SimplySay, for the same agent, model and kind of work", and per-agent lines that show the matched averages.
 - Word counting: paths, URLs, identifiers and `1,234` are one word; list numbers are not words; link targets are not counted; a fence opens only at the start of a line. The code share is shown with and without SimplySay. On one real history the code share was clearly higher with SimplySay, so this line matters.
 - 0 words against 0 words now reads "About the same".
@@ -229,7 +230,7 @@ Rejected or changed:
 - Characters ÷ 5.7 as words: the space-separated count already gives a path or URL one word, as a reader sees it.
 - A winsorized mean in the result: the total time needs the plain mean. Checked once instead: on one real history, capping each group at its 95th percentile lowered the result by a few points, inside the range.
 - Prompts per chat, before and after: checked once with a matched check, not shown. Shorter replies could cause more follow-up prompts, which would eat part of the saving. On one real history (numbers not recorded here, by rule), the raw words per chat fell only a little, because chats with SimplySay were longer on average and used other models. Matched by agent, model and chat length (1, 2, 3–4, 5–8, 9–16, 17–32, 33+ prompts), words per chat fell by about as much as words per prompt (within about 2 points, with or without the 30-day window). The median chat length was the same with and without SimplySay for each agent and model; only a few long working chats with SimplySay raised the mean. So the small raw drop came from different chat lengths and models, not from extra follow-ups, and the result shows no line about it. With few chats with SimplySay, this is a weak check: matching by length cannot show whether SimplySay itself makes chats longer.
-- A range that also includes the uncertainty of the percent in the time: the time range shows the reading rate only, at the matched averages; the headline already shows the percent range.
+- A range that also includes the uncertainty of the percent in the time: the time is one number at the mean rate; the "Real saving" line already shows the percent range.
 
 ## Second review by GPT Sol 6.2
 

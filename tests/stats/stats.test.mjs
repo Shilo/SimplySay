@@ -83,9 +83,10 @@ test('Claude Code: compares chats with and without SimplySay and shows the savin
     assert.equal(text, [
       'SimplySay',
       '',
-      `[${'█'.repeat(12)}${' '.repeat(8)}]`,
+      `[${'█'.repeat(8)}${' '.repeat(12)}]`,
       '',
-      '60% fewer words (4–7 minutes saved, estimate)',
+      '- 40% reading time',
+      '- 5 minutes saved (estimate)',
       '',
       'Details',
       '- 20 prompts, compared with 30 before SimplySay.',
@@ -191,7 +192,7 @@ test('Messages for no history, no SimplySay chats, nothing to compare and more r
     assert.doesNotMatch(nothing, /saved|%/);
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 30, 20));
     const more = await report(b.home);
-    assert.match(more, /\n\n\[ {20}\]\n\n100% more words \(estimate\)\n/);
+    assert.match(more, /\n\n\[█{20}\]\n\n- 200% reading time\n- 2 minutes more reading \(estimate\)\n/); // the bar is capped at full
     assert.doesNotMatch(more, /saved/);
   } finally { b.done(); }
 });
@@ -213,7 +214,7 @@ test('The command writes nothing and uses no network module', async () => {
     const list = dir => readdirSync(dir, { recursive: true }).sort().map(name => [name, statSync(join(dir, name)).mtimeMs]);
     const before = list(b.home);
     const output = execFileSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, HOME: b.home, USERPROFILE: b.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_DATA_HOME: '' } });
-    assert.match(output, /\n60% fewer words \(4–7 minutes saved, estimate\)\n/);
+    assert.match(output, /\n- 40% reading time\n- 5 minutes saved \(estimate\)\n/);
     assert.deepEqual(list(b.home), before);
     const imports = [...readFileSync(script, 'utf8').matchAll(/from '([^']+)'/g)].map(match => match[1]).sort();
     assert.deepEqual(imports, ['node:fs', 'node:os', 'node:path', 'node:url', 'node:worker_threads', 'node:zlib']);
@@ -239,7 +240,7 @@ test('Word counts and durations', async () => {
   assert.equal(countWords('Type ```js``` to start a block.'), 6);
   assert.deepEqual(measure('Run:\n```sh\nnpm test --watch\n'), { words: 1, code: 3, cjk: 0 });
   assert.deepEqual(measure('One\n```\na b\n```\nTwo three'), { words: 3, code: 2, cjk: 0 });
-  assert.equal(duration(0.5), 'less than a minute');
+  assert.equal(duration(0.4), 'less than a minute');
   assert.equal(duration(1), '1 minute');
   assert.equal(duration(59), '59 minutes');
   assert.equal(duration(434), '7 hours 10 minutes');
@@ -320,9 +321,9 @@ test('A very long line and a large history are handled', async () => {
 test('Odd results read plainly: no Infinity, no "0% less", and nothing to compare', async () => {
   const found = { read: ['Codex'], unsupported: [] };
   const turns = (on, count, read) => many(count, () => turn('Codex', on, read));
-  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /\n\nMore words \(estimate\)/);
-  assert.match(render(found, summarize([...turns(false, 20, 100), ...turns(true, 20, 100)])), /\n\nAbout the same number of words \(estimate\)/);
-  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 0)])), /\n\nAbout the same number of words \(estimate\)/);
+  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 30)])), /\n\n\[█{20}\]\n\n- More reading time\n- 3 minutes more reading \(estimate\)/);
+  assert.match(render(found, summarize([...turns(false, 20, 100), ...turns(true, 20, 100)])), /\n\n\[█{20}\]\n\n- 100% reading time \(estimate\)/);
+  assert.match(render(found, summarize([...turns(false, 20, 0), ...turns(true, 20, 0)])), /\n\n\[█{20}\]\n\n- 100% reading time \(estimate\)/);
   const nothing = render(found, summarize(turns(true, 20, 30)));
   assert.match(nothing, /There are no chats without SimplySay left to compare with\./);
 });
@@ -483,7 +484,7 @@ test('Template: by agent, sorted, merged after five, "too few prompts yet", and 
   assert.ok(text.split('\n').every(line => [...line].length <= 72), 'every line fits in 72 characters');
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => !['Four', 'Five', 'Six'].includes(t.host))), { unicode: false });
   assert.match(few, /\n- Seven: too few prompts yet\.(\n|$)/);
-  assert.match(few, /\n\n\[#{10} {10}\]\n\n50% fewer words /);
+  assert.match(few, /\n\n\[#{10} {10}\]\n\n- 50% reading time\n- 1 hour 10 minutes saved \(estimate\)\n/);
   assert.doesNotMatch(few, /[^\x00-\x7f]/);
   // With one agent there is no line per agent.
   const one = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => t.host === 'Codex')), { unicode: true });
@@ -492,6 +493,16 @@ test('Template: by agent, sorted, merged after five, "too few prompts yet", and 
   assert.equal(unicodeOutput({ LANG: 'en_US.UTF-8' }, 'linux'), true);
   assert.equal(unicodeOutput({}, 'win32'), true);
   assert.equal(unicodeOutput({ SIMPLYSAY_ASCII: '1' }, 'darwin'), false);
+});
+
+test('The time saved: one number at 238 words a minute, to the minute below an hour, to 10 minutes above', () => {
+  assert.equal(READING_RATE, 238);
+  assert.equal(duration(0.3), 'less than a minute');
+  assert.equal(duration(1.4), '1 minute');
+  assert.equal(duration(45.4), '45 minutes');
+  assert.equal(duration(59.6), '1 hour');
+  assert.equal(duration(138), '2 hours 20 minutes');
+  assert.equal(duration(176), '3 hours');
 });
 
 test('Markdown mode: bold headline and "Details", and the bars in a code block', async () => {
@@ -504,10 +515,11 @@ test('Markdown mode: bold headline and "Details", and the bars in a code block',
     '**SimplySay**',
     '',
     '```',
-    `[${'█'.repeat(12)}${' '.repeat(8)}]`,
+    `[${'█'.repeat(8)}${' '.repeat(12)}]`,
     '```',
     '',
-    '**58% fewer words** (15–25 minutes saved)',
+    '- **42% reading time**',
+    '- **18 minutes saved**',
     '',
     '**Details**',
     '- 50 prompts, compared with 60 before SimplySay.',
@@ -530,8 +542,8 @@ test('The --format flag and the Claude Code skill', async () => {
     claudeChats(b, false, 6, 5, 100);
     claudeChats(b, true, 5, 4, 40);
     const markdown = execFileSync(process.execPath, [script, '--format', 'md', '--days', '3650'], { encoding: 'utf8', env });
-    assert.match(markdown, /^\*\*SimplySay\*\*\n\n```\n\[█{12} {8}\]\n```\n\n\*\*60% fewer words\*\* \(4–7 minutes saved, estimate\)/);
-    assert.match(execFileSync(process.execPath, [script], { encoding: 'utf8', env }), /^SimplySay\n\n\[█{12} {8}\]\n\n60% fewer words \(4–7 minutes saved, estimate\)/);
+    assert.match(markdown, /^\*\*SimplySay\*\*\n\n```\n\[█{8} {12}\]\n```\n\n- \*\*40% reading time\*\*\n- \*\*5 minutes saved\*\* \(estimate\)/);
+    assert.match(execFileSync(process.execPath, [script], { encoding: 'utf8', env }), /^SimplySay\n\n\[█{8} {12}\]\n\n- 40% reading time\n- 5 minutes saved \(estimate\)/);
     assert.throws(() => execFileSync(process.execPath, [script, '--format', 'html'], { encoding: 'utf8', env, stdio: 'pipe' }), /Usage: stats/);
   } finally { b.done(); }
   const skill = readFileSync(new URL('../../skills/simplysay-stats/SKILL.md', import.meta.url), 'utf8');
@@ -585,17 +597,18 @@ test('Range: a 95% range from whole chats, the same for the same logs, shown in 
   assert.deepEqual([a.low, a.high], [b.low, b.high]);
   assert.ok(a.low < a.percent && a.percent < a.high);
   const text = render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...on]), { unicode: true });
-  const cells = Math.round(20 * Math.round(a.percent) / 100);
-  assert.match(text, new RegExp(`^SimplySay\\n\\n\\[█{${cells}} {${20 - cells}}\\]\\n\\n${Math.round(a.percent)}% fewer words \\(`));
+  const remaining = 100 - Math.round(a.percent);
+  const cells = Math.round(20 * remaining / 100);
+  assert.match(text, new RegExp(`^SimplySay\\n\\n\\[█{${cells}} {${20 - cells}}\\]\\n\\n- ${remaining}% reading time\\n`));
   assert.match(text, new RegExp(`\\n- Real saving: likely ${Math.round(a.low)}–${Math.round(a.high)}% fewer words\\.(\\n|$)`));
   assert.doesNotMatch(text, /estimate/);
   const saved = (a.withoutWords - a.withWords) * a.count;
-  assert.match(text, new RegExp(`fewer words \\(${Math.round(saved / READING_RATE.high)}–${Math.round(saved / READING_RATE.low)} minutes saved\\)\\n\\n`));
+  assert.match(text, new RegExp(`\\n- ${duration(saved / READING_RATE).replace(/^./, c => c.toUpperCase())} saved\\n\\n`));
   assert.match(text, /\n- 40 prompts, compared with 60 before SimplySay\.\n/);
   assert.match(render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...on]), { unicode: false }), /- Real saving: likely \d+-\d+% fewer words\./);
   // No clear change: the range crosses zero.
   const unclear = render({ read: ['Codex'], unsupported: [] }, summarize([...off, ...many(40, i => turn('Codex', true, [20, 100, 180, 260][i % 4], { session: `u${Math.floor(i / 4)}` }))]), { unicode: true });
-  assert.match(unclear, /\n\n\[ {20}\]\n\nNo clear change in words\n\n/);
+  assert.match(unclear, /\n\n\[█* *\]\n\n- No clear change in reading time\n\n/);
   assert.match(unclear, /- Real change: likely between \d+% more and \d+% fewer words\./);
   assert.doesNotMatch(unclear, /saved/);
 });
@@ -620,7 +633,7 @@ test('Checks: a placebo date warns when replies were already changing, code shar
   // Chats mostly in Chinese, Japanese or Thai get no time line: the reading rates are for English.
   const chinese = summarize([...steady, ...on].map(t => ({ ...t, cjk: t.read })));
   const text = render(found, chinese);
-  assert.match(text, /\n\d+% fewer words\n/);
+  assert.match(text, /\n- \d+% reading time( \(estimate\))?\n\n/);
   assert.doesNotMatch(text, /saved/);
 });
 

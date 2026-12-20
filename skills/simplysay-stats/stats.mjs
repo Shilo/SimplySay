@@ -11,9 +11,9 @@ import * as zlib from 'node:zlib';
 // Codex compresses older chats to .jsonl.zst. Node 22.15 and later can read them.
 export const canReadZstd = typeof zlib.createZstdDecompress === 'function' && typeof zlib.zstdDecompressSync === 'function';
 
-// Brysbaert (2019): adults read English non-fiction silently at 238 words per minute, most of them at 175 to 300.
-// The time saved is shown for that range. See docs/stats-command.md, "Reading rate".
-export const READING_RATE = { low: 175, high: 300 };
+// Brysbaert (2019): adults read English non-fiction silently at 238 words per minute on average. The time saved uses
+// that mean. The spread for slow and fast readers (175 to 300) is in docs/stats-command.md, "Reading rate".
+export const READING_RATE = 238;
 const MIN_WITH = 20; // matched prompts with SimplySay before a saving is shown
 const MIN_SESSIONS = 5; // ...in at least this many chats (sessions)
 const MIN_GROUP_WITH = 5; // prompts with SimplySay a group (agent, model, kind of work) needs to count
@@ -740,9 +740,10 @@ export function summarize(turns) {
 
 const number = value => Math.round(value).toLocaleString('en-US');
 const plural = (count, word) => `${number(count)} ${word}${Math.round(count) === 1 ? '' : 's'}`;
+// "45 minutes" below an hour (to the nearest minute), "2 hours 20 minutes" or "1 hour" above (to the nearest 10 minutes).
 export function duration(minutes) {
-  if (minutes < 1) return 'less than a minute';
-  if (minutes < 60) return plural(minutes, 'minute');
+  if (Math.round(minutes) < 1) return 'less than a minute';
+  if (Math.round(minutes) < 60) return plural(minutes, 'minute');
   const rounded = Math.round(minutes / 10) * 10;
   const hours = Math.floor(rounded / 60);
   const rest = rounded % 60;
@@ -753,14 +754,6 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
   const locale = env.LC_ALL || env.LC_CTYPE || env.LANG;
   return platform === 'win32' || !locale || /utf-?8/i.test(locale);
 };
-// "2–3 hours", "15–25 minutes" or "40 minutes to 2 hours".
-const timeRange = (low, high, dash) => {
-  const unit = (value, word) => `${value} ${word}${value === 1 ? '' : 's'}`;
-  const minutes = value => Math.max(1, Math.round(value));
-  if (high < 60) { const a = minutes(low), b = minutes(high); return a === b ? unit(a, 'minute') : `${a}${dash}${unit(b, 'minute')}`; }
-  if (low >= 60) { const a = Math.round(low / 60), b = Math.round(high / 60); return a === b ? unit(a, 'hour') : `${a}${dash}${unit(b, 'hour')}`; }
-  return `${unit(minutes(low), 'minute')} to ${unit(Math.round(high / 60), 'hour')}`;
-};
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 const fewer = percent => {
   if (!Number.isFinite(percent)) return 'more';
@@ -768,11 +761,10 @@ const fewer = percent => {
   return p >= 1 ? `${p}% fewer` : p <= -1 ? `${-p}% more` : 'about the same';
 };
 
-// The layout: a title, one bar for the share of words saved, the headline with the time, then "Details" as a short
-// list where each line shows only when it applies. Blank lines keep each part on its own line in every Markdown
-// renderer. --format md makes the title, headline and "Details" bold and fences the bar; plain text is the same
-// without them, wrapped at 72 characters. The bar is 20 cells in brackets: round(20 × saved ÷ 100) filled, the rest
-// spaces, which keep the width of a full cell in every monospace font. More words, or no clear saving, is an empty bar.
+// The layout: a title, one bar for the reading time that remains, two bold bullets (that reading time and the time saved),
+// then "Details" as a short list where each line shows only when it applies. Blank lines keep each part on its own
+// line in every Markdown renderer. --format md makes the title, bullets and "Details" bold and fences the bar; plain
+// text is the same without them, wrapped at 72 characters.
 const BAR = 20;
 const WIDTH = 72;
 export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
@@ -799,21 +791,28 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     const lo = Math.round(low), hi = Math.round(high);
     const clear = ranged ? lo >= 1 || hi <= -1 : true;
     const saving = clear && Number.isFinite(overall.percent) && point >= 1;
-    const filled = saving ? Math.min(BAR, Math.round(BAR * point / 100)) : 0;
+    // The bar shows the reading time that remains: round(20 × remaining ÷ 100) cells, the rest spaces, which keep the
+    // width of a full cell in every monospace font. With more words it is full, and the bullet keeps the true percent.
+    const remaining = withoutWords > 0 ? 100 - point : withWords > 0 ? Infinity : 100;
+    const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
     const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}]`;
     parts.push(md ? ['```', bar, '```'].join('\n') : bar);
-    // The headline is the point estimate. The time assumes every word is read (see the docs).
-    let headline;
-    if (!clear) headline = 'No clear change in words';
-    else if (!Number.isFinite(overall.percent)) headline = 'More words';
-    else headline = point >= 1 ? `${point}% fewer words` : point <= -1 ? `${-point}% more words` : 'About the same number of words';
-    const notes = [];
+    // The first bullet is the point estimate. The time assumes every word is read (see the docs).
+    let first;
+    if (!clear) first = 'No clear change in reading time';
+    else if (!Number.isFinite(remaining)) first = 'More reading time';
+    else first = `${remaining}% reading time`;
+    const bullets = [bold(first)];
     // Time only when the saving is clear, and not for chats mostly in Chinese, Japanese or Thai: the reading rates are for English.
     const saved = (withoutWords - withWords) * count;
-    if (saving && summary.cjkShare < 0.5) notes.push(`${timeRange(saved / READING_RATE.high, saved / READING_RATE.low, dash)} saved`);
-    // "likely" in the range line labels the result as an estimate; with no range, the headline says it.
-    if (!ranged) notes.push('estimate');
-    parts.push(bold(headline) + (notes.length ? ` (${notes.join(', ')})` : ''));
+    const time = duration(Math.abs(saved) / READING_RATE).replace(/^./, c => c.toUpperCase());
+    if (clear && summary.cjkShare < 0.5) {
+      if (saving) bullets.push(bold(`${time} saved`));
+      else if (saved < 0 && remaining > 100) bullets.push(bold(`${time} more reading`));
+    }
+    // "likely" in the range line labels the result as an estimate; with no range, the last bullet says it.
+    if (!ranged) bullets[bullets.length - 1] += ' (estimate)';
+    parts.push(bullets.map(line => `- ${line}`).join('\n'));
 
     details.push(`${plural(count, 'prompt')}, compared with ${number(withoutCount)} before SimplySay.`);
     if (ranged) {
@@ -858,7 +857,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     }
     return [...out, piece].join('\n');
   };
-  const out = parts.map(part => part.includes('\n') || part.startsWith('[') ? part : wrap(part));
+  const out = parts.map(part => part.includes('\n') || part.startsWith('[') || part.startsWith('- ') ? part : wrap(part));
   if (details.length) out.push([bold('Details'), ...details.map(line => wrap(`- ${line}`, '  '))].join('\n'));
   return out.join('\n\n');
 }
