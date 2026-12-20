@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve, sep } from 'node:path';
 import { test } from 'node:test';
-import { TIME_SCALE, timeComparison } from '../../skills/simplysay-stats/stats.mjs';
-import { badgeData, badgeDuration, metricRowWidth, renderBadge, updateBadgeAlt } from '../../tools/update-stats-badge.mjs';
+import { pathToFileURL } from 'node:url';
+import { render as renderStats, summarize, TIME_SCALE, timeComparison } from '../../skills/simplysay-stats/stats.mjs';
+import { badgeData, badgeDuration, metricRowWidth, publishBadge, publishBase, renderBadge, updateBadgeAlt } from '../../tools/update-stats-badge.mjs';
 
 const start = Date.UTC(2026, 11, 12, 12);
 const day = 86_400_000;
@@ -43,6 +48,25 @@ test('badge distinguishes time lost, no clear change, and no data', () => {
   assert.throws(() => badgeData({ turns: [] }), /Not enough comparable chats/);
 });
 
+test('unbounded and equal rounded estimates use the stats command rules', () => {
+  const zeroDraw = history(100, 1000);
+  for (const turn of zeroDraw.turns) if (!turn.on && turn.session !== 'false-0') turn.read = 0;
+  assert.equal(summarize(zeroDraw.turns).overall.low, -Infinity);
+  assert.match(renderStats({ read: ['Codex'] }, summarize(zeroDraw.turns)), /No clear change/);
+  const unclear = badgeData(zeroDraw);
+  assert.deepEqual([unclear.reading, unclear.range, unclear.time, unclear.words], ['No clear change', '', '', '']);
+
+  const near = history(600_000, 1_000_000);
+  for (const turn of near.turns) if (turn.on && turn.session === 'true-0') turn.read += 10;
+  const { low, high } = summarize(near.turns).overall;
+  assert.ok(low < high);
+  const estimated = badgeData(near);
+  const rendered = renderBadge({ ...estimated, changing: true }, 'dark', start, '');
+  assert.equal(estimated.range, '');
+  assert.match(rendered, /<title[^>]*>[^<]+\(estimate\)[^<]+Replies were already changing before SimplySay\./);
+  assert.match(rendered, />Reply length was already changing<\/text>/);
+});
+
 test('badge refuses partial reads for current or previous contributors', () => {
   for (const flag of ['late', 'walUnread', 'sqliteMissing', 'capped']) {
     assert.throws(() => badgeData({ ...history(600, 1000), [flag]: ['Codex'] }), /could not read the full history/);
@@ -50,6 +74,8 @@ test('badge refuses partial reads for current or previous contributors', () => {
   assert.throws(() => badgeData({ ...history(600, 1000), problems: [['Codex', 'database locked']] }), /could not read the full history/);
   assert.throws(() => badgeData({ ...history(600, 1000), late: ['OpenCode'] }, ['OpenCode']), /could not read the full history/);
   assert.throws(() => badgeData({ ...history(600, 1000), windowCut: true }), /could not read the full history/);
+  assert.throws(() => badgeData({ ...history(600, 1000), read: ['Codex'] }, ['Claude Code']), /could not read the full history/);
+  assert.throws(() => badgeData({ ...history(600, 1000), partProblems: ['Cursor IDE'] }, ['Cursor']), /could not read the full history/);
   const allowed = badgeData({ ...history(600, 1000), skipped: [['Codex', 1, 'file']], walUnread: ['OpenCode'] });
   assert.deepEqual(allowed.agents, ['Codex']);
 });
@@ -150,4 +176,63 @@ test('README alt text tracks the generated badge without changing other images',
   assert.ok(accessible.includes(long.exactTime));
   assert.match(long.exactTime, /minutes saved/);
   assert.throws(() => updateBadgeAlt(header, data, start), /missing from the README/);
+});
+
+test('publication leaves declined and changed work untouched and pushes only the reviewed commit', async t => {
+  const temp = resolve(process.env.SIMPLYSAY_BADGE_TEST_TMP ?? tmpdir());
+  const folder = mkdtempSync(join(temp, 'simplysay-badge-git-'));
+  t.after(() => {
+    assert.equal(dirname(folder), temp);
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const checkout = join(folder, 'checkout');
+  const remote = join(folder, 'origin.git');
+  const hooks = join(folder, 'hooks');
+  mkdirSync(checkout);
+  mkdirSync(hooks);
+  const directory = pathToFileURL(checkout + sep);
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: checkout, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git('init', '--bare', '--initial-branch=main', remote);
+  git('init', '--initial-branch=main');
+  git('config', 'core.hooksPath', hooks);
+  git('config', 'core.autocrlf', 'true');
+  git('config', 'user.name', 'Badge test');
+  git('config', 'user.email', 'badge-test@example.invalid');
+  git('remote', 'add', 'origin', remote);
+  const file = join(checkout, 'README.md');
+  const original = 'Old badge\r\n';
+  const updated = 'New badge\r\n';
+  writeFileSync(file, original);
+  git('add', 'README.md');
+  git('commit', '-m', 'Baseline');
+  git('push', 'origin', 'main');
+
+  const head = publishBase(directory);
+  const options = { directory, head, before: new Map([['README.md', original]]), changes: new Map([['README.md', updated]]) };
+  assert.equal(await publishBadge({ ...options, confirm: diff => {
+    assert.match(diff, /\+New badge/);
+    assert.equal(readFileSync(file, 'utf8'), original);
+    return false;
+  } }), null);
+  assert.equal(git('status', '--porcelain'), '');
+  assert.equal(readFileSync(file, 'utf8'), original);
+
+  await assert.rejects(publishBadge({ ...options, confirm: () => {
+    writeFileSync(file, 'Concurrent edit\r\n');
+    return true;
+  } }), /clean main/);
+  assert.equal(readFileSync(file, 'utf8'), 'Concurrent edit\r\n');
+  writeFileSync(file, original);
+
+  const commit = await publishBadge({ ...options, confirm: () => true });
+  assert.equal(git('rev-parse', 'HEAD'), commit);
+  assert.equal(git('show', `${commit}:README.md`), 'New badge');
+  assert.equal(git('ls-remote', 'origin', 'refs/heads/main').split(/\s+/)[0], commit);
+  git('commit', '--allow-empty', '-m', 'Unrelated local work');
+  assert.throws(() => publishBase(directory), /must match origin\/main/);
+  assert.equal(git('ls-remote', 'origin', 'refs/heads/main').split(/\s+/)[0], commit);
 });

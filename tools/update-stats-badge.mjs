@@ -1,5 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { closeSync, mkdtempSync, openSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -10,6 +13,7 @@ import {
 const root = new URL('../', import.meta.url);
 const notesPath = 'docs/real-use-results.md';
 const badgePath = theme => `docs/brand/shilo-stats-${theme}.svg`;
+const mainRef = 'refs/heads/main';
 const themes = {
   light: { background: '#FFFFFF', edge: '#A7B9B5', ink: '#122E2B', muted: '#3E5A55', empty: '#DCE5E3', mark: 'symbol.svg' },
   dark: { background: '#122E2B', edge: '#64817A', ink: '#FFFFFF', muted: '#C4D7D1', empty: '#46645E', mark: 'symbol-dark.svg' },
@@ -63,7 +67,9 @@ export function badgeData(found, previousAgents = []) {
     ...(found.sqliteMissing ?? []), ...(found.walUnread ?? []), ...(found.receiptHosts ?? []),
     ...(found.zstSkipped ? ['Codex'] : []),
   ];
-  if (affected.some(agent => included.has(agent)) || found.capped?.length || found.windowCut || found.days || found.receiptDamaged) {
+  const missing = previousAgents.some(agent => found.read && !found.read.includes(agent) && !agents.includes(agent));
+  const partial = [...included].some(agent => found.partProblems?.some(part => part === agent || part.startsWith(`${agent} `)));
+  if (missing || partial || affected.some(agent => included.has(agent)) || found.capped?.length || found.windowCut || found.days || found.receiptDamaged) {
     throw new Error('Stats could not read the full history for the badge. The badge was left alone.');
   }
   if (!summary.overall || summary.overall.count < MIN_WITH || summary.overall.sessions < MIN_SESSIONS) {
@@ -74,11 +80,12 @@ export function badgeData(found, previousAgents = []) {
   const first = Math.min(...matched.map(group => group.first));
   let last = first;
   for (const group of matched) for (const turn of group.on) last = Math.max(last, turn.at);
-  const ranged = Number.isFinite(low) && Number.isFinite(high) && low !== high;
+  const ranged = low != null && high != null && low !== high;
   const clear = !ranged || low > 0 || high < 0;
   const remaining = 100 - percent;
   const reading = !clear ? 'No clear change' : Number.isFinite(remaining) ? `${percentText(remaining)}% reading time` : 'More reading time';
-  const range = ranged ? `${percentText(100 - high)}–${percentText(100 - low)}%` : '';
+  const bounds = [high, low].every(Number.isFinite) ? [percentText(100 - high), percentText(100 - low)] : [];
+  const range = bounds[0] !== bounds[1] ? `${bounds.join('–')}%` : '';
   const difference = (withoutWords - withWords) * count;
   const words = shownWords(Math.abs(difference));
   const minutes = words / READING_RATE;
@@ -100,8 +107,9 @@ export function badgeData(found, previousAgents = []) {
 
 function badgeAlt(data, now) {
   const title = `Shilo's SimplySay stats${now == null ? '' : `, ${shortDate(now)}`}`;
-  const reading = data.reading + (data.range ? ` (${data.range} estimated)` : '');
-  return `${title}: ${[reading, data.exactTime ?? data.time, data.words].filter(Boolean).join(', ')}.`;
+  const reading = data.reading + (data.range ? ` (${data.range} estimated)` : ' (estimate)');
+  const warning = data.changing ? ' Replies were already changing before SimplySay.' : '';
+  return `${title}: ${[reading, data.exactTime ?? data.time, data.words].filter(Boolean).join(', ')}.${warning}`;
 }
 
 export function updateBadgeAlt(readme, data, now) {
@@ -128,9 +136,11 @@ export function renderBadge(data, theme, now, mark) {
   const comparison = badgeComparison(data.fun, ink);
   const separateTime = data.time && metricRowWidth(data.reading, data.time) > textArea;
   const offset = separateTime ? 29 : 0;
-  const height = 108 + offset + (comparison ? 37 : 0);
-  const fun = comparison ? `    <path d="M15 ${110 + offset}H365" fill="none" stroke="${empty}"/>
-    <text x="15" y="${132 + offset}" fill="${muted}">${comparison}</text>` : '';
+  const warningHeight = data.changing ? 23 : 0;
+  const height = 108 + offset + warningHeight + (comparison ? 37 : 0);
+  const warning = data.changing ? `    <text x="15" y="${117 + offset}" fill="${muted}">Reply length was already changing</text>` : '';
+  const fun = comparison ? `    <path d="M15 ${110 + offset + warningHeight}H365" fill="none" stroke="${empty}"/>
+    <text x="15" y="${132 + offset + warningHeight}" fill="${muted}">${comparison}</text>` : '';
   const filled = Math.max(0, Math.min(40, Math.round(data.remaining / 2.5)));
   const cells = Number.isNaN(data.remaining) ? '' : Array.from({ length: 40 }, (_, index) => `    <rect x="${(15 + 8.8 * index).toFixed(2)}" y="${66 + offset}" width="6.8" height="9" rx="1.25" fill="${index < filled ? ink : empty}"/>`).join('\n');
   const range = data.range ? `${data.range} estimated` : cells ? 'Estimate' : '';
@@ -146,6 +156,7 @@ export function renderBadge(data, theme, now, mark) {
     <text x="365" y="${separateTime ? 86 : 56}" fill="${ink}" font-size="18" font-weight="700" text-anchor="end">${escape(data.time)}</text>
     <text x="15" y="${94 + offset}" fill="${muted}">${escape(range)}</text>
     <text x="365" y="${94 + offset}" fill="${muted}" text-anchor="end">${escape(data.words)}</text>
+${warning}
 ${fun}
   </g>
   <g>
@@ -155,26 +166,114 @@ ${cells}
 `;
 }
 
-function git(args) {
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
-  if (result.error || result.status !== 0) throw new Error(`Git ${args[0]} failed. Check the repository before retrying.`);
+function git(args, { directory = root, input, statuses = [0] } = {}) {
+  const result = spawnSync('git', args, { cwd: directory, input, encoding: 'utf8' });
+  if (result.error || !statuses.includes(result.status)) throw new Error(`Git ${args[0]} failed. Check the repository before retrying.`);
   return result.stdout;
+}
+
+export function publishBase(directory = root) {
+  const options = { directory };
+  if (git(['branch', '--show-current'], options).trim() !== 'main' || git(['status', '--porcelain', '--untracked-files=normal'], options).trim()) {
+    throw new Error('Publish from a clean main branch.');
+  }
+  const head = git(['rev-parse', 'HEAD'], options).trim();
+  const remote = git(['ls-remote', '--exit-code', 'origin', mainRef], options).trim().split(/\s+/)[0];
+  if (head !== remote) throw new Error('Local main must match origin/main before refreshing the badge.');
+  return head;
+}
+
+function applyChanges(directory, before, changes) {
+  const staged = new Map();
+  const replaced = [];
+  try {
+    for (const [path, content] of changes) {
+      const temp = new URL(`${path}.${randomUUID()}.tmp`, directory);
+      const fd = openSync(temp, 'wx');
+      staged.set(path, temp);
+      try { writeFileSync(fd, content); } finally { closeSync(fd); }
+    }
+    for (const [path, content] of before) {
+      if (readFileSync(new URL(path, directory), 'utf8') !== content) throw new Error('A badge file changed during refresh. Run the updater again.');
+    }
+    for (const [path, temp] of staged) {
+      renameSync(temp, new URL(path, directory));
+      staged.delete(path);
+      replaced.push(path);
+    }
+  } catch (error) {
+    for (const path of replaced.reverse()) {
+      const target = new URL(path, directory);
+      if (readFileSync(target, 'utf8') === changes.get(path)) writeFileSync(target, before.get(path));
+    }
+    throw error;
+  } finally {
+    for (const temp of staged.values()) {
+      try { unlinkSync(temp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+  }
+}
+
+function reviewDiff(before, changes) {
+  const folder = mkdtempSync(join(tmpdir(), 'simplysay-badge-diff-'));
+  const oldFile = join(folder, 'before');
+  const newFile = join(folder, 'after');
+  try {
+    return Array.from(changes, ([path, content]) => {
+      writeFileSync(oldFile, before.get(path));
+      writeFileSync(newFile, content);
+      const diff = git(['diff', '--no-index', '--no-ext-diff', '--no-color', '--text', '--', oldFile, newFile], { statuses: [0, 1] });
+      return `--- a/${path}\n+++ b/${path}\n${diff.slice(diff.indexOf('@@'))}`;
+    }).join('\n');
+  } finally {
+    for (const file of [oldFile, newFile]) {
+      try { unlinkSync(file); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    rmdirSync(folder);
+  }
+}
+
+export async function publishBadge({ directory = root, head, before, changes, confirm }) {
+  if (publishBase(directory) !== head) throw new Error('Main changed during refresh. Run the updater again.');
+  if (!await confirm(reviewDiff(before, changes))) return null;
+  if (publishBase(directory) !== head) throw new Error('Main changed during review. Run the updater again.');
+
+  const options = { directory };
+  const expected = new Map(Array.from(changes, ([path, content]) => [
+    path, git(['hash-object', `--path=${path}`, '--stdin'], { ...options, input: content }).trim(),
+  ]));
+  const paths = [...expected.keys()];
+  applyChanges(directory, before, changes);
+  git(['commit', '--only', '-m', 'docs: refresh Shilo’s reading stats badge', '--', ...paths], options);
+  const commit = git(['rev-parse', 'HEAD'], options).trim();
+  const files = git(['diff-tree', '--no-commit-id', '--name-only', '-r', '-z', head, commit], options).split('\0').filter(Boolean);
+  if (git(['rev-list', '--parents', '-n', '1', commit], options).trim() !== `${commit} ${head}` ||
+      files.length !== paths.length || files.some(path => !expected.has(path) ||
+      git(['rev-parse', `${commit}:${path}`], options).trim() !== expected.get(path))) {
+    throw new Error(`Commit ${commit} differs from the reviewed badge update. It was not pushed.`);
+  }
+  try {
+    git(['push', '--no-follow-tags', 'origin', `${commit}:${mainRef}`], options);
+  } catch {
+    throw new Error(`Badge committed locally as ${commit}. Push failed. If main has not moved, retry with: git push --no-follow-tags origin ${commit}:${mainRef}`);
+  }
+  return commit;
 }
 
 export async function main(args = process.argv.slice(2)) {
   const publish = args.length === 1 && args[0] === '--publish';
   if (args.length && !publish) throw new Error('Usage: node tools/update-stats-badge.mjs [--publish]');
-  if (publish && (git(['branch', '--show-current']).trim() !== 'main' || git(['status', '--porcelain']).trim())) {
-    throw new Error('Publish from a clean main branch.');
-  }
+  if (publish && !process.stdin.isTTY) throw new Error('Publish from an interactive terminal so you can review the diff.');
+  const head = publish ? publishBase() : null;
 
   const now = Date.now();
-  const oldNotes = readFileSync(local(notesPath), 'utf8');
+  const before = new Map(['README.md', notesPath, ...Object.keys(themes).map(badgePath)].map(path => [path, readFileSync(local(path), 'utf8')]));
+  const oldNotes = before.get(notesPath);
   const snapshot = /<!-- stats-badge:begin -->[\s\S]*?<!-- stats-badge:end -->/;
   const previous = oldNotes.match(snapshot)?.[0];
   if (!previous) throw new Error('The badge section is missing from the results docs.');
   const previousAgents = previous.match(/Agents counted: ([^.]+)\./)?.[1].split(', ') ?? ['Claude Code', 'Codex'];
-  const found = await collect({ now, othersAll: true, othersDeadline: 60_000 });
+  const found = await collect({ now, othersDeadline: 60_000 });
   for (const [agent, count, unit] of found.skipped ?? []) {
     process.stdout.write(`Skipped ${agent}: ${count} unreadable ${unit}${count === 1 ? '' : 's'}.\n`);
   }
@@ -191,36 +290,35 @@ export async function main(args = process.argv.slice(2)) {
     if (!mark) throw new Error('The SimplySay mark is missing.');
     return [badgePath(theme), renderBadge(data, theme, now, mark)];
   }));
-  output.set('README.md', updateBadgeAlt(readFileSync(local('README.md'), 'utf8'), data, now));
+  output.set('README.md', updateBadgeAlt(before.get('README.md'), data, now));
   const scope = data.agents.map(agent => agent === 'Claude' ? 'Claude Code' : agent).join(', ');
   output.set(notesPath, oldNotes.replace(snapshot, () => [
     '<!-- stats-badge:begin -->',
     `Updated ${longDate(now)}. Matched prompts with SimplySay span ${longDate(data.first)} to ${longDate(data.last)}. Agents counted: ${scope}.`,
     '',
-    `${number(data.count)} prompts with SimplySay and ${number(data.withoutCount)} without it. ${data.reading}${data.range ? ` (${data.range} estimated range)` : ''}.${data.exactTime ? ` About ${data.exactTime}.` : ''}${data.words ? ` ${data.words}.` : ''}`,
+    `${number(data.count)} prompts with SimplySay and ${number(data.withoutCount)} without it. ${data.reading}${data.range ? ` (${data.range} estimated range)` : ' (estimate)'}.${data.exactTime ? ` About ${data.exactTime}.` : ''}${data.words ? ` ${data.words}.` : ''}`,
     ...(data.changing ? ['', 'Reply length was already changing before SimplySay. Treat this estimate with care.'] : []),
     '<!-- stats-badge:end -->',
   ].join(oldNotes.includes('\r\n') ? '\r\n' : '\n')));
-  const paths = [...output.keys()];
-  for (const [path, content] of output) writeFileSync(local(path), content);
+  const changes = new Map([...output].filter(([path, content]) => before.get(path) !== content));
+  if (!changes.size) {
+    process.stdout.write('The badge is already up to date.\n');
+    return;
+  }
   if (!publish) {
+    applyChanges(root, before, changes);
     process.stdout.write('Badge files and notes updated locally.\n');
     return;
   }
 
-  const diff = git(['diff', '--', ...paths]);
-  if (!diff) return;
-  process.stdout.write(diff);
-  if (!process.stdin.isTTY) throw new Error('Review and approve the diff in an interactive terminal.');
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    if ((await rl.question('Commit and push this badge update? [y/N] ')).toLowerCase() !== 'y') return;
-  } finally { rl.close(); }
-  if (git(['diff', '--', ...paths]) !== diff || git(['diff', '--cached']).trim()) throw new Error('The Git diff changed during review.');
-  git(['add', '--', ...paths]);
-  git(['commit', '-m', 'docs: refresh Shilo’s reading stats badge']);
-  git(['push', 'origin', 'HEAD:main']);
-  process.stdout.write('Badge update pushed.\n');
+  const commit = await publishBadge({ head, before, changes, confirm: async diff => {
+    process.stdout.write(diff);
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return (await rl.question('Commit and push this badge update? [y/N] ')).trim().toLowerCase() === 'y';
+    } finally { rl.close(); }
+  } });
+  process.stdout.write(commit ? 'Badge update pushed.\n' : 'Publication cancelled. No badge files were written.\n');
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

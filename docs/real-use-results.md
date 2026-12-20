@@ -18,7 +18,11 @@ The badge compares the maintainer’s chats with and without SimplySay. Stats ma
 
 The bar shows estimated reading time with SimplySay. A full bar is 100% of the time without it. Stats converts the difference in words at 238 words per minute and assumes every word is read. From 24 reading hours, the badge shows whole days and hours. The image description and the totals above keep the minutes from stats. Stats measures reply length per prompt. The randomized Claude trial and the tests below also look at facts kept and repeat questions.
 
-To refresh the badge, run `node tools/update-stats-badge.mjs` from the repository. The tool reads stats locally and updates the two SVGs, the README image description and the totals above. It keeps the previous badge if too few chats match, the scan stops early, or an agent in the estimate could not be read. The terminal lists any skipped records and notes about other agents. Review the changes before publishing. On clean `main`, `node tools/update-stats-badge.mjs --publish` shows the diff and asks before it commits and pushes. Only the displayed totals are published.
+To refresh Shilo’s badge on the maintainer’s machine, run `node tools/update-stats-badge.mjs` from the repository. On Windows, run `.\tools\update-stats-badge.ps1` in PowerShell or open the script with **Run with PowerShell** in File Explorer. The launcher shows the updater's output and pauses at the end.
+
+The updater reads stats locally and updates the two SVGs, the README image description and the totals above. It keeps the previous badge if too few chats match, the scan stops early, or an agent in the estimate could not be read. The terminal lists any skipped records and notes about other agents.
+
+To publish, start from a clean `main` that matches `origin/main`. Run `node tools/update-stats-badge.mjs --publish` or `.\tools\update-stats-badge.ps1 -Publish`. The updater shows the proposed diff. It writes, commits and pushes the badge files after you confirm. Only the displayed totals are published.
 
 ## Method
 
