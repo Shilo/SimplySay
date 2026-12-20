@@ -48,7 +48,7 @@ const leadingContext = /^\s*(<(ide_[\w-]+|system-reminder)>[\s\S]*?<\/\2>\s*)+/;
 const noSpaces = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const splitter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
 export const countWords = text => {
-  const prose = String(text).replace(/```[\s\S]*?(```|$)/g, ' ');
+  const prose = String(text).replace(/```[\s\S]*?(```|$)|~~~[\s\S]*?(~~~|$)/g, ' ');
   const spaced = prose.match(/[\p{L}\p{N}][\p{L}\p{N}'’./_-]*/gu) ?? [];
   if (!splitter || !noSpaces.test(prose)) return spaced.length;
   let count = 0;
@@ -60,32 +60,41 @@ export const countWords = text => {
 };
 
 // One turn is one prompt from the person and every text message the agent showed before the next prompt.
+// Replies arrive as word counts: extraction counts them, so no reply text is kept in memory.
 class Chat {
   constructor(host, turns, since) { Object.assign(this, { host, turns, since, on: false, turn: null, model: undefined, agentChat: false, prompts: 0 }); }
   // In Claude Code, host text in the prompt's place (a task notification, command output) ends the open turn,
   // so the replies after it are not added to the person's prompt. Codex sends context such as
   // <environment_context> between the prompt and its reply, so there it is only skipped.
-  prompt(text, at) {
+  prompt(text, at, sig = text) {
     text = text.replace(leadingContext, '');
     if (!text.trim() || notPrompt.test(text)) return this.host === 'Claude Code' ? this.close() : undefined;
     // A chat that an agent started (a delegated task) never reaches a person directly.
     if (fromAgent.test(text)) { if (!this.prompts++) this.agentChat = true; return this.close(); }
     this.prompts++;
     this.close();
-    if (this.agentChat) return;
-    this.turn = { host: this.host, on: this.on, model: this.model, text, at, tools: false, messages: new Map() };
+    if (this.agentChat) return null;
+    this.turn = { host: this.host, on: this.on, model: this.model, text, sig, at, tools: false, messages: new Map(), result: null };
+    return this.turn;
   }
-  say(id, text) {
-    if (!this.turn || !text.trim()) return;
-    this.turn.messages.set(id, (this.turn.messages.get(id) ?? '') + '\n' + text);
+  // A resumed Claude Code file repeats a prompt that an earlier file already counted. Its new replies belong to that turn.
+  reopen(turn) {
+    this.close();
+    if (turn.result) { turn.result.dropped = true; turn.result = null; }
+    this.turn = turn;
+  }
+  say(id, words) {
+    if (!this.turn || words == null) return; // null: no text at all. 0: text that was all code, still a message
+    this.turn.messages.set(id, (this.turn.messages.get(id) ?? 0) + words);
   }
   close() {
     const turn = this.turn;
     this.turn = null;
     if (!turn || !turn.messages.size || !(turn.at >= this.since)) return;
     let read = 0;
-    for (const message of turn.messages.values()) read += countWords(message);
-    this.turns.push({ host: turn.host, on: turn.on, model: turn.model ?? 'unknown', kind: turn.tools ? 'task' : 'question', text: turn.text, at: turn.at, read });
+    for (const words of turn.messages.values()) read += words;
+    turn.result = { host: turn.host, on: turn.on, model: turn.model ?? 'unknown', kind: turn.tools ? 'task' : 'question', text: turn.text, sig: turn.sig, at: turn.at, read };
+    this.turns.push(turn.result);
   }
 }
 
@@ -98,61 +107,82 @@ const walk = folder => {
     return entry.name.endsWith('.jsonl') ? [file] : [];
   });
 };
-// Read in 1 MB pieces with bounded memory, and hand out each line as bytes. Most bytes in these logs are
-// tool output, so lines are checked as bytes first and only the few that can hold a prompt or reply are decoded.
-function* lines(file) {
+// Read in 4 MB pieces with bounded memory. Each line is first judged from its first 4 KB (decide(head, false)):
+// 'skip' or 'tool' is handed out at once and the rest of the line is passed over without being kept, so a huge
+// tool output never sits in memory. 'need' keeps the line; a short line is judged whole (decide(bytes, true)).
+// Most bytes in these logs are tool output, so only the few lines that can hold a prompt or reply are decoded.
+const HEAD = 4096;
+function* lines(file, decide) {
   let fd;
   try { fd = openSync(file, 'r'); } catch { return; }
   try {
-    // Pieces of a line that spans chunks are joined once, at its end, so a huge line costs no repeated copies.
     let parts = [];
+    let length = 0;
+    let passing = false; // inside a line that was already judged and is being passed over
     let chunk = Buffer.allocUnsafe(1 << 22);
     for (;;) {
       if (parts.length) chunk = Buffer.allocUnsafe(1 << 22); // parts still point into the last one; otherwise reuse it
       const size = readSync(fd, chunk, 0, chunk.length, null);
       if (!size) break;
       let start = 0;
-      for (let end; (end = chunk.indexOf(10, start)) !== -1 && end < size; start = end + 1) {
-        if (!parts.length) { yield chunk.subarray(start, end); continue; }
-        parts.push(chunk.subarray(start, end));
-        yield Buffer.concat(parts);
-        parts = [];
+      while (start < size) {
+        let end = chunk.indexOf(10, start);
+        if (end === -1 || end >= size) end = -1;
+        const stop = end === -1 ? size : end;
+        if (!passing) {
+          parts.push(chunk.subarray(start, stop));
+          length += stop - start;
+          if (end === -1 && length >= HEAD) {
+            const head = Buffer.concat(parts).subarray(0, HEAD);
+            const kind = decide(head, false);
+            if (kind !== 'need') { yield { kind, bytes: head }; parts = []; length = 0; passing = true; }
+          } else if (end !== -1) {
+            const bytes = parts.length === 1 ? parts[0] : Buffer.concat(parts);
+            parts = []; length = 0;
+            const kind = bytes.length > HEAD ? decide(bytes.subarray(0, HEAD), false) : decide(bytes, true);
+            if (kind === 'need') yield { kind: decide(bytes, true), bytes };
+            else if (kind) yield { kind, bytes: bytes.subarray(0, HEAD) };
+          }
+        }
+        if (end === -1) break;
+        passing = false;
+        start = end + 1;
       }
-      if (start < size) parts.push(chunk.subarray(start, size));
     }
-    if (parts.length) yield Buffer.concat(parts);
+    if (parts.length && !passing) { const bytes = Buffer.concat(parts); const kind = decide(bytes, true); if (kind && kind !== 'need') yield { kind, bytes }; }
   } finally { closeSync(fd); }
 }
 const parse = bytes => { try { return JSON.parse(bytes.toString('utf8')); } catch { return null; } }; // a live log can end in half a line
 const has = (bytes, text) => bytes.indexOf(text) !== -1;
 // Inside JSON strings quotes are escaped, so these exact pieces only match the log's own structure.
-// Returns 'parse', 'tool' (a tool call: only that fact is needed) or nothing (skip).
-// The first content block sits near the start of a row, so most rows are decided from their first 4 KB.
-const HEAD = 4096;
-function claudeKind(bytes) {
-  if (bytes.length > HEAD) {
-    const head = bytes.subarray(0, HEAD);
-    if (has(head, '"type":"tool_result"')) return undefined;
-    const text = has(head, '"type":"text"');
-    if (text) return 'parse';
-    if (has(head, '"type":"tool_use"')) return 'tool';
-    if (has(head, '"type":"thinking"') || has(head, '"type":"redacted_thinking"')) return has(bytes, '"type":"text"') ? 'parse' : has(bytes, '"type":"tool_use"') ? 'tool' : undefined;
+// Returns 'parse', 'tool' (a tool call: only that fact is needed), 'need' (judge the whole line) or nothing (skip).
+// Claude Code writes one content block per row, and the block type sits near the start of the row.
+function claudeKind(bytes, whole) {
+  if (!whole) {
+    if (has(bytes, '"type":"tool_result"')) return undefined;
+    if (has(bytes, '"type":"text"')) return 'need';
+    if (has(bytes, '"type":"tool_use"')) return 'tool';
+    return 'need';
   }
   if (has(bytes, '"type":"user"')) return has(bytes, '"type":"tool_result"') ? undefined : 'parse';
   if (has(bytes, '"type":"assistant"')) return has(bytes, '"type":"text"') ? 'parse' : has(bytes, '"type":"tool_use"') ? 'tool' : undefined;
   if (has(bytes, '"type":"attachment"') && has(bytes, 'SessionStart')) return 'parse';
 }
 // The payload type of a Codex row, read from the bytes when it comes first, as Codex writes it.
-function codexPayloadType(bytes) {
-  const at = bytes.subarray(0, HEAD).indexOf('"payload":{"type":"');
+function codexPayloadType(head) {
+  const at = head.indexOf('"payload":{"type":"');
   if (at === -1) return null;
   const start = at + 19;
-  const end = bytes.indexOf('"', start);
-  return end > start && end - start < 64 ? bytes.toString('latin1', start, end) : null;
+  const end = head.indexOf('"', start);
+  return end > start && end - start < 64 ? head.toString('latin1', start, end) : null;
 }
 const modifiedSince = (file, since) => { try { return statSync(file).mtimeMs >= since; } catch { return false; } };
 const textOf = content => typeof content === 'string' ? content : Array.isArray(content) ? content.map(part => part?.text ?? '').join('\n') : '';
 
+// Prompts are kept only as far as the filters read them, plus a short fingerprint of the whole text to find copies.
+const PROMPT_CHARS = 2000;
+const wordsOf = text => text.trim() ? countWords(text) : null;
+const fingerprint = text => { let hash = 2166136261; for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619); return `${text.length}:${hash >>> 0}`; };
 // A chat is automated when it ran from a script or SDK, or in a system temp folder (test runs).
 const automatedEntry = entry => /^sdk/.test(entry ?? '');
 
@@ -162,10 +192,9 @@ export function extractClaude(file, markers, roots) {
   const hasMark = text => markers.some(marker => text.includes(marker));
   const events = [];
   let cwd;
-  for (const bytes of lines(file)) {
-    const kind = claudeKind(bytes);
-    if (!kind) continue;
+  for (const { kind, bytes } of lines(file, claudeKind)) {
     if (kind === 'tool') { if (!has(bytes, '"isSidechain":true')) events.push({ k: 'tool' }); continue; }
+    if (kind !== 'parse') continue;
     const row = parse(bytes);
     if (!row || row.isSidechain) continue;
     // The first row that names its entry point or folder decides for the whole chat, so automated chats stop early.
@@ -178,16 +207,16 @@ export function extractClaude(file, markers, roots) {
       if (row.isMeta) { if (hasMark(textOf(content))) events.push({ k: 'meta' }); continue; } // the /simplysay skill text, right after the prompt that called it
       if (row.isCompactSummary || (Array.isArray(content) && content.some(part => part?.type === 'tool_result'))) continue;
       if (row.origin?.kind && row.origin.kind !== 'human') events.push({ k: 'host', uuid: row.uuid });
-      else events.push({ k: 'prompt', uuid: row.uuid, text: textOf(content), at: Date.parse(row.timestamp) });
+      else { const text = textOf(content); events.push({ k: 'prompt', uuid: row.uuid, text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: Date.parse(row.timestamp) }); }
     } else if (row.message?.model !== '<synthetic>' && Array.isArray(content)) {
       events.push({ k: 'reply', uuid: row.uuid, id: row.message.id ?? row.uuid, model: row.message.model, tools: content.some(part => part?.type === 'tool_use'),
-        text: content.filter(part => part?.type === 'text').map(part => part.text).join('\n') });
+        words: wordsOf(content.filter(part => part?.type === 'text').map(part => part.text).join('\n')) });
     }
   }
   return { cwd, events };
 }
 
-function replayClaude({ cwd, events }, since, turns, seen, hiddenIn) {
+function replayClaude({ cwd, events }, since, turns, seen, openTurns, hiddenIn) {
   const chat = new Chat('Claude Code', turns, since);
   const first = turns.length;
   for (const event of events) {
@@ -195,13 +224,18 @@ function replayClaude({ cwd, events }, since, turns, seen, hiddenIn) {
     if (event.k === 'on') { chat.on = true; continue; }
     // Before the duplicate check: a resumed file copies this row, and the new turns still had SimplySay.
     if (event.k === 'meta') { chat.on = true; if (chat.turn) chat.turn.on = true; continue; }
-    if (event.uuid) { if (seen.has(event.uuid)) continue; seen.add(event.uuid); }
+    if (event.uuid && seen.has(event.uuid)) {
+      // A copied prompt: later new replies in this file continue the turn it started.
+      if (event.k === 'prompt') { const turn = openTurns.get(event.uuid); if (turn) chat.reopen(turn); else chat.close(); }
+      continue;
+    }
+    if (event.uuid) seen.add(event.uuid);
     if (event.k === 'host') chat.close();
-    else if (event.k === 'prompt') chat.prompt(event.text, event.at);
+    else if (event.k === 'prompt') { const turn = chat.prompt(event.text, event.at, event.sig); if (turn && event.uuid) openTurns.set(event.uuid, turn); }
     else if (chat.turn) {
       if (event.model) chat.turn.model = event.model;
       if (event.tools) chat.turn.tools = true;
-      chat.say(event.id, event.text);
+      chat.say(event.id, event.words);
     }
   }
   chat.close();
@@ -213,13 +247,20 @@ const threadId = file => basename(file).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{
 // Instructions Codex sends as a user message: AGENTS.md, or <user_instructions> in older versions.
 const agentsMessage = payload => payload?.type === 'message' && payload.role === 'user' && /^(# AGENTS\.md|<user_instructions>)/.test(textOf(payload.content));
 // Rows of a Codex file that matter: session and turn settings, and messages. Tool calls only count as a fact.
+// The row type and payload type come first in each row, so the first 4 KB decide.
+function codexKind(bytes) {
+  if (has(bytes, '"type":"response_item"')) {
+    const type = codexPayloadType(bytes);
+    if (type === 'message' || !type) return 'parse';
+    return type.endsWith('_call') ? 'tool' : undefined;
+  }
+  if (has(bytes, '"type":"session_meta"') || has(bytes, '"type":"turn_context"')) return 'parse';
+}
+const codexDecide = bytes => codexKind(bytes) === 'parse' ? 'need' : codexKind(bytes);
 function* codexRows(file) {
-  for (const bytes of lines(file)) {
-    const head = bytes.length > HEAD ? bytes.subarray(0, HEAD) : bytes; // the row type and payload type come first
-    if (has(head, '"type":"response_item"')) {
-      const type = codexPayloadType(bytes);
-      if (type && type !== 'message') { if (type.endsWith('_call')) yield { type: 'response_item', payload: { type } }; continue; }
-    } else if (!has(head, '"type":"session_meta"') && !has(head, '"type":"turn_context"')) continue;
+  for (const { kind, bytes } of lines(file, (bytes, whole) => whole ? codexKind(bytes) : codexDecide(bytes))) {
+    if (kind === 'tool') { yield { type: 'response_item', payload: { type: 'tool_call' } }; continue; }
+    if (kind !== 'parse') continue;
     const row = parse(bytes);
     if (row) yield row;
   }
@@ -233,9 +274,9 @@ export function extractCodex(file, markers, roots) {
   for (const row of codexRows(file)) {
     const { type, payload } = row;
     if (type === 'session_meta') {
-      // Subagents have an object source and are left out quietly. codex exec runs and temp folders are automated.
-      if (payload?.source && typeof payload.source === 'object') return { subagent: true };
-      if (payload?.originator === 'codex_exec' || (payload?.cwd && insideAny(payload.cwd, roots))) return { automated: true };
+      // Subagents are left out quietly. codex exec runs and temp folders are automated.
+      if (payload?.source && typeof payload.source === 'object' && 'subagent' in payload.source) return { subagent: true };
+      if (payload?.source === 'exec' || payload?.originator === 'codex_exec' || (payload?.cwd && insideAny(payload.cwd, roots))) return { automated: true };
       if (payload?.history_base) { base = payload.history_base.thread_id ?? null; events.push({ k: 'inherit' }); }
     }
     if (type === 'turn_context' && payload?.model) events.push({ k: 'model', model: payload.model });
@@ -247,8 +288,8 @@ export function extractCodex(file, markers, roots) {
       if (agentsMessage(payload)) { if (hasMark(text)) { marked = true; events.push({ k: 'on' }); } continue; } // a later instructions message without the text must not undo it
       if (/^\s*<skill\b/.test(text)) { if (hasMark(text)) events.push({ k: 'skill' }); continue; } // $simplysay
       const kinds = payload.internal_chat_message_metadata_passthrough?.content_item_kinds;
-      if (!kinds || kinds.includes('user.text')) events.push({ k: 'prompt', text, at: Date.parse(row.timestamp) });
-    } else if (payload.role === 'assistant') events.push({ k: 'reply', id: payload.id ?? row.timestamp, text });
+      if (!kinds || kinds.includes('user.text')) events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: Date.parse(row.timestamp) });
+    } else if (payload.role === 'assistant') events.push({ k: 'reply', id: payload.id ?? row.timestamp, words: wordsOf(text) });
   }
   return { base, marked, events };
 }
@@ -262,41 +303,45 @@ function replayCodex({ events }, since, turns, inheritedOn) {
     else if (event.k === 'model') { chat.model = event.model; if (chat.turn && !chat.turn.messages.size) chat.turn.model = event.model; }
     else if (event.k === 'tool') { if (chat.turn) chat.turn.tools = true; }
     else if (event.k === 'skill') { chat.on = true; if (chat.turn) chat.turn.on = true; }
-    else if (event.k === 'prompt') chat.prompt(event.text, event.at);
-    else if (event.k === 'reply') chat.say(event.id, event.text);
+    else if (event.k === 'prompt') chat.prompt(event.text, event.at, event.sig);
+    else if (event.k === 'reply') chat.say(event.id, event.words);
   }
   chat.close();
 }
 
 // Extract every file, in parallel worker threads when there are many. Results come back in the given order.
+// A file that cannot be read gives { failed: true } in both ways. If a worker fails, the rest is read here.
 const WORKER_FLAG = 'simplysay-stats-worker';
+const extractOne = (host, file, markers, roots) => { try { return (host === 'claude' ? extractClaude : extractCodex)(file, markers, roots); } catch { return { failed: true }; } };
+export const lastRun = { workers: 0 };
 async function extractAll(jobs, markers, roots) {
-  const run = ({ host, file }) => (host === 'claude' ? extractClaude : extractCodex)(file, markers, roots);
   let cores = 1;
   try { cores = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length; } catch { /* one */ }
   const count = Math.min(cores - 1, 8, Math.floor(jobs.length / 8));
-  if (count < 2) return jobs.map(run);
   const results = new Array(jobs.length);
-  let next = 0;
-  const workers = [];
-  try {
-    await Promise.all(Array.from({ length: count }, () => new Promise((resolve, reject) => {
-      const worker = new Worker(new URL(import.meta.url), { workerData: { flag: WORKER_FLAG, markers, roots } });
-      workers.push(worker);
-      const send = () => { if (next < jobs.length) { const index = next++; worker.postMessage({ index, ...jobs[index] }); } else resolve(); };
-      worker.on('message', ({ index, result }) => { results[index] = result; send(); });
-      worker.on('error', reject);
-      send();
-    })));
-  } finally { for (const worker of workers) worker.terminate(); }
+  lastRun.workers = 0;
+  if (count >= 2) {
+    let next = 0;
+    const workers = [];
+    try {
+      await Promise.all(Array.from({ length: count }, () => new Promise((resolve, reject) => {
+        const worker = new Worker(new URL(import.meta.url), { workerData: { flag: WORKER_FLAG, markers, roots } });
+        workers.push(worker);
+        let busy = false;
+        const send = () => { if (next < jobs.length) { const index = next++; busy = true; worker.postMessage({ index, ...jobs[index] }); } else { busy = false; resolve(); } };
+        worker.on('message', ({ index, result }) => { results[index] = result; send(); });
+        worker.on('error', reject);
+        worker.on('exit', code => { if (busy) reject(new Error(`worker stopped with code ${code}`)); });
+        send();
+      })));
+      lastRun.workers = count;
+    } catch { /* read what is missing below */ } finally { for (const worker of workers) worker.terminate(); }
+  }
+  for (let i = 0; i < jobs.length; i++) if (!results[i]) results[i] = extractOne(jobs[i].host, jobs[i].file, markers, roots);
   return results;
 }
 if (!isMainThread && workerData?.flag === WORKER_FLAG) {
-  parentPort.on('message', ({ index, host, file }) => {
-    let result;
-    try { result = (host === 'claude' ? extractClaude : extractCodex)(file, workerData.markers, workerData.roots); } catch { result = { events: [] }; }
-    parentPort.postMessage({ index, result });
-  });
+  parentPort.on('message', ({ index, host, file }) => parentPort.postMessage({ index, result: extractOne(host, file, workerData.markers, workerData.roots) }));
 }
 
 // System temp folders on Windows, macOS and Linux, compared without case and with / as the separator.
@@ -342,44 +387,55 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const results = await extractAll(jobs, list, roots);
 
   let automated = 0;
+  let failed = 0;
   const seen = new Set(); // resumed Claude Code sessions copy old rows into a new file
+  const openTurns = new Map(); // prompt id -> its turn, so a resumed copy can add new replies to it
   // A continued Codex thread carries no AGENTS.md message; it inherits it from its own thread's other files or its base thread.
   const threadFiles = new Map();
   for (const file of codexFiles) { const id = threadId(file); if (id) threadFiles.set(id, [...(threadFiles.get(id) ?? []), file]); }
   const extracted = new Map(jobs.map((job, index) => [job.file, results[index]]));
   const threadOn = new Map();
+  // A fork of a fork inherits through every base thread. Cycles count as not marked.
   const markedThread = id => {
     if (!id) return false;
-    if (!threadOn.has(id)) threadOn.set(id, (threadFiles.get(id) ?? []).some(file => (extracted.get(file) ?? extractCodex(file, list, roots)).marked));
+    if (!threadOn.has(id)) {
+      threadOn.set(id, false);
+      const results = (threadFiles.get(id) ?? []).map(file => extracted.get(file) ?? extractOne('codex', file, list, roots));
+      threadOn.set(id, results.some(result => result.marked) || results.some(result => result.base && result.base !== id && markedThread(result.base)));
+    }
     return threadOn.get(id);
   };
   jobs.forEach((job, index) => {
     const result = results[index];
     if (result.automated) { automated++; return; }
+    if (result.failed) { failed++; return; }
     if (result.subagent) return;
-    if (job.host === 'claude') replayClaude(result, since, turns, seen, hiddenIn);
+    if (job.host === 'claude') replayClaude(result, since, turns, seen, openTurns, hiddenIn);
     else replayCodex(result, since, turns, () => markedThread(threadId(job.file)) || markedThread(result.base));
   });
+  // Other agents whose history this cannot read yet, named so the result does not look complete.
   const unsupported = [
-    ['OpenCode', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode', 'opencode.db')],
-    ['Gemini CLI', join(home, '.gemini', 'tmp')],
+    ['OpenCode', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode')],
+    ['Gemini CLI', join(env.GEMINI_CLI_HOME || home, '.gemini')],
     ['Cursor', join(home, '.cursor')],
+    ['Copilot', env.COPILOT_HOME || join(home, '.copilot')],
+    ['Grok', env.GROK_HOME || join(home, '.grok')],
+    ['Cline', env.CLINE_DIR || join(home, '.cline')],
+    ['Amp', join(env.XDG_CONFIG_HOME || join(home, '.config'), 'amp')],
   ].filter(([, path]) => existsSync(path)).map(([name]) => name);
 
-  // Scripts and tests send the same prompt again and again. A person rarely does.
-  const repeats = new Map();
-  for (const turn of turns) repeats.set(turn.text, (repeats.get(turn.text) ?? 0) + 1);
+  // Scripts are found by their entry point and folder above, not by repeated prompts: a person may ask the same thing every week.
   const kept = [];
   const unique = new Set();
-  for (const { text, ...turn } of turns) {
-    if (text.trim().length >= 25 && repeats.get(text) > 3 && !/^\s*(<command-name>|\/)/.test(text)) continue; // slash commands are typed by people
-    const key = `${turn.host}|${turn.at}|${text.slice(0, 200)}`;
+  for (const { text, sig, dropped, ...turn } of turns) {
+    if (dropped) continue; // replaced by the same turn with the replies from a resumed file
+    const key = `${turn.host}|${turn.at}|${sig}`;
     if (unique.has(key)) continue;
     unique.add(key);
     kept.push(turn);
   }
   const hidden = kept.filter(turn => turn.on === null).length;
-  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated };
+  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated, failed };
 }
 
 const mean = list => list.reduce((sum, turn) => sum + turn.read, 0) / list.length;
@@ -423,9 +479,10 @@ export function duration(minutes) {
 }
 const date = ms => new Date(ms).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
-export function render({ read, unsupported, hidden = 0, days, automated = 0 }, summary) {
+export function render({ read, unsupported, hidden = 0, days, automated = 0, failed = 0 }, summary) {
   const out = [];
   const notes = [];
+  if (failed) notes.push(`${plural(failed, 'chat file')} could not be read and ${failed === 1 ? 'is' : 'are'} not counted.`);
   if (automated) notes.push(`${plural(automated, 'automated chat')} left out: script, SDK and test runs, and chats in temp folders.`);
   if (hidden) notes.push(`${plural(hidden, 'Claude Code prompt')} left out: SimplySay is in a CLAUDE.md file there, and Claude Code does not log that file, so they cannot count as with or without.`);
   if (unsupported.length) notes.push(`Not read: ${unsupported.join(', ')}. ${unsupported.length === 1 ? 'This agent is' : 'These agents are'} not supported yet.`);
@@ -460,7 +517,7 @@ export function render({ read, unsupported, hidden = 0, days, automated = 0 }, s
     if (count < summary.withCount) notes.push(`${number(summary.withCount - count)} prompts with SimplySay had fewer than ${MIN_WITHOUT} similar prompts without it (same agent, model and kind of work) and are not counted.`);
   }
   if (notes.length) out.push('', ...notes);
-  out.push('', 'Nothing was saved or sent. Code blocks, tool output and subagents are not counted.');
+  out.push('', 'Nothing was saved, and no chat text was sent anywhere. Code blocks, tool output and subagents are not counted.');
   return out.join('\n');
 }
 

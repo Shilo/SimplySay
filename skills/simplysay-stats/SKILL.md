@@ -5,7 +5,7 @@ disable-model-invocation: true
 allowed-tools: Bash(node:*)
 ---
 
-A local script read the chat history on this computer and printed this result. Nothing was saved or sent.
+A local script read the chat history on this computer and printed this result. It saved nothing, and no chat text was sent.
 
 !`node "${CLAUDE_SKILL_DIR}/stats.mjs"`
 

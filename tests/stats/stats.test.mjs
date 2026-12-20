@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { collect, countWords, duration, firstSentence, insideAny, releasedMarkers, render, summarize, tempRoots } from '../../skills/simplysay-stats/stats.mjs';
+import { collect, countWords, duration, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots } from '../../skills/simplysay-stats/stats.mjs';
+import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
 const MARK = releasedMarkers[0];
@@ -108,15 +109,15 @@ test('Claude Code: only SessionStart hook output or the skill text marks a chat 
   } finally { b.done(); }
 });
 
-test('Claude Code: resumed sessions are counted once, and repeated script prompts are left out', async () => {
+test('Claude Code: resumed sessions are counted once, and a question a person repeats still counts', async () => {
   const b = box();
   try {
     const rows = claudeSession(false, 3, 10);
     b.write(['.claude', 'projects', 'p', 'first.jsonl'], rows);
     b.write(['.claude', 'projects', 'p', 'resumed.jsonl'], rows);
-    const script = 'Run the nightly check and report the results in the usual format please.';
-    b.write(['.claude', 'projects', 'q', 'bot.jsonl'], Array.from({ length: 4 }, () => [cUser(script), cText('done')]).flat());
-    assert.equal((await run(b.home)).turns.length, 3);
+    const weekly = 'Summarize the changes on the current branch for the weekly report please.';
+    b.write(['.claude', 'projects', 'q', 'bot.jsonl'], Array.from({ length: 4 }, () => [cUser(weekly), cText('done')]).flat());
+    assert.equal((await run(b.home)).turns.length, 7);
   } finally { b.done(); }
 });
 
@@ -394,5 +395,42 @@ test('A large history is read fast, in parallel, with the same result as a small
     const summary = summarize(found.turns);
     assert.deepEqual([summary.withCount, summary.withoutCount, summary.overall.withWords, summary.overall.withoutWords], [256, 256, 40, 100]);
     assert.ok(took < 20000, `took ${took} ms for about 200 MB`);
+    if (availableParallelism() >= 3) assert.ok(lastRun.workers >= 2, 'files were read in worker threads');
   } finally { b.done(); }
+});
+
+test('Sol review 2 cases: resumed answers, forks of forks, Codex sources, huge lines, tilde code and other agents', async () => {
+  const b = box();
+  try {
+    // A resumed file repeats the prompt and adds the rest of the answer: it joins the same turn.
+    const prompt = cUser('fix the build');
+    const firstReply = cText(words(5));
+    b.write(['.claude', 'projects', 'p', 'a.jsonl'], [prompt, firstReply]);
+    b.write(['.claude', 'projects', 'p', 'b.jsonl'], [prompt, firstReply, cText(words(7))]);
+    assert.deepEqual((await run(b.home)).turns.map(turn => turn.read), [12]);
+    rmSync(join(b.home, '.claude'), { recursive: true });
+
+    // A fork of a fork inherits SimplySay from the first thread.
+    b.write(codexPath(ids[0]), codexSession(true, 1, 3));
+    b.write(codexPath(ids[1]), [xMeta({ history_base: { thread_id: ids[0] } }), xContext('gpt-6.2-sol'), xMessage('user', 'a'), xMessage('assistant', 'b')]);
+    b.write(codexPath(ids[2]), [xMeta({ history_base: { thread_id: ids[1] } }), xContext('gpt-6.2-sol'), xMessage('user', 'c'), xMessage('assistant', 'd')]);
+    // A custom client counts; an exec source is automated.
+    b.write(codexPath(ids[3]), [xMeta({ source: { custom: 'my-ide' } }), ...codexSession(false, 1, 3).slice(1)]);
+    b.write(codexPath('0199a000-0000-7000-8000-000000000005'), [xMeta({ source: 'exec', originator: 'my_script' }), ...codexSession(false, 1, 3).slice(1)]);
+    const found = await run(b.home);
+    assert.deepEqual(found.turns.map(turn => turn.on).sort(), [false, true, true, true]);
+    assert.equal(found.automated, 1);
+    rmSync(join(b.home, '.codex'), { recursive: true });
+
+    // A 40 MB tool output on one line is passed over, not kept.
+    b.write(['.claude', 'projects', 'p', 'huge.jsonl'], [cUser('q'), cTool(), { ...cResult(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'x'.repeat(40e6) }] } }, cText('ok done')]);
+    const before = process.memoryUsage().rss;
+    const huge = await run(b.home);
+    assert.deepEqual(huge.turns.map(turn => [turn.read, turn.kind]), [[2, 'task']]);
+    assert.ok(process.memoryUsage().rss - before < 30e6, 'the huge line was not kept in memory');
+
+    b.write(['.copilot', 'config.json'], ['{}']);
+    assert.match(await report(b.home), /Not read: Copilot\./);
+  } finally { b.done(); }
+  assert.equal(countWords('Run this:\n~~~\nnpm run build --watch\n~~~\nthen check.'), 4);
 });

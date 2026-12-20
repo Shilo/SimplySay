@@ -4,7 +4,7 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 ## What it is
 
-A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
+A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
 ```
 SimplySay reading estimate, from your local chat history since November 20, 2026
@@ -99,7 +99,6 @@ Known blind spots:
 - The skill alone (`npx skills add`) only applies when the person types `/simplysay`, so those chats count as "with" only from that point.
 - In Claude Code, a host message in the prompt's place (a task notification, command output) ends the turn, and the replies after it are not counted. In Codex, context messages such as `<environment_context>` can come between the prompt and its reply, so they are skipped instead.
 - Words in Chinese, Japanese, Thai and similar scripts are counted with a word splitter (`Intl.Segmenter`), because they have no spaces.
-- Prompts sent more than three times are treated as scripts and left out, except slash commands, which people type.
 - Codex: the `# AGENTS.md` or older `<user_instructions>` message, or a `$simplysay` skill message, marks a chat. A continued or forked thread inherits from its own thread or its `history_base` thread. `archived_sessions` is read too.
 
 ### Why not OpenCode yet
@@ -156,6 +155,27 @@ Small histories reach 0 at cap 400 only because the cap then takes everything.
 - No cap stays within about 2 points. Even with stable work, cap 400 is 1.7 points off on average and 3 points off in one history of ten: that is sampling noise.
 - When the work changes over time, any cap is about 9 to 10 points off, because the prompts just before the install are not like the whole history. That shift is not noise, and a cap cannot remove it.
 - One real history, as an example only: full 50.2%; cap 25: 46.0%, cap 50: 39.7%, cap 100: 50.8%, cap 200: 51.6%, cap 400: 50.0%. It held there from cap 100 up, but the synthetic shapes show it will not hold for everyone.
+
+## Second review by GPT Sol 6.2
+
+Fixed:
+
+- A resumed Claude Code file that repeats a prompt and adds the rest of the answer now adds those replies to the same turn. Before, they were lost, depending on file order.
+- Reply text is counted while the file is read, so only word counts and the first 2,000 characters of each prompt stay in memory. A line is judged from its first 4 KB, and a huge tool output on one line is passed over without being kept.
+- A file that cannot be read is counted and named in the result, the same way with or without worker threads. If a worker stops, the remaining files are read in the main thread.
+- Codex: only a `subagent` source is left out as a subagent; other object sources such as `custom` count. A source of `exec` is automated. A fork of a fork inherits SimplySay through every base thread.
+- The repeated-prompt filter is gone. The automated-chat check finds scripts, and the filter dropped questions a person asks every week. On one real history it changed the result by under 1 point.
+- `~~~` code blocks are not counted. More agents are named as not read (Copilot, Grok, Cline, Amp). The footer says no chat text was sent, because in Claude Code the result itself goes to the model.
+- Tests pass on Node 18.17 (the oldest supported version), including the worker threads.
+
+Not changed:
+
+- Text after a long tool call in the same row, and tool calls inside `progress` rows: on one real history, 0 of 70,228 assistant rows had more than one content block, and no `progress` row had a tool call in its first 4 KB.
+- JSON with spaces after colons: Claude Code and Codex write compact JSON.
+- A change in the kind of work over time: no comparison of averages can remove it. The result says it is an estimate and that different work changes the numbers.
+- A Codex fork made before its parent turned SimplySay on: the instructions message comes at the start of a thread, before any fork point.
+- A prompt that starts with a lowercase tag such as `<my-widget>`, and real work in a system temp folder: rare, and the general rules for host text and test runs are worth more.
+- Other Claude Code or Codex profiles: only the active `CLAUDE_CONFIG_DIR` and `CODEX_HOME` can be known.
 
 ## Owner's private tracking, compared
 
