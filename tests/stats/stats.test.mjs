@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, sqliteUsable, collect, timeComparison, TIME_SCALE, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -813,7 +813,7 @@ function openCodeStore(file, sessions) {
   db.close();
 }
 
-test('OpenCode: recorded instruction texts split the chats; subagents, temp folders and unknown chats are left out', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('OpenCode: recorded instruction texts split the chats; subagents, temp folders and unknown chats are left out', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     const file = join(b.home, '.local', 'share', 'opencode', 'opencode.db');
@@ -1065,7 +1065,7 @@ function cursorChat(b, id, { rules, cwd = '/work/app', subagent = false, prompts
   db.prepare("insert into meta values ('0', ?)").run(Buffer.from(JSON.stringify(meta)).toString('hex'));
   db.close();
 }
-test('Cursor CLI: recorded rules split chats; the root blob gives the order; subagents, temp folders and the plugin case are handled', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Cursor CLI: recorded rules split chats; the root blob gives the order; subagents, temp folders and the plugin case are handled', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     cursorChat(b, 'on', { rules: MARK, prompts: ['One.', 'Two.'], replyWords: 30 });
@@ -1127,7 +1127,7 @@ function cursorIdeStore(file, chats) {
   }
   db.close();
 }
-test('Cursor IDE: chats from bubbles, split by the rules in the linked blobs; children and background agents left out', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Cursor IDE: chats from bubbles, split by the rules in the linked blobs; children and background agents left out', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     const file = join(b.home, 'Roaming', 'Cursor', 'User', 'globalStorage', 'state.vscdb');
@@ -1257,7 +1257,7 @@ test('Cline: reads lead chats from messages.json and older tasks, once per id; s
   } finally { b.done(); }
 });
 
-test('Paths: each agent is found in its Windows, macOS and Linux folders and through its folder setting', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Paths: each agent is found in its Windows, macOS and Linux folders and through its folder setting', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const cases = [
     // [name, layout under home, env]
     ['Cursor', ['Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'state.vscdb'], {}],
@@ -1348,7 +1348,7 @@ test('Review 4, item 2 and 3: recorded "off" counts only after the first recorde
   } finally { b.done(); }
 });
 
-test('Review 4, item 4: a marker the person typed in a prompt does not show on (Cursor CLI)', { skip: !Database && 'needs Node 22.13 or later' }, () => {
+test('Review 4, item 4: a marker the person typed in a prompt does not show on (Cursor CLI)', { skip: !Database && 'needs Node 22.15 or later' }, () => {
   const b = box();
   try {
     cursorChat(b, 'typed', { prompts: [`What does this mean: ${MARK}`] });
@@ -1400,7 +1400,7 @@ test('Review 4, item 6: an estimated chat in a folder whose project file holds S
   } finally { b.done(); }
 });
 
-test('Review 4, item 8: copies and context are not prompts (Copilot copies, chat copies, Cline tool results and other versions)', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Review 4, item 8: copies and context are not prompts (Copilot copies, chat copies, Cline tool results and other versions)', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     // Copilot CLI: the same events written twice count once.
@@ -1427,7 +1427,7 @@ test('Review 4, item 8: copies and context are not prompts (Copilot copies, chat
   } finally { b.done(); }
 });
 
-test('Review 4, item 10 and 11: SQLite stores are read without creating files; a broken one is named', { skip: !Database && 'needs Node 22.13 or later' }, () => {
+test('Review 4, item 10 and 11: SQLite stores are read without creating files; a broken one is named', { skip: !Database && 'needs Node 22.15 or later' }, () => {
   const b = box();
   try {
     const folder = join(b.home, 'k');
@@ -1461,7 +1461,7 @@ test('Review 4, item 10 and 11: SQLite stores are read without creating files; a
   } finally { b.done(); }
 });
 
-test('Review 4, item 9, 12, 13 and 14: Grok takes no model from the summary; Antigravity skips old copies; every Claude profile and Kiro are read', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Review 4, item 9, 12, 13 and 14: Grok takes no model from the summary; Antigravity skips old copies; every Claude profile and Kiro are read', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     // Grok: current_model_id is the model now, not the model of each turn.
@@ -1557,7 +1557,7 @@ test('Faults: a file without read permission is skipped and named; the rest of t
   } finally { for (const give of restore) give?.(); b.done(); }
 });
 
-test('Faults: locked or busy SQLite is still read without waiting long, and a store that cannot open is named "database locked"', { skip: !Database && 'needs Node 22.13 or later' }, () => {
+test('Faults: locked or busy SQLite is still read without waiting long, and a store that cannot open is named "database locked"', { skip: !Database && 'needs Node 22.15 or later' }, () => {
   const b = box();
   try {
     const file = join(b.home, 'k', 'data.sqlite3');
@@ -1605,7 +1605,7 @@ test('Faults: corrupt and truncated JSON, JSONL and zst files skip only the brok
   } finally { b.done(); }
 });
 
-test('Faults: unknown schema versions are not guessed at', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Faults: unknown schema versions are not guessed at', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     const file = join(b.home, '.local', 'share', 'opencode', 'opencode.db');
@@ -1697,7 +1697,7 @@ test('Faults: a crashed worker thread or other-agents thread does not change the
   } finally { b.done(); }
 });
 
-test('Faults: without node:sqlite or zstd, those stores are named and the rest counts', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Faults: without node:sqlite or zstd, those stores are named and the rest counts', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     claudeChats(b, false, 2, 2, 50);
@@ -1709,7 +1709,7 @@ test('Faults: without node:sqlite or zstd, those stores are named and the rest c
     assert.equal(found.turns.length, 4);
     const text = render(found, summarize(found.turns));
     assert.match(text, /- Not included: OpenCode\n/);
-    assert.match(text, /- OpenCode needs Node 22\.13 or later\n- Older Codex chats need Node 22\.15 or later/);
+    assert.match(text, /- OpenCode needs Node 22\.15 or later\n- Older Codex chats need Node 22\.15 or later/);
   } finally { b.done(); }
 });
 
@@ -1753,7 +1753,7 @@ test('Faults: an interrupted run writes nothing; --debug goes to stderr without 
   } finally { b.done(); }
 });
 
-test('Cursor: a message blob or bubble listed twice counts once (CLI root and IDE headers)', { skip: !Database && 'needs Node 22.13 or later' }, () => {
+test('Cursor: a message blob or bubble listed twice counts once (CLI root and IDE headers)', { skip: !Database && 'needs Node 22.15 or later' }, () => {
   const b = box();
   try {
     cursorChat(b, 'on', { rules: MARK, prompts: ['One.', 'Two.'], replyWords: 30, mirror: true });
@@ -1771,7 +1771,7 @@ test('Cursor: a message blob or bubble listed twice counts once (CLI root and ID
   } finally { b.done(); }
 });
 
-test('Review 5: instructions by shape, a slow agent holds up only itself, Cline answers after tools, chats across an install, Copilot clients', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Review 5: instructions by shape, a slow agent holds up only itself, Cline answers after tools, chats across an install, Copilot clients', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     // 2. A typed prompt that starts with "# AGENTS.md" and quotes the marker is a prompt, and does not turn SimplySay on.
@@ -1811,7 +1811,7 @@ test('Review 5: instructions by shape, a slow agent holds up only itself, Cline 
   } finally { b.done(); }
 });
 
-test('Review 5: a global CLAUDE.md hides only its own profile; one odd Cursor chat skips only itself; files with no records are named', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Review 5: a global CLAUDE.md hides only its own profile; one odd Cursor chat skips only itself; files with no records are named', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     // 7. Profiles.
@@ -1856,7 +1856,7 @@ test('Review 5: Codex instruction messages in every shape Codex writes still tur
   } finally { b.done(); }
 });
 
-test('Review 5 (Opus): Grok forks count copied prompts once; a missing OpenCode text is not "off"; more project rule files; a late agent with a store elsewhere is named', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Review 5 (Opus): Grok forks count copied prompts once; a missing OpenCode text is not "off"; more project rule files; a late agent with a store elsewhere is named', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     // O2. A fork starts with a copy of its parent's turns; lines have no times, so only its new prompts count.
@@ -1949,7 +1949,7 @@ test('Time saved: the comparison at every step and on each side of every boundar
   assert.equal(section(6170), '- 102 hours 50 minutes\n- Enough time to fly to the Moon, like Apollo 11.');
 });
 
-test('Review 6: install edges inside a chat, a thread that dies on one agent, "Not included" from what adds prompts, a fixed order', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+test('Review 6: install edges inside a chat, a thread that dies on one agent, "Not included" from what adds prompts, a fixed order', { skip: !Database && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     // S1. A Kiro chat that starts before an install and ends after its removal had SimplySay for part of it: unknown.
@@ -1991,4 +1991,13 @@ test('Review 6: install edges inside a chat, a thread that dies on one agent, "N
     overall: { count: 2000, sessions: 10, withoutCount: 50, withWords: 60, withoutWords: 100, percent: 40, low: 39, high: 41 } };
   const text = render({ read: ['Claude Code', 'Codex', 'Grok'], unsupported: ['Devin'], notSplit: ['Claude Code'] }, summary, { unicode: true });
   assert.match(text, /\n- Not included: Codex, Grok, Devin$/);
+});
+
+test('Review 6 (Opus): SQLite needs a Node that takes a file: URL; a clear tiny change never reads as exactly 100%', () => {
+  assert.deepEqual(['22.13.0', '22.14.9', '22.15.0', '23.9.0', '23.10.0', '24.0.0', '25.0.0', '20.18.0'].map(sqliteUsable), [false, false, true, false, true, true, true, false]);
+  const found = { read: ['Codex'], unsupported: [] };
+  const summary = overall => ({ total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50 }], overall: { count: 2000, sessions: 10, withoutCount: 50, ...overall } });
+  assert.match(render(found, summary({ withWords: 99.96, withoutWords: 100, percent: 0.04, low: 0.01, high: 0.07 })), /\n\n99\.9% reading time /);
+  assert.match(render(found, summary({ withWords: 100.04, withoutWords: 100, percent: -0.04, low: -0.07, high: -0.01 })), /\n\n100\.1% reading time /);
+  assert.match(render(found, summary({ withWords: 100, withoutWords: 100, percent: 0, low: 0, high: 0 })), /\n\n100% reading time /);
 });

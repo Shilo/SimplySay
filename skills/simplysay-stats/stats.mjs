@@ -657,11 +657,18 @@ export function replayEvents(host, events, since, turns, session, decision, clie
 }
 const prompt = (text, at) => ({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at });
 
-// node:sqlite, for agents that keep chats in SQLite. Node 22.13 and later load it without a flag. Its "experimental"
-// warning is not shown, because the person cannot act on it.
+// node:sqlite, for agents that keep chats in SQLite. Node 22.13 and later load it without a flag, but the stores are
+// opened by a file: URL (for "immutable"), which DatabaseSync accepts only from Node 22.15 on 22.x and 23.10 on 23.x.
+// On older Node, the stores are named as needing a newer Node; they are never opened another way, which could write.
+// The "experimental" warning is not shown, because the person cannot act on it.
+export const sqliteUsable = (version = process.versions.node) => {
+  const [major, minor] = String(version).split('.').map(Number);
+  return major > 23 || (major === 23 && minor >= 10) || (major === 22 && minor >= 15);
+};
 let sqliteModule;
 export async function loadSqlite() {
   if (sqliteModule !== undefined) return sqliteModule;
+  if (!sqliteUsable()) return (sqliteModule = null);
   const emit = process.emitWarning;
   process.emitWarning = (warning, ...rest) => { if (!/SQLite/i.test(String(warning?.message ?? warning))) emit.call(process, warning, ...rest); };
   try { sqliteModule = (await import('node:sqlite')).DatabaseSync ?? null; } catch { sqliteModule = null; } finally { process.emitWarning = emit; }
@@ -1935,7 +1942,8 @@ const percentText = value => {
   const whole = Math.round(value);
   if (whole !== 100 || value === 100) return String(whole);
   const tenth = Math.round(value * 10) / 10;
-  return tenth === 100 ? '100' : tenth.toFixed(1);
+  if (tenth === 100) return value < 100 ? '99.9' : '100.1'; // a clear small change never reads as exactly 100%
+  return tenth.toFixed(1);
 };
 // The name shown for an agent: "Claude" for Claude Code. Only the output changes.
 const shown = host => host === 'Claude Code' ? 'Claude' : host;
@@ -1987,7 +1995,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
   const locked = problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent);
   if (locked.length) notes.push(`${list(locked)} ${locked.length === 1 ? 'was' : 'were'} busy; try again later`);
   if (late.length) notes.push(`${list(late)} took too long; try again later`);
-  if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.13 or later`);
+  if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.15 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
   walUnread = walUnread.filter(agent => !leftNames.includes(agent));
   if (walUnread.length) notes.push(`Newest ${list(walUnread)} changes are read after the agent closes`);
