@@ -1,14 +1,14 @@
 // Checks the stats command on small fake logs written here. It never reads real chats.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as zlib from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readGrok, readKiro, holdsSimplySay, readOthers, limits, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -203,7 +203,7 @@ test('Unsupported agents are named, not read', async () => {
   try {
     b.write(['.local', 'share', 'opencode', 'opencode.db'], ['not a database']);
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 3, 100));
-    assert.match((await report(b.home)), /\n- OpenCode chats not read: database locked or unreadable$/);
+    assert.match((await report(b.home)), /\n- OpenCode chats not read: database unreadable$/);
   } finally { b.done(); }
 });
 
@@ -1015,7 +1015,7 @@ test('Copilot CLI: the recorded system prompt splits chats; subagent replies, te
     mkdirSync(join(b.home, '.copilot', 'session-state', 'empty'), { recursive: true });
     const found = readCopilot({ home: join(b.home, '.copilot'), since: -Infinity, list: [MARK], roots: ['/tmp'] });
     assert.equal(found.found, true);
-    assert.equal(found.failed, true);
+    assert.ok(found.skipped > 0);
     assert.equal(found.notSplit, true);
     assert.equal(found.chats.filter(chat => chat.automated).length, 1);
     const chats = Object.fromEntries(found.chats.filter(chat => !chat.automated).map(chat => [chat.session, chat]));
@@ -1069,7 +1069,7 @@ test('Cursor CLI: recorded rules split chats; the root blob gives the order; sub
     const args = { home: b.home, Database, since: -Infinity, list: [MARK], roots: ['/tmp'], pluginDir: join(b.home, '.cursor', 'plugins', 'local', 'simplysay') };
     const found = readCursorCli(args);
     assert.equal(found.found, true);
-    assert.equal(found.failed, true);
+    assert.ok(found.skipped > 0);
     assert.equal(found.chats.filter(chat => chat.automated).length, 1);
     const chats = Object.fromEntries(found.chats.filter(chat => !chat.automated).map(chat => [chat.session, chat]));
     assert.deepEqual(Object.keys(chats).sort(), ['cursor:off', 'cursor:on']);
@@ -1414,7 +1414,7 @@ test('Review 4, item 8: copies and context are not prompts (Copilot copies, chat
       { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'done' }, { type: 'text', text: 'Context the tool returned.' }] }, { role: 'assistant', ts: day + 1, content: [{ type: 'text', text: words(9) }] }]);
     contract('future', 99, [{ role: 'user', content: [{ type: 'text', text: 'x' }] }]);
     const cline = readCline({ sessionsDir: join(b.home, '.cline', 'data', 'sessions'), legacyDirs: [], since: -Infinity, list: [MARK] });
-    assert.equal(cline.failed, true);
+    assert.ok(cline.skipped > 0);
     assert.deepEqual(cline.chats.map(chat => chat.session), ['cline:mixed']);
     assert.deepEqual(cline.chats[0].events.filter(e => e.k === 'prompt').map(e => e.text), ['Fix it.']);
   } finally { b.done(); }
@@ -1441,9 +1441,9 @@ test('Review 4, item 10 and 11: SQLite stores are read without creating files; a
     } finally { live.close(); }
     writeFileSync(file, 'not a database');
     const broken = readKiro({ file, Database, since: -Infinity, roots: [], windows });
-    assert.equal(broken.unreadable, true);
-    const text = render({ read: [], unsupported: [], unreadable: ['Kiro'], late: ['Cursor'] }, summarize([]), { unicode: true });
-    assert.match(text, /- Kiro chats not read: database locked or unreadable/);
+    assert.equal(broken.problem, 'database unreadable');
+    const text = render({ read: [], unsupported: [], problems: [['Kiro', 'database locked']], late: ['Cursor'] }, summarize([]), { unicode: true });
+    assert.match(text, /- Kiro chats not read: database locked/);
     assert.match(text, /- Cursor chats not read: took too long/);
   } finally { b.done(); }
 });
@@ -1495,5 +1495,247 @@ test('Review 4, item 15: other agents not read by the deadline are named, and th
     const normal = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
     assert.deepEqual(normal.late, []);
     assert.ok(normal.read.includes('Gemini CLI'));
+  } finally { b.done(); }
+});
+
+// Fault injection: bad input never stops the run. Each case skips only the broken part and names it.
+const cleanEnv = home => ({ ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_DATA_HOME: '', XDG_CONFIG_HOME: '', APPDATA: join(home, 'Roaming'),
+  LOCALAPPDATA: join(home, 'Local'), GEMINI_CLI_HOME: '', COPILOT_HOME: '', OPENCODE_DB: '', GROK_HOME: '', CLINE_DIR: '', CLINE_DATA_DIR: '', CLINE_SESSION_DATA_DIR: '', KIRO_HOME: '', VSCODE_PORTABLE: '', SIMPLYSAY_STATS_DEBUG: '' });
+// Takes read permission away: chmod on macOS and Linux (not as root), an ACL deny on Windows. Returns a function that gives it back, or null.
+function denyRead(file) {
+  try {
+    if (process.platform === 'win32') {
+      execFileSync('icacls', [file, '/deny', '*S-1-1-0:(R)'], { stdio: 'ignore' });
+      return () => execFileSync('icacls', [file, '/remove:d', '*S-1-1-0'], { stdio: 'ignore' });
+    }
+    if (process.getuid?.() === 0) return null;
+    execFileSync('chmod', ['000', file]);
+    return () => execFileSync('chmod', ['644', file]);
+  } catch { return null; }
+}
+const symlinkLoop = (link, target) => { try { symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir'); return true; } catch { return false; } };
+
+test('Faults: missing folders, folder settings that point nowhere, and an empty home give a plain result', async () => {
+  const b = box();
+  try {
+    const env = { CLAUDE_CONFIG_DIR: join(b.home, 'no'), CODEX_HOME: join(b.home, 'no'), GROK_HOME: join(b.home, 'no'), COPILOT_HOME: join(b.home, 'no'), GEMINI_CLI_HOME: join(b.home, 'no'),
+      OPENCODE_DB: join(b.home, 'no', 'x.db'), CLINE_DIR: join(b.home, 'no'), XDG_CONFIG_HOME: join(b.home, 'no'), XDG_DATA_HOME: join(b.home, 'no'), LOCALAPPDATA: join(b.home, 'no'), APPDATA: join(b.home, 'no') };
+    const found = await collect({ home: b.home, env, now: day, temp: [] });
+    assert.deepEqual([found.turns.length, found.read, found.problems, found.skipped], [0, [], [], []]);
+    assert.match(render(found, summarize(found.turns)), /No chat history found/);
+    const gone = await collect({ home: join(b.home, 'no-home'), env: {}, now: day, temp: [] });
+    assert.equal(gone.turns.length, 0);
+  } finally { b.done(); }
+});
+
+test('Faults: a file without read permission is skipped and named; the rest of that agent and the others still count', async (t) => {
+  const b = box();
+  let restore = [];
+  try {
+    claudeChats(b, false, 3, 2, 100);
+    const locked = b.write(['.claude', 'projects', 'p', 'locked.jsonl'], claudeSession(false, 2, 100));
+    const gemini = b.write(['.gemini', 'tmp', 'app', 'chats', 'session-1.json'], [{ sessionId: 's', startTime: at(), messages: [] }]);
+    restore = [denyRead(locked), denyRead(gemini)];
+    if (restore.includes(null)) { t.skip('cannot take read permission away here'); return; }
+    const found = await run(b.home);
+    assert.equal(found.turns.length, 6);
+    assert.deepEqual(found.skipped, [['Claude Code', 1, 'file'], ['Gemini CLI', 1, 'chat']]);
+    assert.match(flat(render(found, summarize(found.turns))), /- Skipped, damaged or unreadable: 1 Claude Code file and 1 Gemini CLI chat/);
+  } finally { for (const give of restore) give?.(); b.done(); }
+});
+
+test('Faults: locked or busy SQLite is still read without waiting long, and a store that cannot open is named "database locked"', { skip: !Database && 'needs Node 22.13 or later' }, () => {
+  const b = box();
+  try {
+    const file = join(b.home, 'k', 'data.sqlite3');
+    kiroStore(file, [{ cwd: '/work/a', turns: [['One.', 10]] }]);
+    const writer = new Database(file);
+    writer.exec('begin exclusive; insert into conversations values (\'/work/z\', \'{}\')');
+    const windows = { periods: [{ from: 0, to: null }] };
+    try {
+      const started = Date.now();
+      const found = readKiro({ file, Database, since: -Infinity, roots: [], windows });
+      assert.equal(found.problem, null);
+      assert.equal(found.chats.length, 1);
+      assert.ok(Date.now() - started < 3000);
+    } finally { writer.exec('rollback'); writer.close(); }
+    class Busy { constructor() { throw new Error('database is locked'); } }
+    assert.equal(readKiro({ file, Database: Busy, since: -Infinity, roots: [], windows }).problem, 'database locked');
+    const text = render({ read: [], unsupported: [], problems: [['Kiro', 'database locked'], ['Cursor', 'database locked'], ['OpenCode', 'unknown format']] }, summarize([]));
+    assert.match(text, /- Kiro and Cursor chats not read: database locked\n- OpenCode chats not read: unknown format/);
+  } finally { b.done(); }
+});
+
+test('Faults: corrupt and truncated JSON, JSONL and zst files skip only the broken part', async () => {
+  const b = box();
+  try {
+    // JSONL: a garbage line and a cut last line; the whole rows still count.
+    const rows = claudeSession(false, 3, 100).map(row => JSON.stringify(row));
+    b.write(['.claude', 'projects', 'p', 'cut.jsonl'], [rows[0], 'not json {', ...rows.slice(1), rows[1].slice(0, 30)]);
+    // JSON: a cut Gemini chat is skipped; the whole one counts.
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-cut.json'], ['{"sessionId":"cut","messages":[{"type":"user"']);
+    const install = new Date(day - 864e5).toISOString();
+    const rule = b.write(['.gemini', 'GEMINI.md'], ['<!-- simplysay:begin -->', MARK]);
+    b.write(['.config', 'simplysay', 'setup.json'], [{ files: [{ path: rule, hosts: ['gemini'], done: true }], installs: { gemini: [{ enabled: install, removed: null, fresh: true }] } }]);
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-ok.json'], [{ sessionId: 'ok', startTime: at(), messages: [gUser('Hi.'), gReply(words(5))] }]);
+    // zst: a cut compressed Codex chat.
+    if (canReadZstd) {
+      const whole = zlib.zstdCompressSync(Buffer.from(codexSession(false, 3, 50).map(row => JSON.stringify(row)).join('\n')));
+      const file = join(b.home, ...codexPath(ids[0]));
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(file + '.zst', Buffer.concat([whole.subarray(0, 4), Buffer.from('damaged bytes, not a zstd frame')]));
+    }
+    const found = await run(b.home);
+    assert.equal(found.turns.filter(turn => turn.host === 'Claude Code').length, 3);
+    assert.equal(found.turns.filter(turn => turn.host === 'Gemini CLI').length, 1);
+    assert.deepEqual(found.skipped, [...(canReadZstd ? [['Codex', 1, 'file']] : []), ['Gemini CLI', 1, 'chat']]);
+  } finally { b.done(); }
+});
+
+test('Faults: unknown schema versions are not guessed at', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    const file = join(b.home, '.local', 'share', 'opencode', 'opencode.db');
+    mkdirSync(join(file, '..'), { recursive: true });
+    const db = new Database(file); db.exec('create table session_v9 (id text)'); db.close();
+    b.write(['.cline', 'data', 'sessions', 'a', 'a.messages.json'], [{ version: 2, agent: 'lead', messages: [{ role: 'user', content: 'x' }] }]);
+    const found = await run(b.home);
+    assert.deepEqual(found.problems, [['OpenCode', 'unknown format']]);
+    assert.deepEqual(found.skipped, [['Cline', 1, 'chat']]);
+    assert.equal(found.turns.length, 0);
+  } finally { b.done(); }
+});
+
+test('Faults: a file over the size limit is skipped, and a huge Claude Code line is streamed', async () => {
+  const b = box();
+  const saved = limits.wholeFile;
+  try {
+    limits.wholeFile = 1000;
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-big.json'], [{ sessionId: 'big', startTime: at(), messages: [gUser('Hi.'), gReply(words(500))] }]);
+    b.write(['.claude', 'projects', 'p', 'big.jsonl'], [cUser('Read this.'), { ...cTool(), pad: 'x'.repeat(5 << 20) }, cText(words(100))]);
+    // The other agents are read in their own thread, so the limit is tested on the reader here.
+    const gemini = readGemini({ home: b.home, since: -Infinity, roots: [], windows: { periods: [{ from: 0, to: null }] } });
+    assert.deepEqual([gemini.skipped, gemini.chats.length], [1, 0]);
+    const found = await run(b.home);
+    assert.equal(found.turns.filter(turn => turn.host === 'Claude Code').length, 1);
+  } finally { limits.wholeFile = saved; b.done(); }
+});
+
+test('Faults: symlink loops in chat folders are not followed', async (t) => {
+  const b = box();
+  try {
+    claudeChats(b, false, 2, 2, 50);
+    const loops = [symlinkLoop(join(b.home, '.claude', 'projects', 'p', 'loop'), join(b.home, '.claude', 'projects')),
+      (mkdirSync(join(b.home, '.grok', 'sessions', 'g'), { recursive: true }), symlinkLoop(join(b.home, '.grok', 'sessions', 'g', 'loop'), join(b.home, '.grok')))];
+    if (!loops.every(Boolean)) { t.skip('cannot make links here'); return; }
+    const found = await run(b.home);
+    assert.equal(found.turns.length, 4);
+  } finally { b.done(); }
+});
+
+test('Faults: byte order marks and UTF-16 files are read', async () => {
+  const b = box();
+  try {
+    const bom = Buffer.from([0xef, 0xbb, 0xbf]);
+    const rows = claudeSession(false, 2, 40).map(row => JSON.stringify(row)).join('\n') + '\n';
+    const claude = join(b.home, '.claude', 'projects', 'p', 'bom.jsonl');
+    mkdirSync(join(claude, '..'), { recursive: true });
+    writeFileSync(claude, Buffer.concat([bom, Buffer.from(rows)]));
+    const rule = b.write(['.cline', 'rules.md'], ['<!-- simplysay:begin -->', MARK]);
+    const receipt = join(b.home, '.config', 'simplysay', 'setup.json');
+    mkdirSync(join(receipt, '..'), { recursive: true });
+    writeFileSync(receipt, Buffer.concat([bom, Buffer.from(JSON.stringify({ files: [{ path: rule, hosts: ['cline'], done: true }], installs: { cline: [{ enabled: new Date(day - 864e5).toISOString(), removed: null }] } }))]));
+    const cline = join(b.home, '.cline', 'data', 'sessions', 'u', 'u.messages.json');
+    mkdirSync(join(cline, '..'), { recursive: true });
+    const chat = JSON.stringify({ version: 1, agent: 'lead', messages: [{ role: 'user', content: [{ type: 'text', text: 'Grüße, 你好.' }] }, { role: 'assistant', ts: day, content: [{ type: 'text', text: words(12) }] }] });
+    writeFileSync(cline, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(chat, 'utf16le')]));
+    const found = await run(b.home);
+    assert.equal(found.turns.filter(turn => turn.host === 'Claude Code').length, 2);
+    const turns = found.turns.filter(turn => turn.host === 'Cline');
+    assert.deepEqual(turns.map(turn => [turn.on, turn.read]), [[true, 12]]);
+    assert.deepEqual(found.skipped, []);
+  } finally { b.done(); }
+});
+
+test('Faults: prompts with a future or missing time are left out and counted', async () => {
+  const b = box();
+  try {
+    b.write(['.claude', 'projects', 'p', 'a.jsonl'], [cUser('Now.'), cText(words(10)), { ...cUser('Future.'), timestamp: '2099-01-01T00:00:00Z' }, cText(words(10)),
+      { ...cUser('No time.'), timestamp: 'yesterday' }, cText(words(10))]);
+    const found = await run(b.home);
+    assert.equal(found.turns.length, 1);
+    assert.equal(found.badTimes, 2);
+    assert.match(render(found, summarize(found.turns)), /Not counted: 2 prompts with a missing or future time/);
+  } finally { b.done(); }
+});
+
+test('Faults: a crashed worker thread or other-agents thread does not change the result', async () => {
+  const b = box();
+  try {
+    claudeChats(b, false, 12, 3, 100);
+    claudeChats(b, true, 12, 3, 40);
+    b.write(['.gemini', 'tmp', 'app', 'chats', 'session-1.json'], [{ sessionId: 's', startTime: at(), messages: [gUser('Hi.'), gReply(words(5))] }]);
+    const options = { home: b.home, env: {}, now: day + 30 * 864e5, temp: [] };
+    const plain = await collect(options);
+    const crashed = await collect({ ...options, faults: { worker: 'crash', others: 'crash' } });
+    assert.deepEqual(summarize(crashed.turns).overall.percent, summarize(plain.turns).overall.percent);
+    assert.deepEqual([crashed.read, crashed.skipped, crashed.late], [plain.read, plain.skipped, plain.late]);
+    assert.equal(lastRun.workers, 0); // the crash was seen, and the files were read here
+  } finally { b.done(); }
+});
+
+test('Faults: without node:sqlite or zstd, those stores are named and the rest counts', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    claudeChats(b, false, 2, 2, 50);
+    openCodeStore(join(b.home, '.local', 'share', 'opencode', 'opencode.db'), [{ id: 's', instructions: 'h-off', prompts: 1, words: 5 }]);
+    const file = join(b.home, ...codexPath(ids[0]));
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file + '.zst', 'x');
+    const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [], faults: { noSqlite: true, noZstd: true } });
+    assert.equal(found.turns.length, 4);
+    const text = render(found, summarize(found.turns));
+    assert.match(text, /- OpenCode chats not read: needs Node 22\.13 or later/);
+    assert.match(text, /- Older Codex chats not read: needs Node 22\.15 or later/);
+  } finally { b.done(); }
+});
+
+test('Faults: a damaged setup receipt is named, and install times are not used', async () => {
+  const b = box();
+  try {
+    claudeChats(b, false, 2, 2, 50);
+    b.write(['.config', 'simplysay', 'setup.json'], ['{"installs": {"gemini": [']);
+    const found = await run(b.home);
+    assert.equal(found.receiptDamaged, true);
+    assert.equal(found.turns.length, 4);
+    assert.match(render(found, summarize(found.turns)), /- Setup record damaged: install times not used/);
+  } finally { b.done(); }
+});
+
+test('Faults: an interrupted run writes nothing; --debug goes to stderr without chat text; no stack traces', async () => {
+  const b = box();
+  try {
+    claudeChats(b, false, 40, 5, 100);
+    b.write(['.claude', 'projects', 'p', 'bad.jsonl'], ['{"type":"user","message":{"content":"SECRET-PROMPT-TEXT"']);
+    const list = dir => readdirSync(dir, { recursive: true }).sort().map(name => [name, statSync(join(dir, name)).mtimeMs]);
+    const before = list(b.home);
+    const { spawn } = await import('node:child_process');
+    const child = spawn(process.execPath, [script], { env: cleanEnv(b.home), stdio: 'ignore' });
+    const exited = new Promise(resolve => child.on('exit', resolve));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    child.kill();
+    await exited;
+    assert.deepEqual(list(b.home), before);
+    const { spawnSync } = await import('node:child_process');
+    const debugRun = spawnSync(process.execPath, [script, '--debug'], { env: cleanEnv(b.home), encoding: 'utf8' });
+    assert.equal(debugRun.status, 0);
+    assert.doesNotMatch(debugRun.stdout + debugRun.stderr, /SECRET-PROMPT-TEXT|\n\s+at /);
+    const quiet = spawnSync(process.execPath, [script], { env: cleanEnv(b.home), encoding: 'utf8' });
+    assert.equal(quiet.status, 0);
+    assert.equal(quiet.stderr, '');
+    const usage = spawnSync(process.execPath, [script, '--bad'], { env: cleanEnv(b.home), encoding: 'utf8' });
+    assert.equal(usage.status, 2);
+    assert.match(usage.stderr, /^Usage: stats/);
+    assert.deepEqual(list(b.home), before);
   } finally { b.done(); }
 });

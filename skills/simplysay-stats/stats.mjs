@@ -119,7 +119,7 @@ class Chat {
   close() {
     const turn = this.turn;
     this.turn = null;
-    if (!turn || !turn.messages.size || !(turn.at >= this.since)) return;
+    if (!turn || !turn.messages.size || turn.at < this.since) return; // a turn without a time is kept here, then counted as such and left out
     let read = 0, code = 0, cjk = 0;
     // People read commands and code too, so code-block words count as read words.
     for (const counts of turn.messages.values()) { read += counts.words + counts.code; code += counts.code; cjk += counts.cjk; }
@@ -139,6 +139,27 @@ const walk = (folder, compressed = false) => {
   });
 };
 const isZst = file => file.endsWith('.zst');
+// Bad input never stops the run: a broken part is skipped, counted and named in the Data list. --debug (or
+// SIMPLYSAY_STATS_DEBUG=1, which worker threads share) prints what was skipped and why to stderr, never chat text:
+// a JSON error message can quote the text, so it is shown only as "invalid JSON".
+export const debug = (where, error) => {
+  if (process.env.SIMPLYSAY_STATS_DEBUG !== '1') return;
+  const what = error instanceof SyntaxError ? 'invalid JSON' : String(error?.code ?? error?.message ?? error ?? '').slice(0, 200);
+  process.stderr.write(`simplysay-stats: ${where}${what ? ': ' + what : ''}\n`);
+};
+// Text files in UTF-8 (with or without a BOM) or UTF-16 with a BOM. Other bytes become replacement characters.
+export const decodeText = bytes => {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.toString('utf16le', 2);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return Buffer.from(bytes.subarray(2, 2 + ((bytes.length - 2) & ~1))).swap16().toString('utf16le');
+  return bytes.toString('utf8', bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0);
+};
+// A file read whole (the other agents' chat files, the receipt) above this size is skipped, so memory stays bounded.
+// Claude Code and Codex files are read as streams and have no limit.
+export const limits = { wholeFile: 256 << 20 };
+const readText = file => {
+  if (statSync(file).size > limits.wholeFile) throw Object.assign(new Error('file too large'), { code: 'TOO_LARGE' });
+  return decodeText(readFileSync(file));
+};
 // Read in 4 MB pieces with bounded memory. Each line is first judged from its first 4 KB (decide(head, false)):
 // 'skip' or 'tool' is handed out at once and the rest of the line is passed over without being kept, so a huge
 // tool output never sits in memory. 'need' keeps the line; a short line is judged whole (decide(bytes, true)).
@@ -180,7 +201,7 @@ class LineReader {
 }
 function* lines(file, decide) {
   let fd;
-  try { fd = openSync(file, 'r'); } catch { return; }
+  fd = openSync(file, 'r'); // no permission or gone: the caller counts the file as unreadable
   try {
     const reader = new LineReader(decide);
     let chunk = Buffer.allocUnsafe(1 << 22);
@@ -214,7 +235,7 @@ function* zstLinesSync(file, decide) {
   yield* reader.end();
 }
 
-const parse = bytes => { try { return JSON.parse(bytes.toString('utf8')); } catch { return null; } }; // a live log can end in half a line
+const parse = bytes => { try { return JSON.parse(decodeText(bytes)); } catch { return null; } }; // a live log can end in half a line
 const has = (bytes, text) => bytes.indexOf(text) !== -1;
 // Inside JSON strings quotes are escaped, so these exact pieces only match the log's own structure.
 // Returns 'parse', 'tool' (a tool call: only that fact is needed), 'need' (judge the whole line) or nothing (skip).
@@ -439,13 +460,13 @@ function replayCodex({ events }, since, turns, inheritedOn, session) {
 // A file that cannot be read gives { failed: true } in both ways. If a worker fails, the rest is read here.
 // The pool is kept for the whole run, because collect reads in up to three passes.
 const WORKER_FLAG = 'simplysay-stats-worker';
-const extractOneSync = (host, file, markers, roots) => { try { return (host === 'claude' ? extractClaude : extractCodex)(file, markers, roots); } catch { return { failed: true }; } };
+const extractOneSync = (host, file, markers, roots) => { try { return (host === 'claude' ? extractClaude : extractCodex)(file, markers, roots); } catch (error) { debug(file, error); return { failed: true }; } };
 const extractOne = async ({ host, file, head }, markers, roots) => {
   if (host !== 'codex' || !isZst(file)) return extractOneSync(host, file, markers, roots);
-  try { return head ? extractCodexZstHead(file, markers, roots) : await extractCodexZst(file, markers, roots); } catch { return { failed: true }; }
+  try { return head ? extractCodexZstHead(file, markers, roots) : await extractCodexZst(file, markers, roots); } catch (error) { debug(file, error); return { failed: true }; }
 };
 export const lastRun = { workers: 0 };
-function workerPool(markers, roots) {
+function workerPool(markers, roots, fault) {
   let workers = null;
   let broken = false;
   const close = () => { for (const worker of workers ?? []) worker.terminate(); workers = null; };
@@ -455,7 +476,10 @@ function workerPool(markers, roots) {
       let cores = 1;
       try { cores = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length; } catch { /* one */ }
       const count = Math.min(cores - 1, 8, Math.floor(jobs.length / 8));
-      if (count >= 2) workers = Array.from({ length: count }, () => new Worker(new URL(import.meta.url), { workerData: { flag: WORKER_FLAG, markers, roots } }));
+      if (count >= 2) {
+        try { workers = Array.from({ length: count }, () => new Worker(new URL(import.meta.url), { workerData: { flag: WORKER_FLAG, markers, roots, fault } })); }
+        catch (error) { debug('worker threads', error); broken = true; close(); }
+      }
     }
     if (workers && jobs.length) {
       // Largest files first, so no worker is left with a big file at the end.
@@ -478,7 +502,7 @@ function workerPool(markers, roots) {
           send();
         })));
         lastRun.workers = workers.length;
-      } catch { broken = true; close(); /* read what is missing below */ }
+      } catch (error) { debug('worker thread stopped; reading the rest here', error); broken = true; close(); /* read what is missing below */ }
     }
     for (let i = 0; i < jobs.length; i++) if (!results[i]) results[i] = await extractOne(jobs[i], markers, roots);
     return results;
@@ -486,7 +510,10 @@ function workerPool(markers, roots) {
   return { run, close };
 }
 if (!isMainThread && workerData?.flag === WORKER_FLAG) {
-  parentPort.on('message', async ({ index, job }) => parentPort.postMessage({ index, result: await extractOne(job, workerData.markers, workerData.roots) }));
+  parentPort.on('message', async ({ index, job }) => {
+    if (workerData.fault === 'crash') throw new Error('test fault: worker crash');
+    parentPort.postMessage({ index, result: await extractOne(job, workerData.markers, workerData.roots) });
+  });
 }
 
 // The standard system temp folders on Windows, macOS and Linux, compared without case and with / as the separator.
@@ -524,7 +551,9 @@ export function decideOn({ recorded, windows, at, recordedMayMiss = false }) {
   if (at < periods[0].from && !windows.fresh) return { on: null };
   return { on: false, estimated: true };
 }
-const newResult = () => ({ chats: [], notSplit: false, failed: false, found: false, unreadable: false });
+// skipped: chats or files of this agent that could not be read; problem: why the whole store could not be read.
+const newResult = () => ({ chats: [], notSplit: false, skipped: 0, found: false, problem: null });
+const dbProblem = error => /locked|busy/i.test(String(error?.message ?? error)) ? 'database locked' : 'database unreadable';
 function settle(out, candidates, windows) {
   const firstOn = candidates.reduce((low, chat) => chat.recorded === true ? Math.min(low, chat.at) : low, Infinity);
   for (const chat of candidates) {
@@ -532,8 +561,8 @@ function settle(out, candidates, windows) {
     const decision = decideOn({ recorded: chat.recorded, windows, at: chat.at, recordedMayMiss: !!chat.mayMiss || !(chat.at >= firstOn) });
     if (decision.on === null) { out.notSplit = true; continue; }
     let events = null;
-    try { events = typeof chat.events === 'function' ? chat.events() : chat.events; } catch { /* unreadable */ }
-    if (!Array.isArray(events)) { out.failed = true; continue; }
+    try { events = typeof chat.events === 'function' ? chat.events() : chat.events; } catch (error) { debug(chat.session, error); }
+    if (!Array.isArray(events)) { out.skipped++; continue; }
     out.chats.push({ session: chat.session, client: chat.client, cwd: chat.cwd ?? null, events, decision });
   }
   return out;
@@ -550,7 +579,7 @@ const mentionsPath = (text, target) => {
   }
   return false;
 };
-const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
+const readJson = file => { try { return JSON.parse(readText(file)); } catch { return undefined; } };
 const subfolders = folder => { try { return readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(folder, entry.name)); } catch { return []; } };
 const fileFolder = uri => { try { return typeof uri === 'string' && uri.startsWith('file:') ? decodeURIComponent(new URL(uri).pathname).replace(/^\/([a-z]:)/i, '$1') : null; } catch { return null; } };
 
@@ -561,9 +590,10 @@ const fileFolder = uri => { try { return typeof uri === 'string' && uri.startsWi
 export function installWindows({ file, list }) {
   const out = new Map();
   const receipt = readJson(file);
-  if (!receipt || typeof receipt !== 'object' || !receipt.installs || typeof receipt.installs !== 'object' || Array.isArray(receipt.installs)) return out;
+  // A receipt that exists but does not parse, or has another shape, gives no times, and the Data list says so.
+  if (!receipt || typeof receipt !== 'object' || !receipt.installs || typeof receipt.installs !== 'object' || Array.isArray(receipt.installs)) { if (existsSync(file)) out.damaged = true; return out; }
   const files = (Array.isArray(receipt.files) ? receipt.files : []).filter(item => item && item.done === true && typeof item.path === 'string' && Array.isArray(item.hosts));
-  const holds = path => { try { return holdsSimplySay(readFileSync(path, 'utf8'), list); } catch { return false; } };
+  const holds = path => { try { return holdsSimplySay(readText(path), list); } catch { return false; } };
   for (const [host, entries] of Object.entries(receipt.installs)) {
     if (!Array.isArray(entries) || !entries.length) continue;
     if (!entries.every(period => period && typeof period === 'object' && typeof period.enabled === 'string' && (period.removed == null || typeof period.removed === 'string'))) continue;
@@ -610,9 +640,20 @@ export async function loadSqlite() {
 // does not see changes still in a -wal file that has no -shm beside it.
 function openSqlite(Database, file) {
   if (existsSync(`${file}-wal`) && existsSync(`${file}-shm`)) {
-    try { const db = new Database(file, { readOnly: true }); db.exec('pragma busy_timeout = 1000'); return db; } catch { /* try immutable */ }
+    try { const db = new Database(file, { readOnly: true }); db.exec('pragma busy_timeout = 1000'); return db; } catch (error) { debug(file, error); /* try immutable */ }
   }
-  try { const url = pathToFileURL(file); url.search = '?immutable=1'; return new Database(url, { readOnly: true }); } catch { return null; }
+  const url = pathToFileURL(file);
+  url.search = '?immutable=1';
+  return new Database(url, { readOnly: true });
+}
+// Opens a store for a reader, or records why it cannot be read.
+function openStore(out, Database, file) {
+  let db;
+  try {
+    db = openSqlite(Database, file);
+    db.prepare('select count(*) from sqlite_master').get(); // a file that is not a database, or is damaged, fails here
+    return db;
+  } catch (error) { debug(file, error); try { db?.close(); } catch { /* closed */ } out.problem = dbProblem(error); return null; }
 }
 const tableColumns = (db, table) => { try { return new Set(db.prepare(`select name from pragma_table_info('${table}')`).all().map(row => row.name)); } catch { return new Set(); } };
 
@@ -628,8 +669,8 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
   const out = newResult();
   if (!file || !existsSync(file)) return out;
   if (!Database) { out.sqliteMissing = true; return out; }
-  const db = openSqlite(Database, file);
-  if (!db) { out.unreadable = true; return out; }
+  const db = openStore(out, Database, file);
+  if (!db) return out;
   try {
     const sessionCols = tableColumns(db, 'session_v2'), messageCols = tableColumns(db, 'session_message');
     const stateCols = tableColumns(db, 'instruction_state'), blobCols = tableColumns(db, 'instruction_blob');
@@ -637,7 +678,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
     const oldCols = [tableColumns(db, 'session'), tableColumns(db, 'message'), tableColumns(db, 'part')];
     const v1 = ['id', 'parent_id', 'directory', 'time_created', 'time_updated'].every(col => oldCols[0].has(col)) &&
       ['id', 'session_id', 'time_created', 'data'].every(col => oldCols[1].has(col)) && ['message_id', 'data'].every(col => oldCols[2].has(col));
-    if (!v2 && !v1) { out.unreadable = true; return out; }
+    if (!v2 && !v1) { out.problem = 'unknown format'; return out; }
     out.found = true;
     const target = join(configHome, 'opencode', 'simplysay.md');
     const mayMiss = existsSync(join(configHome, 'opencode', 'plugins', 'simplysay.js'));
@@ -723,7 +764,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
       }
     }
     settle(out, candidates, windows);
-  } catch { out.unreadable = true; } finally { db.close(); }
+  } catch (error) { debug(file, error); out.problem = dbProblem(error); } finally { db.close(); }
   return out;
 }
 
@@ -736,7 +777,7 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
 // chats split only by install times.
 function parseGemini(file) {
   try {
-    const text = readFileSync(file, 'utf8');
+    const text = readText(file);
     if (file.endsWith('.json')) { const chat = JSON.parse(text); return typeof chat?.sessionId === 'string' && Array.isArray(chat.messages) ? chat : null; }
     const chat = {};
     let messages = new Map();
@@ -785,7 +826,7 @@ export function readGemini({ home, since, roots, windows }) {
       for (const file of files) {
         if (!(fileTime(file).mtime >= since)) continue;
         const chat = parseGemini(file);
-        if (!chat) { out.failed = true; continue; }
+        if (!chat) { out.skipped++; continue; }
         if (chat.kind === 'subagent') continue;
         const cwd = folderOf.get(basename(project)) ?? (Array.isArray(chat.directories) ? chat.directories[0] : null) ?? null;
         const known = chats.get(chat.sessionId);
@@ -832,7 +873,7 @@ export function readCopilot({ home, since, list, roots, windows }) {
     out.found = true;
     if (!(fileTime(file).mtime >= since)) continue;
     let text;
-    try { text = readFileSync(file, 'utf8'); } catch { out.failed = true; continue; }
+    try { text = readText(file); } catch (error) { debug(file, error); out.skipped++; continue; }
     let start, cwd, recorded, sessionId = basename(folder), known = false;
     const events = [];
     const seen = new Set();
@@ -864,7 +905,7 @@ export function readCopilot({ home, since, list, roots, windows }) {
         events.push({ k: 'reply', id, words: typeof data.content === 'string' ? wordsOf(data.content) : null });
       }
     }
-    if (!known) { out.failed = true; continue; }
+    if (!known) { out.skipped++; continue; }
     candidates.push(cwd && insideAny(cwd, roots) ? { automated: true } : { session: `copilot:${sessionId}`, at: start, cwd, recorded, events });
   }
   return settle(out, candidates, windows);
@@ -943,19 +984,19 @@ export function readCursorCli({ home, Database, since, list, roots, windows }) {
     const info = readJson(join(folder, 'meta.json')) ?? {};
     const updated = Number.isFinite(info.updatedAtMs) ? info.updatedAtMs : fileTime(join(folder, 'store.db')).mtime;
     if (!(updated >= since)) continue;
-    const db = openSqlite(Database, join(folder, 'store.db'));
-    if (!db) { out.unreadable = true; continue; }
+    let db;
+    try { db = openSqlite(Database, join(folder, 'store.db')); } catch (error) { debug(folder, error); out.skipped++; continue; } // one chat's store
     try {
       const meta = JSON.parse(Buffer.from(String(db.prepare("select value from meta where key = '0'").get()?.value ?? ''), 'hex').toString('utf8'));
       if (meta?.subagentInfo) continue;
       const blob = db.prepare('select data from blobs where id = ?');
       const rootBlob = blob.get(String(meta?.latestRootBlobId ?? ''))?.data;
       const ids = rootBlob ? protobufIds(new Uint8Array(rootBlob)) : null;
-      if (!ids) { out.failed = true; continue; }
+      if (!ids) { out.skipped++; continue; }
       const messages = ids.map(id => { try { return { ...JSON.parse(Buffer.from(blob.get(id)?.data ?? []).toString('utf8')), id }; } catch { return null; } }).filter(Boolean);
       const id = meta.agentId ?? basename(folder);
       if (!chats.has(id) || messages.length > chats.get(id).messages.length) chats.set(id, { messages, cwd: info.cwd ?? null, at: Number.isFinite(info.createdAtMs) ? info.createdAtMs : Number(meta.createdAt) });
-    } catch { out.unreadable = true; } finally { db.close(); }
+    } catch (error) { debug(folder, error); out.skipped++; } finally { db.close(); }
   }
   const candidates = [...chats].map(([id, chat]) => chat.cwd && insideAny(chat.cwd, roots) ? { automated: true }
     : { session: `cursor:${id}`, client: 'cli', at: chat.at, cwd: chat.cwd, recorded: cursorRules(chat.messages, list), mayMiss, events: () => cursorEvents(chat.messages, chat.at) });
@@ -973,11 +1014,11 @@ export function readCursorIde({ file, Database, since, list, roots, windows, may
   const out = newResult();
   if (!file || !existsSync(file)) return out;
   if (!Database) { out.sqliteMissing = true; return out; }
-  const db = openSqlite(Database, file);
-  if (!db) { out.unreadable = true; return out; }
+  const db = openStore(out, Database, file);
+  if (!db) return out;
   try {
     const cols = tableColumns(db, 'cursorDiskKV');
-    if (!cols.has('key') || !cols.has('value')) { out.unreadable = true; return out; }
+    if (!cols.has('key') || !cols.has('value')) { out.problem = 'unknown format'; return out; }
     const text = value => value == null ? '' : typeof value === 'string' ? value : Buffer.from(value).toString('utf8');
     const parse = value => { try { return JSON.parse(text(value)); } catch { return null; } };
     const composers = db.prepare("select value from cursorDiskKV where key >= 'composerData:' and key < 'composerData;'").all().map(row => parse(row.value)).filter(chat => chat?.composerId);
@@ -1019,7 +1060,7 @@ export function readCursorIde({ file, Database, since, list, roots, windows, may
         } });
     }
     settle(out, candidates, windows);
-  } catch { out.unreadable = true; } finally { db.close(); }
+  } catch (error) { debug(file, error); out.problem = dbProblem(error); } finally { db.close(); }
   return out;
 }
 // Where VS Code-based editors keep their user folder on Windows, macOS and Linux.
@@ -1107,13 +1148,13 @@ export function readGrok({ home, since, list, roots, windows }) {
   for (const { group, folder, id, updates, summary } of found) {
     if (children.has(id) || !(fileTime(updates).mtime >= since)) continue;
     let cwd = null;
-    try { cwd = existsSync(join(group, '.cwd')) ? readFileSync(join(group, '.cwd'), 'utf8').trim() : decodeURIComponent(basename(group)); } catch {}
+    try { cwd = existsSync(join(group, '.cwd')) ? readText(join(group, '.cwd')).trim() : decodeURIComponent(basename(group)); } catch {}
     if (cwd && insideAny(cwd, roots)) { candidates.push({ automated: true }); continue; }
     let system;
-    try { system = readFileSync(join(folder, 'system_prompt.txt'), 'utf8'); } catch {}
+    try { system = readText(join(folder, 'system_prompt.txt')); } catch { /* not recorded: install times decide */ }
     const start = Date.parse(summary.created_at);
     candidates.push({ session: `grok:${root(id)}`, at: start, cwd, recorded: system === undefined ? undefined : holdsSimplySay(system, list),
-      events: () => grokEvents(readFileSync(updates, 'utf8').split('\n'), id, start) });
+      events: () => grokEvents(readText(updates).split('\n'), id, start) });
   }
   return settle(out, candidates, windows);
 }
@@ -1142,7 +1183,7 @@ export function readAntigravity({ home, since, windows }) {
   const candidates = [];
   for (const [id, { file }] of newest) {
     let rows;
-    try { rows = readFileSync(file, 'utf8').split('\n').filter(line => line.trim()).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean); } catch { out.failed = true; continue; }
+    try { rows = readText(file).split('\n').filter(line => line.trim()).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean); } catch (error) { debug(file, error); out.skipped++; continue; }
     const first = rows.find(row => row.type === 'USER_INPUT');
     candidates.push({ session: `antigravity:${id}`, at: Date.parse(first?.created_at ?? rows[0]?.created_at), recorded: undefined,
       events: () => {
@@ -1184,7 +1225,7 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
     seen.add(basename(folder));
     if (!(fileTime(file).mtime >= since)) continue;
     const chat = readJson(file);
-    if (!chat || chat.version !== 1 || !Array.isArray(chat.messages)) { out.failed = true; continue; }
+    if (!chat || chat.version !== 1 || !Array.isArray(chat.messages)) { out.skipped++; continue; }
     if (chat.agent && chat.agent !== 'lead') continue;
     const times = chat.messages.map(message => Number(message?.ts)).filter(Number.isFinite);
     candidates.push({ session: `cline:${basename(folder)}`, client: 'v4', at: times[0] ?? fileTime(file).mtime,
@@ -1218,7 +1259,7 @@ export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
       seen.add(basename(folder));
       if (!(fileTime(file).mtime >= since)) continue;
       const rows = readJson(file);
-      if (!Array.isArray(rows)) { out.failed = true; continue; }
+      if (!Array.isArray(rows)) { out.skipped++; continue; }
       candidates.push({ session: `cline:${basename(folder)}`, client: 'legacy', at: Number(rows[0]?.ts), recorded: undefined,
         events: () => {
           const events = [];
@@ -1248,18 +1289,18 @@ export function readKiro({ file, Database, since, roots, windows }) {
   const out = newResult();
   if (!file || !existsSync(file)) return out;
   if (!Database) { out.sqliteMissing = true; return out; }
-  const db = openSqlite(Database, file);
-  if (!db) { out.unreadable = true; return out; }
+  const db = openStore(out, Database, file);
+  if (!db) return out;
   try {
     const cols = tableColumns(db, 'conversations');
-    if (!cols.has('key') || !cols.has('value')) { out.unreadable = true; return out; }
+    if (!cols.has('key') || !cols.has('value')) { out.problem = 'unknown format'; return out; }
     out.found = true;
     const candidates = [];
     for (const row of db.prepare('select key, value from conversations').all()) {
       let state;
-      try { state = JSON.parse(String(row.value)); } catch { out.failed = true; continue; }
+      try { state = JSON.parse(String(row.value)); } catch { out.skipped++; continue; }
       const history = Array.isArray(state?.history) ? state.history : null;
-      if (!history) { out.failed = true; continue; }
+      if (!history) { out.skipped++; continue; }
       const times = history.map(entry => Date.parse(entry?.user?.timestamp)).filter(Number.isFinite);
       if (!(Math.max(...times) >= since)) continue;
       if (insideAny(String(row.key), roots)) { candidates.push({ automated: true }); continue; }
@@ -1279,7 +1320,7 @@ export function readKiro({ file, Database, since, roots, windows }) {
         } });
     }
     settle(out, candidates, windows);
-  } catch { out.unreadable = true; } finally { db.close(); }
+  } catch (error) { debug(file, error); out.problem = dbProblem(error); } finally { db.close(); }
   return out;
 }
 
@@ -1288,9 +1329,9 @@ export function readKiro({ file, Database, since, roots, windows }) {
 async function otherReaders(options) {
   const { home, env, since, list, roots, windows: windowEntries, paths } = options;
   const windows = new Map(windowEntries);
-  const Database = paths.needsSqlite ? await loadSqlite() : null;
-  const join2 = (a, b) => ({ chats: [...a.chats, ...b.chats], notSplit: a.notSplit || b.notSplit, failed: a.failed || b.failed, found: a.found || b.found,
-    unreadable: a.unreadable || b.unreadable, sqliteMissing: a.sqliteMissing || b.sqliteMissing });
+  const Database = paths.needsSqlite && !options.faults?.noSqlite ? await loadSqlite() : null;
+  const join2 = (a, b) => ({ chats: [...a.chats, ...b.chats], notSplit: a.notSplit || b.notSplit, skipped: a.skipped + b.skipped, found: a.found || b.found,
+    problem: a.problem ?? b.problem, sqliteMissing: a.sqliteMissing || b.sqliteMissing });
   return [
     ['OpenCode', () => readOpenCode({ file: paths.openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), configHome: paths.configHome })],
     ['Copilot', () => readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') })],
@@ -1306,11 +1347,11 @@ async function otherReaders(options) {
     ['Gemini CLI', () => readGemini({ home: env.GEMINI_CLI_HOME || home, since, roots, windows: windows.get('gemini') })],
   ];
 }
-// Every agent in this thread. An agent whose reader throws counts as failed.
+// Every agent in this thread. An agent whose reader throws (a bug or input no guard expected) is named as not read.
 export async function readOthers(options, each = () => {}) {
   const out = {};
   for (const [name, read] of await otherReaders(options)) {
-    try { out[name] = read(); } catch { out[name] = { ...newResult(), failed: true }; }
+    try { out[name] = read(); } catch (error) { debug(name, error); out[name] = { ...newResult(), problem: 'unreadable data' }; }
     each(name, out[name]);
   }
   return out;
@@ -1318,6 +1359,7 @@ export async function readOthers(options, each = () => {}) {
 // In a worker, each agent's result is sent when it is ready, so a slow agent does not hold back the others.
 const OTHERS_FLAG = 'simplysay-stats-others';
 if (!isMainThread && workerData?.flag === OTHERS_FLAG) {
+  if (workerData.options.faults?.others === 'crash') throw new Error('test fault: other agents thread crash');
   readOthers(workerData.options, (name, result) => parentPort.postMessage({ name, result })).then(() => parentPort.postMessage({ done: true }), () => parentPort.postMessage({ done: true }));
 }
 // The other agents' stores are read in their own thread while the workers read Claude Code and Codex. wait() gives
@@ -1345,7 +1387,8 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   };
 }
 
-export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE } = {}) {
+export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE, faults } = {}) {
+  // faults: test-only fault injection ({ worker: 'crash', others: 'crash', noSqlite, noZstd }).
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
   const list = (markers ?? [...releasedMarkers, packageMarker()]).filter(Boolean);
@@ -1359,7 +1402,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     .filter(folder => existsSync(join(folder, 'projects')));
   const codexHome = env.CODEX_HOME || join(home, '.codex');
   // Projects where a CLAUDE.md holds SimplySay now. Claude Code does not log that file.
-  const holds = path => { try { return holdsSimplySay(readFileSync(path, 'utf8'), list); } catch { return false; } };
+  const holds = path => { try { return holdsSimplySay(readText(path), list); } catch { return false; } };
   // A chat's profile is not kept with its turns, so a global CLAUDE.md with SimplySay in any profile hides every chat.
   const global = [claudeHome, ...claudeHomes].some(folder => holds(join(folder, 'CLAUDE.md')));
   const checked = new Map();
@@ -1384,7 +1427,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     .filter(Boolean).map(folder => join(folder, 'data.sqlite3')).find(file => existsSync(file));
   const needsSqlite = [openCodeDb, cursorIde, kiroDb].some(file => file && existsSync(file)) || [join(home, '.cursor', 'chats'), join(home, '.cursor', 'acp-sessions')].some(folder => existsSync(folder));
   const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), list });
-  const othersOptions = { home, env: { ...env }, since, list, roots, windows: [...windows], paths: { needsSqlite, openCodeDb, configHome, cursorIde, kiroDb,
+  const othersOptions = { home, env: { ...env }, since, list, roots, windows: [...windows], faults, paths: { needsSqlite, openCodeDb, configHome, cursorIde, kiroDb,
     clineSessions: env.CLINE_SESSION_DATA_DIR || join(env.CLINE_DATA_DIR || join(env.CLINE_DIR || join(home, '.cline'), 'data'), 'sessions'),
     clineLegacy: [...new Set(['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf'].flatMap(name => editorUserFolders(home, env, name)))].map(folder => join(folder, 'globalStorage', 'saoudrizwan.claude-dev', 'tasks')) } };
   // Project instruction files the other agents load but do not record. An estimated chat in a folder (or under a folder)
@@ -1403,15 +1446,16 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   // A compressed copy next to its plain file is read once, from the plain file.
   const plain = new Set(codexAll.filter(file => !isZst(file)));
   const compressed = codexAll.filter(file => isZst(file) && !plain.has(file.slice(0, -4)));
-  const codexFiles = [...plain, ...(canReadZstd ? compressed : [])];
-  const zstSkipped = canReadZstd ? 0 : compressed.length;
+  const zstd = canReadZstd && !faults?.noZstd;
+  const codexFiles = [...plain, ...(zstd ? compressed : [])];
+  const zstSkipped = zstd ? 0 : compressed.length;
   const read = [...(claudeFiles.length ? ['Claude Code'] : []), ...(codexFiles.length ? ['Codex'] : [])];
   // Files are skipped by their modified time before they are opened.
   const jobs = [...claudeFiles.map(file => ({ host: 'claude', file })), ...codexFiles.map(file => ({ host: 'codex', file }))]
     .map(job => ({ ...job, ...fileTime(job.file), head: job.host === 'codex' && isZst(job.file) }))
     .filter(job => job.mtime >= since);
   lastRun.workers = 0;
-  const pool = workerPool(list, roots);
+  const pool = workerPool(list, roots, faults?.worker);
   let results;
   let build;
   let others = {};
@@ -1464,6 +1508,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     const turns = [];
     let automated = 0;
     let failed = 0;
+    const failedBy = { claude: 0, codex: 0 };
     const seen = new Set(); // resumed Claude Code sessions copy old rows into a new file
     const openTurns = new Map(); // prompt id -> its turn, so a resumed copy can add new replies to it
     // A continued Codex thread carries no AGENTS.md message; it inherits it from its own thread's other files or its base thread.
@@ -1496,7 +1541,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     jobs.forEach((job, index) => {
       const result = results[index];
       if (result.automated) { automated++; return; }
-      if (result.failed) { failed++; return; }
+      if (result.failed) { failed++; failedBy[job.host]++; return; }
       if (result.subagent || result.agentChat || result.deferred) return;
       // One session per chat: prompts in one chat are not independent, so the range resamples whole sessions. A Codex
       // chat is a thread with its continuations and forks; a resumed Claude Code file joins the chat it resumes.
@@ -1517,9 +1562,9 @@ export async function collect({ home = homedir(), env = process.env, days, now =
       unique.add(key);
       kept.push(turn);
     }
-    return { turns: kept, automated, failed };
+    return { turns: kept, automated, failed, failedBy };
   }
-  const { turns: kept, automated, failed } = build();
+  const { turns: kept, automated, failed, failedBy } = build();
   // Other agents whose history this cannot read yet, named so the result does not look complete.
   const unsupported = [
     ['OpenCode', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode')],
@@ -1539,15 +1584,16 @@ export async function collect({ home = homedir(), env = process.env, days, now =
 
   // The other agents' chats, replayed after Claude Code and Codex.
   const otherTurns = [];
-  const notSplit = [], unreadable = [], late = [], sqliteMissing = [];
+  const notSplit = [], problems = [], late = [], sqliteMissing = [];
+  const skipped = [['Claude Code', failedBy.claude, 'file'], ['Codex', failedBy.codex, 'file']];
   let otherAutomated = 0, otherFailed = 0;
   const present = ['OpenCode', 'Copilot', 'Cursor', 'Grok', 'Antigravity', 'Cline', 'Kiro', 'Gemini CLI'];
   if (othersLate) for (const name of present) if (!others[name] && unsupported.includes(name)) late.push(name); // only agents with a store
   for (const [name, result] of Object.entries(others)) {
     if (result.found && !read.includes(name)) read.push(name);
-    if (result.unreadable) unreadable.push(name);
+    if (result.problem) problems.push([name, result.problem]);
     if (result.sqliteMissing && !result.found) sqliteMissing.push(name);
-    if (result.failed) otherFailed++;
+    if (result.skipped) { otherFailed += result.skipped; skipped.push([name, result.skipped, 'chat']); }
     let split = !result.notSplit;
     for (const chat of result.chats) {
       if (chat.automated) { otherAutomated++; continue; }
@@ -1565,11 +1611,17 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     if (!firstSession.has(key)) firstSession.set(key, turn.session);
     return firstSession.get(key) === turn.session;
   });
-  const notRead = unsupported.filter(name => !read.includes(name) && !sqliteMissing.includes(name) && !unreadable.includes(name) && !late.includes(name));
+  const notRead = unsupported.filter(name => !read.includes(name) && !sqliteMissing.includes(name) && !problems.some(([agent]) => agent === name) && !late.includes(name));
   const all = [...kept, ...uniqueOthers.map(({ text, sig, ...turn }) => turn)];
   const hidden = kept.filter(turn => turn.on === null).length;
-  return { turns: all.filter(turn => turn.on !== null), read, unsupported: notRead, notSplit, sqliteMissing, unreadable, late, hidden, days,
-    automated: automated + otherAutomated, failed: failed + otherFailed, zstSkipped };
+  // A prompt without a time, or more than a day after now (a clock that was wrong), cannot be placed in the baseline
+  // window, so it is left out and counted.
+  const latest = now + DAY;
+  const timed = turn => Number.isFinite(turn.at) && turn.at <= latest;
+  const counted = all.filter(turn => turn.on !== null);
+  return { turns: counted.filter(timed), read, unsupported: notRead, notSplit, sqliteMissing, problems, late, hidden, days,
+    automated: automated + otherAutomated, failed: failed + otherFailed, skipped: skipped.filter(([, count]) => count), badTimes: counted.filter(turn => !timed(turn)).length,
+    receiptDamaged: !!windows.damaged, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -1743,7 +1795,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported, notSplit = [], sqliteMissing = [], unreadable = [], late = [], hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported, notSplit = [], sqliteMissing = [], problems = [], late = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const dash = unicode ? '–' : '-';
@@ -1819,12 +1871,16 @@ export function render({ read, unsupported, notSplit = [], sqliteMissing = [], u
 
   const notCounted = [];
   if (hidden) notCounted.push(`${bold(number(hidden))} ${hidden === 1 ? 'prompt' : 'prompts'} with SimplySay in CLAUDE.md`);
-  if (failed) notCounted.push(`${bold(number(failed))} unreadable ${failed === 1 ? 'file' : 'files'}`);
+  if (badTimes) notCounted.push(`${bold(number(badTimes))} ${badTimes === 1 ? 'prompt' : 'prompts'} with a missing or future time`);
   if (notCounted.length) details.push(`Not counted: ${list(notCounted)}`);
+  // What could not be read, by agent: "Skipped, damaged or unreadable: 2 Claude Code files and 1 Cline chat".
+  const parts2 = skipped ? skipped.map(([agent, count, unit]) => `${bold(number(count))} ${agent} ${unit}${count === 1 ? '' : 's'}`) : failed ? [`${bold(number(failed))} ${failed === 1 ? 'file' : 'files'}`] : [];
+  if (parts2.length) details.push(`Skipped, damaged or unreadable: ${list(parts2)}`);
   if (notSplit.length) details.push(`Not split: ${notSplit.join(', ')}`);
   if (unsupported.length) details.push(`No data yet: ${unsupported.join(', ')}`);
   if (sqliteMissing.length) details.push(`${sqliteMissing.join(' and ')} chats not read: needs Node 22.13 or later`);
-  if (unreadable.length) details.push(`${list(unreadable)} chats not read: database locked or unreadable`);
+  for (const reason of [...new Set(problems.map(([, why]) => why))]) details.push(`${list(problems.filter(([, why]) => why === reason).map(([agent]) => agent))} chats not read: ${reason}`);
+  if (receiptDamaged) details.push('Setup record damaged: install times not used');
   if (late.length) details.push(`${list(late)} chats not read: took too long`);
   if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later');
 
@@ -1846,16 +1902,26 @@ export function render({ read, unsupported, notSplit = [], sqliteMissing = [], u
 export async function main(args = process.argv.slice(2)) {
   let days;
   let format = 'text';
-  const usage = 'Usage: stats [--days <number>] [--format text|md]';
-  for (let i = 0; i < args.length; i += 2) {
-    if (args[i] === '--days' && Number(args[i + 1]) > 0) days = Number(args[i + 1]);
-    else if (args[i] === '--format' && ['text', 'md'].includes(args[i + 1])) format = args[i + 1];
-    else throw new Error(usage);
+  const usage = 'Usage: stats [--days <number>] [--format text|md] [--debug]';
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--debug') process.env.SIMPLYSAY_STATS_DEBUG = '1'; // worker threads share it
+    else if (args[i] === '--days' && Number(args[i + 1]) > 0) days = Number(args[++i]);
+    else if (args[i] === '--format' && ['text', 'md'].includes(args[i + 1])) format = args[++i];
+    else throw Object.assign(new Error(usage), { usage: true });
   }
   const found = await collect({ days });
   return render(found, summarize(found.turns), { format });
 }
 
+// The person sees one short line for a failure; the cause and stack go to stderr only with --debug.
+const fail = error => {
+  if (process.env.SIMPLYSAY_STATS_DEBUG === '1') process.stderr.write(`simplysay-stats: ${error?.stack ?? error}\n`);
+  if (error?.usage) console.error(error.message);
+  else console.log('The chat history could not be read. Run the command again with --debug for details.');
+  process.exitCode = error?.usage ? 2 : 1;
+};
 if (isMainThread && process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  main().then(text => console.log(text), error => { console.error(error.message); process.exitCode = 1; });
+  process.on('uncaughtException', error => { fail(error); process.exit(); });
+  process.on('unhandledRejection', error => { fail(error); process.exit(); });
+  main().then(text => console.log(text), fail);
 }
