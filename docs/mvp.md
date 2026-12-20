@@ -80,6 +80,20 @@ Both hold on Opus and Sonnet, but both lose 4 to 7 points on Sol with both judge
 
 `/shorter` `sC` on Sol (2 runs, 7 tasks): 10 words against 13 for `sv8`, but 38% practical facts against 46% (Flash judge: 32% against 39%). It fails, so `sv8` stays.
 
+## Round 3: the Claude-safe cuts on Sol and DeepSeek
+
+The cuts that held on Claude in round 1, tested one at a time again on `held6`, now with 2 runs on GPT-6.2 Sol and DeepSeek V4.1 Flash (Opus and Sonnet reuse their 2 round-1 runs). Practical facts, Opus judge (Flash judge in brackets), and reply words:
+
+| Arm | Words saved | Opus | Sonnet | Sol | DeepSeek Flash | Verdict |
+| --- | ---: | --- | --- | --- | --- | --- |
+| `n6s` | 0 | 119 w, 93.9 (93.4) | 102 w, 78.3 (75.9) | 48 w, 69.3 (70.3) | 76 w, 86.3 (87.3) | control |
+| `x2` tighter "work silently" | 19 | 113 w, 93.9 (92.5) | 92 w, 71.7 (72.2) | 48 w, 64.2 (68.9) | 72 w, 80.7 (79.7) | fails (Sonnet, Sol and Flash -4 to -8) |
+| `x3` no closing check | 16 | 123 w, 94.8 (93.9) | 90 w, 75.5 (73.6) | 49 w, 68.9 (67.5) | 69 w, 82.1 (77.8) | fails (Flash -4 to -10) |
+| `x5` merged risk lines | 15 | 114 w, 94.3 (91.0) | 101 w, 78.3 (76.9) | 49 w, 67.9 (68.9) | 80 w, 86.3 (85.4) | nearly holds; Sol wrong claims 0.44 vs 0.25 (Opus judge) |
+| `x7` short STE line | 15 | 124 w, 95.8 (93.4) | 104 w, 82.5 (80.2) | 48 w, 68.4 (69.8) | 81 w, 85.4 (82.5) | fails (Flash wrong claims 0.63 vs 0.19, replies 7% longer) |
+
+Only `x5` came close, and it saves 15 words (5%) with slightly more wrong claims on Sol. That gain is too small for another confirm run, so Phase 2 stopped.
+
 ## Result: no cut shipped
 
 | Skill | Before | After | About tokens |
@@ -87,7 +101,7 @@ Both hold on Opus and Sonnet, but both lose 4 to 7 points on Sol with both judge
 | SimplySay | `n6s`, 294 words, 1,614 characters | unchanged | 400 |
 | `/shorter` | `sv8`, 438 words, 2,347 characters | unchanged | 590 |
 
-Phase 2 stopped here, as planned. The best combined cut (`y2`, 17% fewer words) held on the Claude models but not on Sol.
+Phase 2 stopped after round 3. Cuts that held on the Claude models lost facts or added wrong claims on Sol or DeepSeek, and the one near-hold saved only 5%.
 
 Lessons:
 - The keep test needs both halves. "Keep a fact if, without it, they would act differently" works only together with "Cut it if they would act the same". Without the second half, Sonnet and Haiku lost 12 to 19 points.
@@ -95,4 +109,4 @@ Lessons:
 - The "because" reasons in `/shorter` keep Sonnet from making wrong claims.
 - Test cuts on Sol from the first round. Sol responds to small wording changes that the Claude models ignore.
 
-Open idea: find which of `x3`, `x5` and `x7` costs Sol facts, with a Sol-only round on `held6`, then re-confirm the rest. Expected saving: about 30 to 50 words.
+Open idea: none worth a run now. A new skill text should be tested on Sol and DeepSeek from its first round.
