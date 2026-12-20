@@ -1887,7 +1887,7 @@ export function timeComparison(minutes) {
   if (minutes < 2 * t.episode) return 'Enough time to take a power nap.';
   if (minutes < t.movie) return `Enough time to watch ${Math.floor(minutes / t.episode)} episodes of a show.`;
   if (minutes < t.night) return `Enough time to watch ${many(Math.floor(minutes / t.movie), 'a movie', 'movies')}.`;
-  if (minutes < t.moon) return `Enough time for ${many(Math.floor(minutes / t.night), 'a full night', 'full nights')} of sleep.`;
+  if (minutes < t.moon) { const nights = Math.floor(minutes / t.night); return nights === 1 ? "Enough time for a full night's sleep." : `Enough time for ${nights} full nights of sleep.`; }
   const trips = Math.floor(minutes / t.moonAndBack);
   if (trips < 1) return 'Enough time to fly to the Moon, like Apollo 11.';
   return `Enough time to fly to the Moon and back${trips > 1 ? ` ${trips} times` : ''}, like Apollo 11.`;

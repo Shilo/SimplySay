@@ -1914,14 +1914,14 @@ test('Time saved: the comparison at every step and on each side of every boundar
     [88, 'Enough time to watch 4 episodes of a show.'], [104.99, 'Enough time to watch 4 episodes of a show.'],
     [105, 'Enough time to watch a movie.'], [209.99, 'Enough time to watch a movie.'],
     [210, 'Enough time to watch 2 movies.'], [315, 'Enough time to watch 3 movies.'], [420, 'Enough time to watch 4 movies.'], [479.99, 'Enough time to watch 4 movies.'],
-    [480, 'Enough time for a full night of sleep.'], [959.99, 'Enough time for a full night of sleep.'],
+    [480, "Enough time for a full night's sleep."], [959.99, "Enough time for a full night's sleep."],
     [960, 'Enough time for 2 full nights of sleep.'], [5760, 'Enough time for 12 full nights of sleep.'], [6164.99, 'Enough time for 12 full nights of sleep.'],
     [6165, 'Enough time to fly to the Moon, like Apollo 11.'], [11717.99, 'Enough time to fly to the Moon, like Apollo 11.'],
     [11718, 'Enough time to fly to the Moon and back, like Apollo 11.'], [23435.99, 'Enough time to fly to the Moon and back, like Apollo 11.'],
     [23436, 'Enough time to fly to the Moon and back 2 times, like Apollo 11.'], [0, null], [NaN, null], [-5, null],
   ];
   for (const [minutes, line] of steps) assert.equal(timeComparison(minutes), line, String(minutes));
-  for (let n = 1; n <= 12; n++) assert.equal(timeComparison(n * 480), n === 1 ? 'Enough time for a full night of sleep.' : `Enough time for ${n} full nights of sleep.`);
+  for (let n = 1; n <= 12; n++) assert.equal(timeComparison(n * 480), n === 1 ? "Enough time for a full night's sleep." : `Enough time for ${n} full nights of sleep.`);
   // Apollo 11 (NASA): launch 16 Jul 1969 13:32 UTC, landing 20 Jul 20:17 UTC, splashdown 24 Jul 16:50 UTC.
   assert.equal(TIME_SCALE.moon, (Date.UTC(1969, 6, 20, 20, 17) - Date.UTC(1969, 6, 16, 13, 32)) / 60e3);
   assert.equal(TIME_SCALE.moonAndBack, (Date.UTC(1969, 6, 24, 16, 50) - Date.UTC(1969, 6, 16, 13, 32)) / 60e3);

@@ -224,7 +224,7 @@ The second line of "Time saved" says what the time is enough for. It uses the un
 | 20 to under 44 | "Enough time to take a power nap." | 20 min: Mayo Clinic, "Napping: Do's and don'ts for healthy adults" (10 to 20 minutes) |
 | 44 to under 105 | "Enough time to watch N episodes of a show." (2 to 4) | 22 min: a half-hour sitcom episode without ads; N = floor(minutes ÷ 22) |
 | 105 to under 480 | "Enough time to watch a movie." or "… N movies." (1 to 4) | 105 min: the 2024 worldwide mean film length, 103.6 minutes (Stephen Follows, stephenfollows.com), rounded up |
-| 480 to under 6,165 | "Enough time for a full night of sleep." or "… N full nights of sleep." (1 to 12) | 480 min: 8 hours, inside the 7 to 9 hours the AASM and the National Sleep Foundation recommend for adults |
+| 480 to under 6,165 | "Enough time for a full night's sleep." or "Enough time for N full nights of sleep." (1 to 12) | 480 min: 8 hours, the middle of the 7 to 9 hours the National Sleep Foundation recommends for adults (the AASM says 7 or more) |
 | 6,165 to under 11,718 | "Enough time to fly to the Moon, like Apollo 11." | 6,165 min: Apollo 11 launch (16 July 1969, 13:32 UTC) to landing (20 July, 20:17 UTC), NASA SP-4029 |
 | 11,718 and more | "Enough time to fly to the Moon and back, like Apollo 11.", or "… and back N times, …" for 2 or more | 11,718 min: launch to splashdown (24 July 1969, 16:50 UTC), 195 h 18 min, NASA SP-4029 and SP-4012 |
 
