@@ -249,7 +249,8 @@ const ownFiles = {
 };
 const shorterAt = root => [...['LICENSE', 'SKILL.md', 'agents/openai.yaml'].map(file => `${root}/shorter/${file}`),
   ...['LICENSE', 'SKILL.md', 'agents/openai.yaml', 'stats.mjs'].map(file => `${root}/simplysay-stats/${file}`)];
-const skillRoots = { shared: '.agents/skills', cursor: '.cursor/skills', kiro: '.kiro/skills', amp: '.config/agents/skills' };
+const skillRoots = { shared: '.agents/skills', cline: '.cline/skills' };
+const receiptFile = '.config/simplysay/setup.json';
 const sharedFiles = { codex: '.codex/AGENTS.md', gemini: '.gemini/GEMINI.md', amp: '.config/amp/AGENTS.md' };
 const fileHosts = [...Object.keys(ownFiles), ...Object.keys(sharedFiles)];
 const resign = text => {
@@ -270,7 +271,7 @@ test('setup without names handles only the hosts it finds and lists where to pas
   assert.match(found.stdout, /^codex: done$/m);
   assert.match(found.stdout, /^antigravity: done$/m);
   assert.match(found.stdout, /^grok: skipped/m);
-  assert.deepEqual(box.files(), [...shorterAt(skillRoots.shared), '.codex/AGENTS.md', '.gemini/GEMINI.md']);
+  assert.deepEqual(box.files(), [...shorterAt(skillRoots.shared), '.codex/AGENTS.md', receiptFile, '.gemini/GEMINI.md']);
   // Without its command line program, Claude Code needs the user to add the plugin.
   mkdirSync(box.path('.claude'));
   assert.match(box.run('setup').stdout, /^claude: needs an action.*\/plugin install simplysay --marketplace Shilo\/SimplySay/m);
@@ -285,7 +286,7 @@ test('setup without names handles only the hosts it finds and lists where to pas
 test('setup, repeated setup, update and removal work for every file route', async t => {
   const box = isolatedHome(t);
   assert.equal(box.run('setup', ...fileHosts).status, 0);
-  const expected = [...Object.values(ownFiles).flat(), ...Object.values(sharedFiles), ...Object.values(skillRoots).flatMap(shorterAt)].sort();
+  const expected = [...Object.values(ownFiles).flat(), ...Object.values(sharedFiles), ...Object.values(skillRoots).flatMap(shorterAt), receiptFile].sort();
   assert.deepEqual(box.files(), expected);
   const fresh = expected.map(file => box.read(file));
   const again = box.run('setup', ...fileHosts);
@@ -317,7 +318,8 @@ test('setup, repeated setup, update and removal work for every file route', asyn
   assert.deepEqual(expected.map(file => box.read(file)), fresh);
   assert.equal(box.run('remove', ...fileHosts).status, 0);
   assert.deepEqual(box.files(), []);
-  assert.equal(existsSync(box.path('.cursor', 'plugins', 'local', 'simplysay')), false);
+  // Setup listed every folder it made, so remove leaves no empty folders behind.
+  assert.deepEqual(readdirSync(box.home), []);
   assert.match(box.run('remove', 'grok').stdout, /nothing to remove/);
 });
 
@@ -329,7 +331,7 @@ test('/shorter copies are signed, upgrade, skip edited or foreign copies, and re
   box.write('# Another skill\n', '.agents/skills/other/SKILL.md');
   box.write('mine\n', '.claude/skills/shorter/SKILL.md');
   box.write('mine\n', '.config/opencode/command/shorter.md');
-  assert.equal(box.run('setup', 'codex', 'cursor').status, 0);
+  assert.equal(box.run('setup', 'codex', 'cline').status, 0);
   const [license, skillFile, yaml] = shorterAt(skillRoots.shared);
   assert.ok(box.read(skillFile).startsWith(shorter));
   assert.match(box.read(skillFile), /\n<!-- simplysay:[a-f0-9]{64} -->\n$/);
@@ -345,7 +347,7 @@ test('/shorter copies are signed, upgrade, skip edited or foreign copies, and re
   assert.match(ran.stdout, /No chat history found/);
   // Setup never writes Claude Code's skills folder; the plugin carries the skill there.
   assert.equal(box.read('.claude/skills/shorter/SKILL.md'), 'mine\n');
-  const status = box.run('status', 'codex', 'cursor');
+  const status = box.run('status', 'codex', 'cline');
   assert.match(status.stdout, /Skills \/shorter and \/simplysay-stats in .*\.agents.skills .*: ready/);
   assert.match(status.stdout, /Other "shorter" copies.*\.claude.skills.shorter.*opencode.command.shorter\.md/);
   // An older signed version, and a signed file it no longer ships, are replaced.
@@ -358,15 +360,15 @@ test('/shorter copies are signed, upgrade, skip edited or foreign copies, and re
   // An edited copy stops only that folder. The other folder still updates and removes.
   const edited = box.read(skillFile) + 'My note\n';
   box.write(edited, skillFile);
-  const blocked = box.run('setup', 'codex', 'cursor');
+  const blocked = box.run('setup', 'codex', 'cline');
   assert.equal(blocked.status, 1);
   assert.match(blocked.stdout, /\.agents.skills .*skipped\. .*SKILL\.md was not written by SimplySay, or was edited/);
-  assert.match(blocked.stdout, /\.cursor.skills .*: already up to date/);
+  assert.match(blocked.stdout, /\.cline.skills .*: already up to date/);
   assert.match(box.run('status', 'codex').stdout, /needs an action\. .*was edited/);
   const removed = box.run('remove');
   assert.equal(removed.status, 1);
   assert.equal(box.read(skillFile), edited);
-  assert.equal(existsSync(box.path('.cursor/skills')), false);
+  assert.equal(existsSync(box.path('.cline')), false);
   // After the person deletes the edited file, remove takes the rest and the empty folders.
   unlinkSync(box.path(skillFile));
   assert.equal(box.run('remove').status, 0);
@@ -380,6 +382,77 @@ test('/shorter copies are signed, upgrade, skip edited or foreign copies, and re
   assert.equal(other.read('.agents/skills/shorter/SKILL.md'), '# My shorter\n');
 });
 
+test('remove takes only what the receipt lists and leaves folders and files the person had', t => {
+  const box = isolatedHome(t);
+  mkdirSync(box.path('.agents'));
+  mkdirSync(box.path('.codex'));
+  assert.equal(box.run('setup', 'codex').status, 0);
+  assert.ok(existsSync(box.path(receiptFile)));
+  assert.equal(box.run('remove').status, 0);
+  assert.deepEqual(box.files(), []);
+  assert.deepEqual(readdirSync(box.home).sort(), ['.agents', '.codex']);
+  assert.deepEqual(readdirSync(box.path('.agents')), []);
+  // A LICENSE with the same bytes, in a folder setup did not write, belongs to the person.
+  const license = readFileSync(join(stage, 'skills', 'shorter', 'LICENSE'));
+  box.write(license, '.agents/skills/shorter/LICENSE');
+  const setup = box.run('setup', 'codex');
+  assert.equal(setup.status, 1);
+  assert.match(setup.stdout, /LICENSE was not written by SimplySay/);
+  box.run('remove');
+  assert.deepEqual(box.files(), ['.agents/skills/shorter/LICENSE']);
+  assert.deepEqual(readFileSync(box.path('.agents/skills/shorter/LICENSE')), license);
+  // A receipt that is not valid JSON stops setup before it changes anything.
+  box.write('{', receiptFile);
+  const broken = box.run('setup', 'codex');
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /setup\.json is not valid JSON/);
+  assert.equal(existsSync(box.path('.codex', 'AGENTS.md')), false);
+});
+
+test('the shared skills folder stays until the last host that uses it is removed', t => {
+  const box = isolatedHome(t);
+  assert.equal(box.run('setup', 'codex', 'copilot').status, 0);
+  const kept = box.run('remove', 'codex');
+  assert.equal(kept.status, 0);
+  assert.match(kept.stdout, /\.agents.skills .*: kept, because these hosts still use it: copilot\./);
+  assert.ok(existsSync(box.path('.agents/skills/shorter/SKILL.md')));
+  assert.equal(existsSync(box.path('.codex', 'AGENTS.md')), false);
+  assert.equal(box.run('remove', 'copilot').status, 0);
+  assert.deepEqual(readdirSync(box.home), []);
+});
+
+test('setup refuses to write through a link or junction', t => {
+  const box = isolatedHome(t);
+  mkdirSync(box.path('real'));
+  mkdirSync(box.path('.codex'));
+  try {
+    symlinkSync(box.path('real'), box.path('.agents'), process.platform === 'win32' ? 'junction' : 'dir');
+  } catch (error) {
+    if (error.code !== 'EPERM') throw error;
+    t.diagnostic('Symlink creation unavailable');
+    return;
+  }
+  const setup = box.run('setup', 'codex');
+  assert.equal(setup.status, 1);
+  assert.match(setup.stdout, /\.agents is a link or junction/);
+  assert.deepEqual(readdirSync(box.path('real')), []);
+  assert.equal(box.run('remove').status, 0);
+  unlinkSync(box.path('.agents'));
+  assert.deepEqual(readdirSync(box.home).sort(), ['.codex', 'real']);
+});
+
+test('a remove that stopped halfway shows in status and finishes when run again', t => {
+  const box = isolatedHome(t);
+  assert.equal(box.run('setup', 'codex').status, 0);
+  // Remove deletes SKILL.md first. If Windows then stops it, the LICENSE stays without its SKILL.md.
+  unlinkSync(box.path('.agents/skills/shorter/SKILL.md'));
+  const status = box.run('status', 'codex');
+  assert.equal(status.status, 1);
+  assert.match(status.stdout, /shorter is incomplete, maybe from a setup or remove that stopped/);
+  assert.equal(box.run('remove').status, 0);
+  assert.deepEqual(readdirSync(box.home), []);
+});
+
 test('host setup keeps existing user text byte for byte', t => {
   const box = isolatedHome(t);
   const original = '﻿# 世界\r\nKeep me, no final newline';
@@ -391,7 +464,7 @@ test('host setup keeps existing user text byte for byte', t => {
   // Gemini CLI and Antigravity share one file and must not get two copies.
   assert.match(box.run('setup', 'antigravity').stdout, /already up to date/);
   assert.equal(box.read('.gemini/GEMINI.md').match(/simplysay:begin/g).length, 1);
-  box.run('remove', ...fileHosts);
+  box.run('remove', ...fileHosts, 'antigravity');
   assert.deepEqual(box.files(), before);
   for (const file of Object.values(sharedFiles)) assert.equal(box.read(file), original);
 });
@@ -606,8 +679,9 @@ test('setup respects custom configuration folders', t => {
   assert.equal(box.run('setup', 'codex', 'gemini', 'grok', 'opencode', 'copilot', 'cline').status, 0);
   assert.deepEqual(box.files(), [
     ...shorterAt(skillRoots.shared), 'custom/cline/rules/simplysay.md', 'custom/codex/AGENTS.md', 'custom/copilot/instructions/simplysay.instructions.md',
-    'custom/gemini/.gemini/GEMINI.md', 'custom/grok/rules/simplysay.md', 'custom/xdg/opencode/plugins/simplysay.js',
-  ]);
+    ...shorterAt('custom/cline/skills'), 'custom/gemini/.gemini/GEMINI.md', 'custom/grok/rules/simplysay.md',
+    'custom/xdg/opencode/plugins/simplysay.js', 'custom/xdg/simplysay/setup.json',
+  ].sort());
   box.run('remove');
   assert.deepEqual(box.files(), []);
 });
@@ -647,18 +721,25 @@ test('Claude Code setup and removal use only its plugin commands', t => {
   assert.match(box.run('setup', 'claude').stdout, /^claude: done$/m);
   assert.deepEqual(calls(), ['plugin marketplace list --json', 'plugin marketplace update simplysay',
     'plugin install simplysay@simplysay --scope user', 'plugin update simplysay@simplysay --scope user']);
+  // The person added this marketplace before setup, so remove leaves it.
+  fake(official);
+  assert.match(box.run('remove', 'claude').stdout, /^claude: needs an action\. You added the SimplySay plugin yourself/m);
+  assert.deepEqual(calls(), ['plugin marketplace list --json']);
+  // A marketplace that setup added is removed.
+  fake('[]');
+  box.run('setup', 'claude');
   fake(official);
   assert.match(box.run('remove', 'claude').stdout, /^claude: done$/m);
   assert.equal(calls()[1], 'plugin marketplace remove simplysay --scope user');
+  assert.equal(existsSync(box.path(receiptFile)), false);
   // Forward slashes keep the path valid in JSON and in both shells.
   const listed = fields => `[{"id":"simplysay@simplysay","version":"1.2.3","installPath":"${box.path('plugin').replaceAll('\\', '/')}",${fields}}]`;
   const enabled = listed('"scope":"user","enabled":true');
   fake(enabled);
-  assert.match(box.run('status', 'claude').stdout, /needs an action.*cannot load its text/);
-  box.write(readFileSync(tool), 'plugin', 'simplysay.mjs');
+  // Status reads the plugin files and never runs them.
+  assert.match(box.run('status', 'claude').stdout, /needs an action.*is missing files/);
+  box.write('throw new Error("ran")\n', 'plugin', 'simplysay.mjs');
   box.write('---\nname: simplysay\n---\nOld\n', 'plugin', 'skills', 'simplysay', 'SKILL.md');
-  assert.match(box.run('status', 'claude').stdout, /needs an action.*cannot load its text/);
-  box.write(readFileSync(join(stage, 'LICENSE')), 'plugin', 'skills', 'simplysay', 'LICENSE');
   assert.match(box.run('status', 'claude').stdout, /needs an action.*different version/);
   box.write(readFileSync(join(stage, 'skills', 'simplysay', 'SKILL.md')), 'plugin', 'skills', 'simplysay', 'SKILL.md');
   for (const [list, pattern, code] of [

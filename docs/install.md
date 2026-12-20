@@ -105,24 +105,24 @@ npx -y github:Shilo/SimplySay setup
 npx -y github:Shilo/SimplySay remove
 ```
 
-Without names, `remove` checks every supported local route. It removes intact SimplySay blocks and files, the skill copies below and the empty folders setup made, and keeps other instructions. If you edited the text between the markers, it first saves the whole file next to the original as `.simplysay-backup`, then removes the block. If a marker is missing or repeated, it changes nothing and names the file and line to fix. Empty folders and backups can remain. Gemini CLI and Antigravity share one file when Gemini uses its default home, so removing that block affects both. Delete pasted text yourself. If you used the Gemini extension, use `gemini extensions update simplysay` or `gemini extensions uninstall simplysay`.
+Setup keeps a list of the files and folders it made in `~/.config/simplysay/setup.json`. Without names, `remove` checks every supported local route. It removes intact SimplySay blocks, and only the files and folders on that list, so folders you had before setup stay. When nothing is left, it deletes the list too. If you edited the text between the markers, it first saves the whole file next to the original as `.simplysay-backup`, then removes the block. The backup stays. If a marker is missing or repeated, it changes nothing and names the file and line to fix. If `remove` stops halfway, for example because Windows locked a file, `status` names the half-removed copy. Run `remove` again to finish. `remove` takes away the Claude Code plugin only if setup added it. If you added it yourself, `remove` tells you the command to run. Gemini CLI and Antigravity share one file when Gemini uses its default home, so removing that block affects both. Delete pasted text yourself. If you used the Gemini extension, use `gemini extensions update simplysay` or `gemini extensions uninstall simplysay`.
 
 ### The on-demand skills: `/shorter` and `/simplysay-stats`
 
-Setup also installs the two on-demand skills. Claude Code gets them from its plugin. Every other agent gets a copy in a skills folder it reads:
+Setup also installs the two on-demand skills. Claude Code gets them from its plugin. Every other agent gets one shared copy:
 
 | Folder | Read by |
 | --- | --- |
-| `~/.agents/skills` | Codex, Gemini CLI, Copilot, OpenCode, Devin |
-| `~/.cursor/skills` | Cursor |
-| `~/.kiro/skills` | Kiro |
-| `~/.config/agents/skills` | Amp |
+| `~/.agents/skills` | Codex, Gemini CLI, Copilot, OpenCode, Devin, Cursor, Kiro, Amp, Antigravity, Grok |
+| `~/.cline/skills` | Cline |
 
-- **How to call them:** type `/shorter` or `/simplysay-stats`. In Codex, type `$shorter` or `$simplysay-stats`. Each copy has `agents/openai.yaml`, so Codex runs them only when you type them.
-- **Same text everywhere:** `/shorter` has no focus line, so it needs no `$ARGUMENTS`. The agent reads the words you type after it ([test](shorter.md#one-text-for-every-agent-no-focus-line)). The `/simplysay-stats` copy asks the agent to run its own `stats.mjs` by full path. Your agent asks before it runs. The script only reads local chat history.
-- **Safety:** each file setup writes ends with a signature, so a later setup or `remove` can tell its own files from yours. If a folder holds a skill with the same name that setup did not write, or a copy you edited, setup and `remove` leave that folder alone, name it and carry on.
-- **Duplicates:** `status` lists same-name skills in other folders, such as `~/.claude/skills` or an OpenCode command file. Your agent may show both. Delete the copy you don't want.
-- **Not yet covered:** Antigravity, Grok and Cline. Their skills folders are not tested. To add the skills by hand, copy `skills/shorter` and `skills/simplysay-stats` from this repository into that agent's skills folder. For stats, change the command in the copied `SKILL.md` to `node "<that folder>/stats.mjs" --format md`.
+The shared copy stays until you remove the last agent that uses it. For example, `remove codex` keeps it while Copilot still uses it.
+
+- **How to call them:** type `/shorter` or `/simplysay-stats`. In Codex, type `$shorter` or `$simplysay-stats`. In Gemini CLI, ask for the skill by name, for example "use the shorter skill". Each copy tells the agent to run it only when you ask.
+- **Same text everywhere:** `/shorter` has no focus line, so it needs no `$ARGUMENTS`. The agent reads the words you type after it ([test](shorter.md#one-text-for-every-agent-no-focus-line)). The `/simplysay-stats` copy asks the agent to run its own `stats.mjs` by full path. Your agent may ask before it runs. The script reads only Claude Code and Codex chat history on this computer, so it shows nothing for other agents.
+- **Safety:** each file setup writes ends with a signature, so a later setup or `remove` can tell its own files from yours. If a folder holds a skill with the same name that setup did not write, or a copy you edited, setup and `remove` leave that folder alone, name it and carry on. Setup does not write through a link or junction.
+- **Duplicates:** `status` lists same-name skills in other folders, such as `~/.claude/skills`, `~/.cursor/skills` or an OpenCode command file. Your agent may show both. Delete the copy you don't want. Version 0.2.3 also wrote `~/.cursor/skills`, `~/.kiro/skills` and `~/.config/agents/skills`. `remove` takes those old copies away.
+- **Not yet tested:** Antigravity, Grok and Cline load their copy, but no test has called the skills there yet. Kiro reads `~/.agents/skills` from version 3.7.1, so update an older Kiro. The Cursor command line program has a [known bug](https://forum.cursor.com/t/skills-in-agents-skills-are-not-loaded-by-the-cli/155358): its `/` menu does not list skills in `~/.agents/skills`. There, ask for the skill by name, for example "use the shorter skill". The Cursor app lists them.
 
 ## Install an Agent Skill
 
