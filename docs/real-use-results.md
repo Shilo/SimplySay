@@ -6,6 +6,20 @@ December 19, 2026 · [Invented test cases, replies and grades](../tests/realuse/
 
 **One person used SimplySay `i1` for two days of daily work in T3 Code. It made replies shorter and plainer on every agent. But on new tool-heavy test tasks it left out 10 to 17 of every 100 needed facts. A rewrite, `j1`, now replaces it: on 10 brand-new tasks, replies are 39% shorter than with no skill and clearer, and they leave out about 2 more facts in 100 than no skill. GPT-6.2 Sol and Claude Haiku still leave out 5 to 9 more.**
 
+## How we counted
+
+<!-- stats-badge:begin -->
+Updated December 20, 2026. Matched prompts with SimplySay span December 12, 2026 to December 20, 2026. Agents counted: Claude Code, Codex.
+
+519 prompts with SimplySay and 4,474 without it. 61% reading time (50–83% estimated range). About 2 hours 50 minutes saved. 42,600 fewer words.
+<!-- stats-badge:end -->
+
+The badge compares the maintainer’s chats with and without SimplySay. Stats matches prompts by agent, model and kind of work. The period covers matched prompts with SimplySay. Codex recorded an early copy of the SimplySay instructions on December 12, 2026, before the December 17 installation in the study below.
+
+The bar shows estimated reading time with SimplySay. A full bar is 100% of the time without it. Stats converts the difference in words at 238 words per minute and assumes every word is read. From 24 reading hours, the badge shows whole days and hours. The image description and the totals above keep the minutes from stats. Stats measures reply length per prompt. The randomized Claude trial and the tests below also look at facts kept and repeat questions.
+
+To refresh the badge, run `node tools/update-stats-badge.mjs` from the repository. The tool reads stats locally and updates the two SVGs, the README image description and the totals above. It keeps the previous badge if too few chats match, the scan stops early, or an agent in the estimate could not be read. The terminal lists any skipped records and notes about other agents. Review the changes before publishing. On clean `main`, `node tools/update-stats-badge.mjs --publish` shows the diff and asks before it commits and pushes. Only the displayed totals are published.
+
 ## Method
 
 1. **Logs.** Read-only scans of local Claude Code, Codex and OpenCode logs from December 3 to 19, 2026. SimplySay was installed on December 17 at 08:45 UTC. Turns from the SimplySay repository and from temporary test folders were left out.

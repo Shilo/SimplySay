@@ -14,8 +14,8 @@ export const canReadZstd = typeof zlib.createZstdDecompress === 'function' && ty
 // Brysbaert (2019): adults read English non-fiction silently at 238 words per minute on average. The time saved uses
 // that mean. The spread for slow and fast readers (175 to 300) is in docs/stats-command.md, "Reading rate".
 export const READING_RATE = 238;
-const MIN_WITH = 20; // matched prompts with SimplySay before a saving is shown
-const MIN_SESSIONS = 5; // ...in at least this many chats (sessions)
+export const MIN_WITH = 20; // matched prompts with SimplySay before a saving is shown
+export const MIN_SESSIONS = 5; // ...in at least this many chats (sessions)
 const MIN_GROUP_WITH = 5; // prompts with SimplySay a group (agent, model, kind of work) needs to count
 const MIN_WITHOUT = 10; // prompts without SimplySay a group needs to count
 const WINDOW_DAYS = 30; // baseline: the newest prompts without SimplySay, from this many days before the first with it
@@ -2039,7 +2039,7 @@ function needsOlder(turns, boundary, latest = Infinity) {
   }
   return [...groups.values()].some(g => g.on >= MIN_GROUP_WITH && g.off.length < BASE_TARGET);
 }
-function matchGroups(turns) {
+export function matchGroups(turns) {
   const groups = new Map();
   for (const turn of turns) {
     const key = [turn.client ?? turn.host, turn.model, workKind(turn.tools)].join('|');
@@ -2207,7 +2207,7 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 // A reading-time percent for display: whole numbers, but one decimal when rounding would hide a change ("99.6").
-const percentText = value => {
+export const percentText = value => {
   const whole = Math.round(value);
   if (whole !== 100 || value === 100) return String(whole);
   const tenth = Math.round(value * 10) / 10;

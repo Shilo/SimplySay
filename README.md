@@ -9,6 +9,13 @@
 
 **[Install](#install)** · [Use it](#use-it) · [How it compares](#how-it-compares) · [Setup guide](docs/install.md) · [Brand assets](docs/brand.md)
 
+<a href="docs/real-use-results.md#how-we-counted">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/shilo-stats-dark.svg">
+    <img src="docs/brand/shilo-stats-light.svg" width="380" alt="Shilo&apos;s SimplySay stats, Dec 20: 61% reading time (50–83% estimated), 2 hours 50 minutes saved, 42,600 fewer words.">
+  </picture>
+</a>
+
 In our tests, agents with SimplySay wrote **about half as many words** and kept **the facts you need to act**.
 
 ## Before and after
