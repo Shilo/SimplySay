@@ -6,13 +6,13 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
-The script prints a title with the main result, one bar and two short lists, "Reading time" and "Details", each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: the title and the list titles are bold, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**` and without the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout after checking it in T3 Code. An example with made-up numbers:
-
-**2 hours 20 minutes saved**
+The script prints one bar, a title with the main result under it, and two short lists, "Reading time" and "Details", each part separated by a blank line so every Markdown renderer keeps them apart. In Claude Code, the skill runs it with `--format md`: the title and the list titles are bold, and the bar sits in a code block with no language tag. In a terminal (`--format text`, the default), it prints the same lines without `**` and without the fences, wrapped at 72 characters. Markdown is not wrapped, because the reader wraps it. The owner approved this layout after checking it in T3 Code. An example with made-up numbers:
 
 ```
 [█████████           ] 46% reading time
 ```
+
+**2 hours 20 minutes saved**
 
 **Reading time**
 - Estimated: 40–55%
@@ -20,17 +20,17 @@ The script prints a title with the main result, one bar and two short lists, "Re
 - Codex: 37%
 
 **Details**
-- Prompts calculated: 240 with SimplySay + 2,600 before
+- Prompts calculated: 240 with SimplySay + 2,600 without SimplySay
 - No data yet: OpenCode
 
 What the lines mean:
 
-- The title is the main result, bold, with no bullet. It replaced a "SimplySay" title. It is the words saved read at 238 words per minute, the adult mean for English non-fiction (see "Reading rate"), as one number in full words: to the nearest minute below an hour ("45 minutes saved"), to the nearest 10 minutes above ("2 hours 20 minutes saved", "1 hour saved"). It assumes the person reads every word. With clearly more words, it is "20 minutes more reading". When the range crosses zero, it is "No clear change in reading time". When most words are in Chinese, Japanese, Thai or similar scripts, there is no time, and the title is the reading time ("46% reading time"). With too little data, it is "Not enough data yet", followed by the reason.
+- The title is the main result, bold, with no bullet, under the bar. It replaced a "SimplySay" title. It is the words saved read at 238 words per minute, the adult mean for English non-fiction (see "Reading rate"), as one number in full words: to the nearest minute below an hour ("45 minutes saved"), to the nearest 10 minutes above ("2 hours 20 minutes saved", "1 hour saved"). It assumes the person reads every word. With clearly more words, it is "20 minutes more reading". When the range crosses zero, it is "No clear change in reading time". When most words are in Chinese, Japanese, Thai or similar scripts, there is no time, and the title is the reading time ("46% reading time"). With too little data, there is no bar: the title "Not enough data yet" comes first, followed by the reason.
 - The bar is 20 cells in brackets, with the reading time to its right, inside the code block: "46% reading time". Its filled part is the reading time that remains: round(20 × remaining ÷ 100) cells of `█`, where remaining = 100 − the percent of words saved. The rest are spaces, which keep the width of a full cell in every monospace font. With more words than before, the bar is full. With no clear change, it still shows the point estimate. Without UTF-8, the fill is `#`.
 - With more words, the label keeps the true percent ("112% reading time"), or says "more reading time" when there were no words before. The percent comes from words per answer. "Words per answer" is all the words the agent wrote for one prompt, including its progress messages before the final reply and its code blocks. Tool output and subagents are not counted.
 - Every line in the two lists is "Label: value", with no final period.
 - "Reading time" uses the same measure as the title and the bar, so nothing switches between "fewer words" and "reading time". "Estimated: 40–55%" is the 95% range from the session bootstrap, as reading time: 100 − the upper and lower bounds of the saving, lowest first. With more words, the numbers go above 100%: "Estimated: 92–118%". Each agent line is 100 − that agent's saving: "Codex: 37%". Label the result as an estimate: this line does it, or "(estimate)" after the title when there is no range (every chat gives the same number): "**4 minutes saved** (estimate)".
-- "Prompts calculated: N with SimplySay + M before" counts the matched prompts with SimplySay and the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".
+- "Prompts calculated: N with SimplySay + M without SimplySay" counts the matched prompts with SimplySay and the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".
 - Code-block words count in every number (the title, the bar, the range and the agents), because people read commands and code too. Then no line is needed to explain an exclusion. On one real history, more words moved into code blocks with SimplySay, so code now counts (numbers not recorded here, by rule).
 - Each line shows only when it applies. Agent lines need two or more agents: one line each, at most 5, then "Other agents", and "too few prompts yet" for an agent with fewer than 20 matched prompts. "No data yet: …" names another agent only when its chat folder exists. Warnings go under "Details": "Warning: replies were already changing before SimplySay, so treat the result with care" (the placebo check below), "Not counted: N prompts with SimplySay in CLAUDE.md" and unreadable files, and "Older Codex chats not read: needs Node 22.15 or later".
 - Not shown, but still applied: tool output, subagents, automated chats and prompts with nothing similar to compare are left out of the numbers.

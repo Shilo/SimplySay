@@ -757,8 +757,8 @@ const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).
 // Details use the summary's measure: the reading time that remains, 100 − the percent of words saved.
 const readingTime = percent => Number.isFinite(percent) ? `${100 - Math.round(percent)}%` : 'more';
 
-// The layout: a bold title with the main result (the time saved), one bar with the reading time that remains, then
-// two short lists, "Reading time" (the range and each agent) and "Details" (what was counted, warnings). Each line
+// The layout: one bar with the reading time that remains, a bold title under it with the main result (the time saved),
+// then two short lists, "Reading time" (the range and each agent) and "Details" (what was counted, warnings). Each line
 // shows only when it applies, as "Label: value" with no final period. Blank lines keep each part on its own line in
 // every Markdown renderer. --format md makes the title and list titles bold and fences the bar; plain text is the
 // same without them, wrapped at 72 characters.
@@ -801,13 +801,13 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     else if (saving && english) title = `${time} saved`;
     else if (saved < 0 && remaining > 100 && english) title = `${time} more reading`;
     else title = label;
-    // The "Estimated" range labels the result as an estimate; with no range, the title says it.
-    parts.push(bold(title) + (ranged ? '' : ' (estimate)'));
     // The bar shows the reading time that remains: round(20 × remaining ÷ 100) cells, the rest spaces, which keep the
     // width of a full cell in every monospace font. With more words it is full, and the label keeps the true percent.
     const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
     const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}] ${label.replace(/^M/, 'm')}`;
     parts.push(md ? ['```', bar, '```'].join('\n') : bar);
+    // The "Estimated" range labels the result as an estimate; with no range, the title says it.
+    parts.push(bold(title) + (ranged ? '' : ' (estimate)'));
 
     if (ranged) reading.push(`Estimated: ${100 - hi}${dash}${100 - lo}%`);
     // One line per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
@@ -823,7 +823,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
       }
       for (const host of rows) reading.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : readingTime(host.percent)}`);
     }
-    details.push(`Prompts calculated: ${number(count)} with SimplySay + ${number(withoutCount)} before`);
+    details.push(`Prompts calculated: ${number(count)} with SimplySay + ${number(withoutCount)} without SimplySay`);
     if (summary.changing) details.push('Warning: replies were already changing before SimplySay, so treat the result with care');
   }
 
