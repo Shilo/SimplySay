@@ -716,9 +716,10 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
     if (v2 && ['session_id', 'initial_values', 'current_values'].every(col => stateCols.has(col)) && ['hash', 'value'].every(col => blobCols.has(col))) {
       const blob = db.prepare('select value from instruction_blob where hash = ?');
       const evidence = new Map();
-      const shows = hash => {
+      const shows = hash => { // true, false, or null when the hash has no row
         if (!evidence.has(hash)) {
           const value = blob.get(hash)?.value;
+          if (value == null) { evidence.set(hash, null); return null; }
           let items;
           try { items = JSON.parse(String(value)); } catch { items = null; }
           evidence.set(hash, Array.isArray(items) ? items.some(item => samePath(item?.path, target) || holdsSimplySay(item?.content, list)) : holdsSimplySay(String(value ?? ''), list));
@@ -728,7 +729,10 @@ export function readOpenCode({ file, Database, since, list, roots, windows, conf
       for (const row of db.prepare('select session_id, initial_values, current_values from instruction_state').iterate()) {
         let hashes = [];
         try { hashes = [...Object.values(JSON.parse(row.initial_values) ?? {}), ...Object.values(JSON.parse(row.current_values) ?? {})]; } catch { continue; }
-        states.set(row.session_id, hashes.some(hash => typeof hash === 'string' && shows(hash)));
+        const found = hashes.filter(hash => typeof hash === 'string').map(shows);
+        // A missing text may have held SimplySay, so it shows "on" only, never "off".
+        if (found.includes(true)) states.set(row.session_id, true);
+        else if (!found.includes(null)) states.set(row.session_id, false);
       }
     }
     const candidates = [];
@@ -1166,6 +1170,20 @@ function grokEvents(lines, id, start) {
   flushReply();
   return events;
 }
+// A fork or restore starts with a copy of its parent's turns. Lines have no times, so the copy cannot be matched by time:
+// the prompts it shares with the parent from the start, in order and with the same text, are dropped with their replies.
+export function withoutCopiedStart(events, parentEvents) {
+  const parentSigs = parentEvents.filter(event => event.k === 'prompt').map(event => event.sig);
+  let shared = 0, cut = events.length;
+  for (let i = 0; i < events.length; i++) {
+    if (events[i].k !== 'prompt') continue;
+    if (shared < parentSigs.length && events[i].sig === parentSigs[shared]) { shared++; continue; }
+    cut = i;
+    break;
+  }
+  if (!shared) return events;
+  return events.slice(cut);
+}
 export function readGrok({ home, since, list, roots, windows }) {
   const out = newResult();
   const sessions = subfolders(join(home, 'sessions')).flatMap(group => subfolders(group).map(folder => ({ group, folder })));
@@ -1181,6 +1199,7 @@ export function readGrok({ home, since, list, roots, windows }) {
     found.push({ group, folder, id: basename(folder), updates, summary });
   }
   const root = id => { const visited = new Set(); while (parentOf.get(id) && !visited.has(id)) { visited.add(id); id = parentOf.get(id); } return id; };
+  const byId = new Map(found.map(chat => [chat.id, chat]));
   const candidates = [];
   for (const { group, folder, id, updates, summary } of found) {
     if (children.has(id) || !(fileTime(updates).mtime >= since)) continue;
@@ -1191,7 +1210,14 @@ export function readGrok({ home, since, list, roots, windows }) {
     try { system = readText(join(folder, 'system_prompt.txt')); } catch { /* not recorded: install times decide */ }
     const start = Date.parse(summary.created_at);
     candidates.push({ session: `grok:${root(id)}`, at: start, end: fileTime(updates).mtime, cwd, recorded: system === undefined ? undefined : holdsSimplySay(system, list),
-      events: () => grokEvents(readText(updates).split('\n'), id, start) });
+      events: () => {
+        const events = grokEvents(readText(updates).split('\n'), id, start);
+        const parent = byId.get(parentOf.get(id));
+        if (!parent || parent.id === id) return events;
+        let parentEvents = [];
+        try { parentEvents = grokEvents(readText(parent.updates).split('\n'), parent.id, 0); } catch (error) { debug(parent.updates, error); }
+        return withoutCopiedStart(events, parentEvents);
+      } });
   }
   return settle(out, candidates, windows);
 }
@@ -1498,10 +1524,25 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   // Project instruction files the other agents load but do not record. An estimated chat in a folder (or under a folder)
   // whose file holds SimplySay may have had it on outside the receipt's times, so it is unknown.
   const projectChecked = new Map();
+  // A rule file, or a folder of rule files (two levels, links not followed, at most 200 files).
+  const holdsIn = path => {
+    let entries;
+    try { entries = readdirSync(path, { withFileTypes: true }); } catch { return holds(path); }
+    let files = 0;
+    const scan = (folder, list, depth) => list.some(entry => {
+      if (++files > 200) return false;
+      const full = join(folder, entry.name);
+      if (entry.isFile()) return holds(full);
+      if (!entry.isDirectory() || depth > 0) return false;
+      try { return scan(full, readdirSync(full, { withFileTypes: true }), depth + 1); } catch { return false; }
+    });
+    return scan(path, entries, 0);
+  };
   const projectHolds = cwd => {
     if (!projectChecked.has(cwd)) {
       const parent = dirname(cwd);
-      projectChecked.set(cwd, ['AGENTS.md', 'AGENTS.override.md', 'GEMINI.md', join('.github', 'copilot-instructions.md')].some(name => holds(join(cwd, name))) || (parent !== cwd && projectHolds(parent)));
+      projectChecked.set(cwd, ['AGENTS.md', 'AGENTS.override.md', 'GEMINI.md', 'CLAUDE.md', join('.github', 'copilot-instructions.md')].some(name => holds(join(cwd, name))) ||
+        ['.clinerules', join('.kiro', 'steering'), join('.cursor', 'rules'), join('.github', 'instructions')].some(name => holdsIn(join(cwd, name))) || (parent !== cwd && projectHolds(parent)));
     }
     return projectChecked.get(cwd);
   };
@@ -1654,7 +1695,9 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const skipped = [['Claude Code', failedBy.claude, 'file'], ['Codex', failedBy.codex, 'file']];
   let otherAutomated = 0, otherFailed = 0;
   const present = OTHER_NAMES;
-  if (othersLate) for (const name of present) if (!others[name] && unsupported.includes(name)) late.push(name); // only agents with a store
+  const storeOutside = { Cline: [othersOptions.paths.clineSessions, ...othersOptions.paths.clineLegacy], Cursor: [cursorIde], OpenCode: [openCodeDb] };
+  const hasStore = name => unsupported.includes(name) || (storeOutside[name] ?? []).some(path => path && existsSync(path));
+  if (othersLate) for (const name of present) if (!others[name] && hasStore(name)) late.push(name); // only agents with a store
   for (const [name, result] of Object.entries(others)) {
     if (result.found && !read.includes(name)) read.push(name);
     if (result.problem) problems.push([name, result.problem]);

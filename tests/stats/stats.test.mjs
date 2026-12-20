@@ -770,6 +770,7 @@ function openCodeStore(file, sessions) {
     create table session (id text primary key, parent_id text, directory text, time_created integer, time_updated integer);
     create table message (id text primary key, session_id text, time_created integer, time_updated integer, data text);
     create table part (id text primary key, message_id text, session_id text, time_created integer, time_updated integer, data text);`);
+  db.prepare('insert into instruction_blob values (?, ?)').run('h-env', 'Working folder: /work');
   db.prepare('insert into instruction_blob values (?, ?)').run('h-on', `# Rules\n\n${MARK} More text.`);
   db.prepare('insert into instruction_blob values (?, ?)').run('h-off', '# Rules\n\nBe nice.');
   db.prepare('insert into instruction_blob values (?, ?)').run('h-path-win', JSON.stringify([{ path: 'C:\\Users\\pat\\.config\\opencode\\simplysay.md', content: 'A newer SimplySay text.' }]));
@@ -1844,5 +1845,55 @@ test('Review 5: Codex instruction messages in every shape Codex writes still tur
       xMessage('user', 'Go.'), xMessage('assistant', words(10))]));
     const found = await run(b.home);
     assert.deepEqual(found.turns.map(turn => turn.on), [true, true, true]);
+  } finally { b.done(); }
+});
+
+test('Review 5 (Opus): Grok forks count copied prompts once; a missing OpenCode text is not "off"; more project rule files; a late agent with a store elsewhere is named', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    // O2. A fork starts with a copy of its parent's turns; lines have no times, so only its new prompts count.
+    const group = ['.grok', 'sessions', encodeURIComponent('/work/app')];
+    const chat = (id, lines, parent, created) => {
+      b.write([...group, id, 'summary.json'], [{ created_at: created, ...(parent ? { parent_session_id: parent } : {}) }]);
+      b.write([...group, id, 'system_prompt.txt'], [MARK]);
+      b.write([...group, id, 'updates.jsonl'], lines);
+    };
+    chat('src', [kUser('One.', 0), kText(words(10)), kUser('Two.', 1), kText(words(20))], null, '2026-12-01T10:00:00Z');
+    chat('fork', [kUser('One.', 0), kText(words(10)), kUser('Two.', 1), kText(words(20)), kUser('Three.', 2), kText(words(30))], 'src', '2026-12-01T11:00:00Z');
+    const grok = readGrok({ home: join(b.home, '.grok'), since: -Infinity, list: [MARK], roots: [] });
+    const prompts = Object.fromEntries(grok.chats.map(c => [c.events.find(e => e.k === 'prompt') && c.session + ':' + c.events.filter(e => e.k === 'prompt').length, c.events.filter(e => e.k === 'prompt').map(e => e.text)]));
+    assert.deepEqual(Object.values(prompts).sort(), [['One.', 'Two.'], ['Three.']]);
+    const forkChat = grok.chats.find(c => c.events.some(e => e.k === 'prompt' && e.text === 'Three.'));
+    assert.deepEqual(forkChat.events.filter(e => e.k === 'reply').map(e => e.words.words), [30]);
+
+    // O3. A hash without its instruction_blob row may have held SimplySay: unknown, not off.
+    const file = join(b.home, 'oc', 'opencode.db');
+    openCodeStore(file, [{ id: 'on', instructions: 'h-on', prompts: 1, words: 10 }, { id: 'off', instructions: 'h-off', prompts: 1, words: 10 }, { id: 'gone', instructions: 'h-missing', prompts: 1, words: 10 }]);
+    const oc = readOpenCode({ file, Database, since: -Infinity, list: [MARK], roots: [], configHome: join(b.home, '.config') });
+    assert.deepEqual(oc.chats.map(c => [c.session, c.decision.on]).sort(), [['opencode:off', false], ['opencode:on', true]]);
+    assert.equal(oc.notSplit, true);
+
+    // O5. Rule folders other agents load (.cursor/rules here) also hide estimated chats.
+    const project = join(b.home, 'work', 'app');
+    const install = day + 10 * 864e5;
+    b.write(['.gemini', 'projects.json'], [{ projects: { [project]: 'app' } }]);
+    for (let i = 0; i < 2; i++) {
+      const start = install + (i + 1) * 36e5;
+      b.write(['.gemini', 'tmp', 'app', 'chats', `session-${i}.jsonl`], [{ sessionId: `s${i}`, projectHash: 'h', startTime: new Date(start).toISOString(), kind: 'main' },
+        { id: `u${i}`, timestamp: new Date(start).toISOString(), type: 'user', content: [{ text: `Question ${i}?` }] },
+        { id: `r${i}`, timestamp: new Date(start + 1000).toISOString(), type: 'gemini', content: words(50), model: 'gemini-3.5-pro' }]);
+    }
+    const rule = b.write(['.gemini', 'GEMINI.md'], ['<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']);
+    b.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, files: [{ path: rule, hosts: ['gemini'], done: true }], installs: { gemini: [{ enabled: new Date(install).toISOString(), removed: null, fresh: true }] } }]);
+    const plain = await collect({ home: b.home, env: {}, now: install + 30 * 864e5, temp: [] });
+    assert.equal(plain.turns.filter(turn => turn.host === 'Gemini CLI').length, 2);
+    b.write(['work', '.cursor', 'rules', 'team', 'simplysay.mdc'], ['---', 'alwaysApply: true', '---', MARK]);
+    const held = await collect({ home: b.home, env: {}, now: install + 30 * 864e5, temp: [] });
+    assert.equal(held.turns.filter(turn => turn.host === 'Gemini CLI').length, 0);
+
+    // Low. The Cursor IDE store lives outside ~/.cursor; when it takes too long, Cursor is still named.
+    cursorIdeStore(join(b.home, 'AppData', 'Roaming', 'Cursor', 'User', 'globalStorage', 'state.vscdb'), [{ id: 'c', rules: 'x', created: day }]);
+    const late = await collect({ home: b.home, env: {}, now: install + 30 * 864e5, temp: [], othersDeadline: 1500, faults: { slow: { name: 'Cursor', ms: 4000 } } });
+    assert.ok(late.late.includes('Cursor'));
   } finally { b.done(); }
 });
