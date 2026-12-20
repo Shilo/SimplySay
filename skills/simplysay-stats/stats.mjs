@@ -2,9 +2,10 @@
 // Estimates how much less a person reads with SimplySay, from the chat logs their agents already keep.
 // Reads only. Writes nothing, keeps nothing and sends nothing off the computer.
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { availableParallelism, cpus, homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
 export const WORDS_PER_MINUTE = 240;
 const MIN_WITH = 20; // prompts with SimplySay that must match before a saving is shown
@@ -97,133 +98,230 @@ const walk = folder => {
     return entry.name.endsWith('.jsonl') ? [file] : [];
   });
 };
-// keep(line) can skip a line before the costly parse. Claude Code logs can be gigabytes.
-// Read in pieces, so a file larger than the biggest string Node can hold is still read.
+// Read in 1 MB pieces with bounded memory, and hand out each line as bytes. Most bytes in these logs are
+// tool output, so lines are checked as bytes first and only the few that can hold a prompt or reply are decoded.
 function* lines(file) {
   let fd;
   try { fd = openSync(file, 'r'); } catch { return; }
   try {
     // Pieces of a line that spans chunks are joined once, at its end, so a huge line costs no repeated copies.
     let parts = [];
+    let chunk = Buffer.allocUnsafe(1 << 22);
     for (;;) {
-      const chunk = Buffer.allocUnsafe(1 << 20); // new each time: parts may still point into the last one
+      if (parts.length) chunk = Buffer.allocUnsafe(1 << 22); // parts still point into the last one; otherwise reuse it
       const size = readSync(fd, chunk, 0, chunk.length, null);
       if (!size) break;
       let start = 0;
       for (let end; (end = chunk.indexOf(10, start)) !== -1 && end < size; start = end + 1) {
-        if (!parts.length) { yield chunk.toString('utf8', start, end); continue; }
+        if (!parts.length) { yield chunk.subarray(start, end); continue; }
         parts.push(chunk.subarray(start, end));
-        yield Buffer.concat(parts).toString('utf8');
+        yield Buffer.concat(parts);
         parts = [];
       }
       if (start < size) parts.push(chunk.subarray(start, size));
     }
-    if (parts.length) yield Buffer.concat(parts).toString('utf8');
+    if (parts.length) yield Buffer.concat(parts);
   } finally { closeSync(fd); }
 }
-function* rows(file, keep = () => true) {
-  for (const line of lines(file)) {
-    if (!line.trim() || !keep(line)) continue;
-    try { yield JSON.parse(line); } catch { /* a live log can end in half a line */ }
-  }
-}
+const parse = bytes => { try { return JSON.parse(bytes.toString('utf8')); } catch { return null; } }; // a live log can end in half a line
+const has = (bytes, text) => bytes.indexOf(text) !== -1;
 // Inside JSON strings quotes are escaped, so these exact pieces only match the log's own structure.
-const claudeLine = line => line.includes('"type":"user"') ? !line.includes('"type":"tool_result"')
-  : line.includes('"type":"assistant"') ? line.includes('"type":"text"') || line.includes('"type":"tool_use"')
-    : line.includes('"type":"attachment"') && line.includes('SessionStart');
+// Returns 'parse', 'tool' (a tool call: only that fact is needed) or nothing (skip).
+// The first content block sits near the start of a row, so most rows are decided from their first 4 KB.
+const HEAD = 4096;
+function claudeKind(bytes) {
+  if (bytes.length > HEAD) {
+    const head = bytes.subarray(0, HEAD);
+    if (has(head, '"type":"tool_result"')) return undefined;
+    const text = has(head, '"type":"text"');
+    if (text) return 'parse';
+    if (has(head, '"type":"tool_use"')) return 'tool';
+    if (has(head, '"type":"thinking"') || has(head, '"type":"redacted_thinking"')) return has(bytes, '"type":"text"') ? 'parse' : has(bytes, '"type":"tool_use"') ? 'tool' : undefined;
+  }
+  if (has(bytes, '"type":"user"')) return has(bytes, '"type":"tool_result"') ? undefined : 'parse';
+  if (has(bytes, '"type":"assistant"')) return has(bytes, '"type":"text"') ? 'parse' : has(bytes, '"type":"tool_use"') ? 'tool' : undefined;
+  if (has(bytes, '"type":"attachment"') && has(bytes, 'SessionStart')) return 'parse';
+}
+// The payload type of a Codex row, read from the bytes when it comes first, as Codex writes it.
+function codexPayloadType(bytes) {
+  const at = bytes.subarray(0, HEAD).indexOf('"payload":{"type":"');
+  if (at === -1) return null;
+  const start = at + 19;
+  const end = bytes.indexOf('"', start);
+  return end > start && end - start < 64 ? bytes.toString('latin1', start, end) : null;
+}
 const modifiedSince = (file, since) => { try { return statSync(file).mtimeMs >= since; } catch { return false; } };
 const textOf = content => typeof content === 'string' ? content : Array.isArray(content) ? content.map(part => part?.text ?? '').join('\n') : '';
 
-function readClaude(folder, since, hasMark, turns, hiddenIn) {
-  const seen = new Set(); // resumed sessions copy old rows into a new file
-  let files = 0;
-  for (const file of walk(folder)) {
-    files++; // found, even if too old for --days
-    if (!modifiedSince(file, since)) continue;
-    const chat = new Chat('Claude Code', turns, since);
-    const first = turns.length;
-    let hidden = false;
-    for (const row of rows(file, claudeLine)) {
-      if (!row || row.isSidechain || /^sdk/.test(row.entrypoint ?? '')) continue;
-      if (row.cwd && !hidden) hidden = hiddenIn(row.cwd);
-      if (row.type === 'attachment' && row.attachment?.hookEvent === 'SessionStart' && hasMark(JSON.stringify(row.attachment))) chat.on = true;
-      if (row.type !== 'user' && row.type !== 'assistant') continue;
-      const content = row.message?.content;
-      // Before the duplicate check: a resumed file copies this row, and the new turns still had SimplySay.
-      if (row.type === 'user' && row.isMeta) { if (hasMark(textOf(content))) { chat.on = true; if (chat.turn) chat.turn.on = true; } continue; } // the /simplysay skill text, right after the prompt that called it
-      if (row.uuid) { if (seen.has(row.uuid)) continue; seen.add(row.uuid); }
-      if (row.type === 'user') {
-        if (row.isCompactSummary || (Array.isArray(content) && content.some(part => part?.type === 'tool_result'))) continue;
-        if (row.origin?.kind && row.origin.kind !== 'human') { chat.close(); continue; }
-        chat.prompt(textOf(content), Date.parse(row.timestamp));
-      } else if (chat.turn && row.message?.model !== '<synthetic>' && Array.isArray(content)) {
-        if (row.message.model) chat.turn.model = row.message.model;
-        if (content.some(part => part?.type === 'tool_use')) chat.turn.tools = true;
-        chat.say(row.message.id ?? row.uuid, content.filter(part => part?.type === 'text').map(part => part.text).join('\n'));
-      }
+// A chat is automated when it ran from a script or SDK, or in a system temp folder (test runs).
+const automatedEntry = entry => /^sdk/.test(entry ?? '');
+
+// Reading a file and replaying it are split, so files can be read in parallel worker threads and then
+// replayed in a fixed order. Extraction keeps only what the replay needs: prompts, reply text and a few flags.
+export function extractClaude(file, markers, roots) {
+  const hasMark = text => markers.some(marker => text.includes(marker));
+  const events = [];
+  let cwd;
+  for (const bytes of lines(file)) {
+    const kind = claudeKind(bytes);
+    if (!kind) continue;
+    if (kind === 'tool') { if (!has(bytes, '"isSidechain":true')) events.push({ k: 'tool' }); continue; }
+    const row = parse(bytes);
+    if (!row || row.isSidechain) continue;
+    // The first row that names its entry point or folder decides for the whole chat, so automated chats stop early.
+    if (automatedEntry(row.entrypoint) || (row.cwd && cwd === undefined && insideAny(row.cwd, roots))) return { automated: true };
+    if (row.cwd && cwd === undefined) cwd = row.cwd;
+    if (row.type === 'attachment') { if (row.attachment?.hookEvent === 'SessionStart' && hasMark(JSON.stringify(row.attachment))) events.push({ k: 'on' }); continue; }
+    if (row.type !== 'user' && row.type !== 'assistant') continue; // progress rows and others hold copies of subagent messages
+    const content = row.message?.content;
+    if (row.type === 'user') {
+      if (row.isMeta) { if (hasMark(textOf(content))) events.push({ k: 'meta' }); continue; } // the /simplysay skill text, right after the prompt that called it
+      if (row.isCompactSummary || (Array.isArray(content) && content.some(part => part?.type === 'tool_result'))) continue;
+      if (row.origin?.kind && row.origin.kind !== 'human') events.push({ k: 'host', uuid: row.uuid });
+      else events.push({ k: 'prompt', uuid: row.uuid, text: textOf(content), at: Date.parse(row.timestamp) });
+    } else if (row.message?.model !== '<synthetic>' && Array.isArray(content)) {
+      events.push({ k: 'reply', uuid: row.uuid, id: row.message.id ?? row.uuid, model: row.message.model, tools: content.some(part => part?.type === 'tool_use'),
+        text: content.filter(part => part?.type === 'text').map(part => part.text).join('\n') });
     }
-    chat.close();
-    // SimplySay in a CLAUDE.md leaves no trace in the log, so "without" is unknown for these turns.
-    if (hidden) for (let i = first; i < turns.length; i++) if (!turns[i].on) turns[i].on = null;
   }
-  return files;
+  return { cwd, events };
+}
+
+function replayClaude({ cwd, events }, since, turns, seen, hiddenIn) {
+  const chat = new Chat('Claude Code', turns, since);
+  const first = turns.length;
+  for (const event of events) {
+    if (event.k === 'tool') { if (chat.turn) chat.turn.tools = true; continue; }
+    if (event.k === 'on') { chat.on = true; continue; }
+    // Before the duplicate check: a resumed file copies this row, and the new turns still had SimplySay.
+    if (event.k === 'meta') { chat.on = true; if (chat.turn) chat.turn.on = true; continue; }
+    if (event.uuid) { if (seen.has(event.uuid)) continue; seen.add(event.uuid); }
+    if (event.k === 'host') chat.close();
+    else if (event.k === 'prompt') chat.prompt(event.text, event.at);
+    else if (chat.turn) {
+      if (event.model) chat.turn.model = event.model;
+      if (event.tools) chat.turn.tools = true;
+      chat.say(event.id, event.text);
+    }
+  }
+  chat.close();
+  // SimplySay in a CLAUDE.md leaves no trace in the log, so "without" is unknown for these turns.
+  if (cwd && hiddenIn(cwd)) for (let i = first; i < turns.length; i++) if (!turns[i].on) turns[i].on = null;
 }
 
 const threadId = file => basename(file).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0];
 // Instructions Codex sends as a user message: AGENTS.md, or <user_instructions> in older versions.
 const agentsMessage = payload => payload?.type === 'message' && payload.role === 'user' && /^(# AGENTS\.md|<user_instructions>)/.test(textOf(payload.content));
-
-function readCodex(folders, since, hasMark, turns) {
-  const all = folders.flatMap(walk);
-  const threadOn = new Map();
-  // A continued thread carries no AGENTS.md message; it inherits it from the thread's other files.
-  const inherited = id => {
-    if (!threadOn.has(id)) {
-      threadOn.set(id, all.some(file => threadId(file) === id && [...rows(file)].some(row => row?.type === 'response_item' && agentsMessage(row.payload) && hasMark(textOf(row.payload.content)))));
-    }
-    return threadOn.get(id);
-  };
-  let files = 0;
-  for (const file of all) {
-    files++; // found, even if too old for --days
-    if (!modifiedSince(file, since)) continue;
-    const chat = new Chat('Codex', turns, since);
-    for (const row of rows(file)) {
-      const { type, payload } = row ?? {};
-      if (type === 'session_meta') {
-        // Subagents have an object source; codex exec runs are scripts, not a person reading.
-        if ((payload?.source && typeof payload.source === 'object') || payload?.originator === 'codex_exec') { chat.turn = null; break; }
-        if (payload?.history_base) chat.on = inherited(threadId(file)) || (!!payload.history_base.thread_id && inherited(payload.history_base.thread_id));
-      }
-      // The next turn's context can arrive before its prompt, so never relabel a turn that already has replies.
-      if (type === 'turn_context' && payload?.model) { chat.model = payload.model; if (chat.turn && !chat.turn.messages.size) chat.turn.model = payload.model; }
-      if (type !== 'response_item' || !payload) continue;
-      if (/_call$/.test(payload.type ?? '') && chat.turn) chat.turn.tools = true;
-      if (payload.type !== 'message') continue;
-      const text = textOf(payload.content);
-      if (payload.role === 'user') {
-        if (agentsMessage(payload)) { if (hasMark(text)) chat.on = true; continue; } // a later instructions message without the text must not undo it
-        if (/^\s*<skill\b/.test(text)) { if (hasMark(text)) { chat.on = true; if (chat.turn) chat.turn.on = true; } continue; } // $simplysay
-        const kinds = payload.internal_chat_message_metadata_passthrough?.content_item_kinds;
-        if (!kinds || kinds.includes('user.text')) chat.prompt(text, Date.parse(row.timestamp));
-      } else if (payload.role === 'assistant') chat.say(payload.id ?? row.timestamp, text);
-    }
-    chat.close();
+// Rows of a Codex file that matter: session and turn settings, and messages. Tool calls only count as a fact.
+function* codexRows(file) {
+  for (const bytes of lines(file)) {
+    const head = bytes.length > HEAD ? bytes.subarray(0, HEAD) : bytes; // the row type and payload type come first
+    if (has(head, '"type":"response_item"')) {
+      const type = codexPayloadType(bytes);
+      if (type && type !== 'message') { if (type.endsWith('_call')) yield { type: 'response_item', payload: { type } }; continue; }
+    } else if (!has(head, '"type":"session_meta"') && !has(head, '"type":"turn_context"')) continue;
+    const row = parse(bytes);
+    if (row) yield row;
   }
-  return files;
 }
 
-export function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers } = {}) {
+export function extractCodex(file, markers, roots) {
+  const hasMark = text => markers.some(marker => text.includes(marker));
+  const events = [];
+  let base = null;
+  let marked = false; // the file's own AGENTS.md message holds SimplySay, for threads that continue it
+  for (const row of codexRows(file)) {
+    const { type, payload } = row;
+    if (type === 'session_meta') {
+      // Subagents have an object source and are left out quietly. codex exec runs and temp folders are automated.
+      if (payload?.source && typeof payload.source === 'object') return { subagent: true };
+      if (payload?.originator === 'codex_exec' || (payload?.cwd && insideAny(payload.cwd, roots))) return { automated: true };
+      if (payload?.history_base) { base = payload.history_base.thread_id ?? null; events.push({ k: 'inherit' }); }
+    }
+    if (type === 'turn_context' && payload?.model) events.push({ k: 'model', model: payload.model });
+    if (type !== 'response_item' || !payload) continue;
+    if (/_call$/.test(payload.type ?? '')) { events.push({ k: 'tool' }); continue; }
+    if (payload.type !== 'message') continue;
+    const text = textOf(payload.content);
+    if (payload.role === 'user') {
+      if (agentsMessage(payload)) { if (hasMark(text)) { marked = true; events.push({ k: 'on' }); } continue; } // a later instructions message without the text must not undo it
+      if (/^\s*<skill\b/.test(text)) { if (hasMark(text)) events.push({ k: 'skill' }); continue; } // $simplysay
+      const kinds = payload.internal_chat_message_metadata_passthrough?.content_item_kinds;
+      if (!kinds || kinds.includes('user.text')) events.push({ k: 'prompt', text, at: Date.parse(row.timestamp) });
+    } else if (payload.role === 'assistant') events.push({ k: 'reply', id: payload.id ?? row.timestamp, text });
+  }
+  return { base, marked, events };
+}
+
+function replayCodex({ events }, since, turns, inheritedOn) {
+  const chat = new Chat('Codex', turns, since);
+  for (const event of events) {
+    if (event.k === 'inherit') chat.on = inheritedOn();
+    else if (event.k === 'on') chat.on = true;
+    // The next turn's context can arrive before its prompt, so never relabel a turn that already has replies.
+    else if (event.k === 'model') { chat.model = event.model; if (chat.turn && !chat.turn.messages.size) chat.turn.model = event.model; }
+    else if (event.k === 'tool') { if (chat.turn) chat.turn.tools = true; }
+    else if (event.k === 'skill') { chat.on = true; if (chat.turn) chat.turn.on = true; }
+    else if (event.k === 'prompt') chat.prompt(event.text, event.at);
+    else if (event.k === 'reply') chat.say(event.id, event.text);
+  }
+  chat.close();
+}
+
+// Extract every file, in parallel worker threads when there are many. Results come back in the given order.
+const WORKER_FLAG = 'simplysay-stats-worker';
+async function extractAll(jobs, markers, roots) {
+  const run = ({ host, file }) => (host === 'claude' ? extractClaude : extractCodex)(file, markers, roots);
+  let cores = 1;
+  try { cores = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length; } catch { /* one */ }
+  const count = Math.min(cores - 1, 8, Math.floor(jobs.length / 8));
+  if (count < 2) return jobs.map(run);
+  const results = new Array(jobs.length);
+  let next = 0;
+  const workers = [];
+  try {
+    await Promise.all(Array.from({ length: count }, () => new Promise((resolve, reject) => {
+      const worker = new Worker(new URL(import.meta.url), { workerData: { flag: WORKER_FLAG, markers, roots } });
+      workers.push(worker);
+      const send = () => { if (next < jobs.length) { const index = next++; worker.postMessage({ index, ...jobs[index] }); } else resolve(); };
+      worker.on('message', ({ index, result }) => { results[index] = result; send(); });
+      worker.on('error', reject);
+      send();
+    })));
+  } finally { for (const worker of workers) worker.terminate(); }
+  return results;
+}
+if (!isMainThread && workerData?.flag === WORKER_FLAG) {
+  parentPort.on('message', ({ index, host, file }) => {
+    let result;
+    try { result = (host === 'claude' ? extractClaude : extractCodex)(file, workerData.markers, workerData.roots); } catch { result = { events: [] }; }
+    parentPort.postMessage({ index, result });
+  });
+}
+
+// System temp folders on Windows, macOS and Linux, compared without case and with / as the separator.
+export function tempRoots({ env = process.env, home = homedir(), tmp = tmpdir() } = {}) {
+  const local = env.LOCALAPPDATA || join(home, 'AppData', 'Local');
+  return [tmp, env.TMPDIR, env.TEMP, env.TMP, join(local, 'Temp'), (env.SystemRoot || env.windir || 'C:\\Windows') + '\\Temp',
+    '/tmp', '/var/tmp', '/private/tmp', '/private/var/folders', '/var/folders', '/dev/shm']
+    .filter(Boolean).map(folder => folder.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase());
+}
+export const insideAny = (path, roots) => {
+  const target = String(path).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  return roots.some(root => target === root || target.startsWith(root + '/'));
+};
+
+export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp } = {}) {
+  const roots = temp ?? tempRoots({ env, home });
   const since = days ? now - days * 864e5 : -Infinity;
   const list = (markers ?? [...releasedMarkers, packageMarker()]).filter(Boolean);
   const hasMark = text => list.some(marker => text.includes(marker));
   const turns = [];
-  const claudeDir = join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'projects');
+  const claudeHome = env.CLAUDE_CONFIG_DIR || join(home, '.claude');
   const codexHome = env.CODEX_HOME || join(home, '.codex');
-  const read = [];
   // Projects where a CLAUDE.md holds SimplySay now. Claude Code does not log that file.
   const holds = path => { try { const text = readFileSync(path, 'utf8'); return text.includes('<!-- simplysay:begin') || hasMark(text); } catch { return false; } };
-  const global = holds(join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'CLAUDE.md'));
+  const global = holds(join(claudeHome, 'CLAUDE.md'));
   const checked = new Map();
   const hiddenIn = cwd => {
     if (global) return true;
@@ -234,8 +332,34 @@ export function collect({ home = homedir(), env = process.env, days, now = Date.
     }
     return checked.get(cwd);
   };
-  if (readClaude(claudeDir, since, hasMark, turns, hiddenIn)) read.push('Claude Code');
-  if (readCodex([join(codexHome, 'sessions'), join(codexHome, 'archived_sessions')], since, hasMark, turns)) read.push('Codex');
+
+  const claudeFiles = walk(join(claudeHome, 'projects'));
+  const codexFiles = [join(codexHome, 'sessions'), join(codexHome, 'archived_sessions')].flatMap(walk);
+  const read = [...(claudeFiles.length ? ['Claude Code'] : []), ...(codexFiles.length ? ['Codex'] : [])];
+  // Files are skipped by their modified time before they are opened.
+  const jobs = [...claudeFiles.map(file => ({ host: 'claude', file })), ...codexFiles.map(file => ({ host: 'codex', file }))]
+    .filter(job => modifiedSince(job.file, since));
+  const results = await extractAll(jobs, list, roots);
+
+  let automated = 0;
+  const seen = new Set(); // resumed Claude Code sessions copy old rows into a new file
+  // A continued Codex thread carries no AGENTS.md message; it inherits it from its own thread's other files or its base thread.
+  const threadFiles = new Map();
+  for (const file of codexFiles) { const id = threadId(file); if (id) threadFiles.set(id, [...(threadFiles.get(id) ?? []), file]); }
+  const extracted = new Map(jobs.map((job, index) => [job.file, results[index]]));
+  const threadOn = new Map();
+  const markedThread = id => {
+    if (!id) return false;
+    if (!threadOn.has(id)) threadOn.set(id, (threadFiles.get(id) ?? []).some(file => (extracted.get(file) ?? extractCodex(file, list, roots)).marked));
+    return threadOn.get(id);
+  };
+  jobs.forEach((job, index) => {
+    const result = results[index];
+    if (result.automated) { automated++; return; }
+    if (result.subagent) return;
+    if (job.host === 'claude') replayClaude(result, since, turns, seen, hiddenIn);
+    else replayCodex(result, since, turns, () => markedThread(threadId(job.file)) || markedThread(result.base));
+  });
   const unsupported = [
     ['OpenCode', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode', 'opencode.db')],
     ['Gemini CLI', join(home, '.gemini', 'tmp')],
@@ -255,7 +379,7 @@ export function collect({ home = homedir(), env = process.env, days, now = Date.
     kept.push(turn);
   }
   const hidden = kept.filter(turn => turn.on === null).length;
-  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days };
+  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated };
 }
 
 const mean = list => list.reduce((sum, turn) => sum + turn.read, 0) / list.length;
@@ -299,9 +423,10 @@ export function duration(minutes) {
 }
 const date = ms => new Date(ms).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
-export function render({ read, unsupported, hidden = 0, days }, summary) {
+export function render({ read, unsupported, hidden = 0, days, automated = 0 }, summary) {
   const out = [];
   const notes = [];
+  if (automated) notes.push(`${plural(automated, 'automated chat')} left out: script, SDK and test runs, and chats in temp folders.`);
   if (hidden) notes.push(`${plural(hidden, 'Claude Code prompt')} left out: SimplySay is in a CLAUDE.md file there, and Claude Code does not log that file, so they cannot count as with or without.`);
   if (unsupported.length) notes.push(`Not read: ${unsupported.join(', ')}. ${unsupported.length === 1 ? 'This agent is' : 'These agents are'} not supported yet.`);
   const testLine = 'In our tests, replies with SimplySay had about half the words of replies without it. That is a test result, not your own chats.';
@@ -339,16 +464,16 @@ export function render({ read, unsupported, hidden = 0, days }, summary) {
   return out.join('\n');
 }
 
-export function main(args = process.argv.slice(2)) {
+export async function main(args = process.argv.slice(2)) {
   let days;
   if (args.length) {
     if (args[0] !== '--days' || !(Number(args[1]) > 0) || args.length !== 2) throw new Error('Usage: stats [--days <number>]');
     days = Number(args[1]);
   }
-  const found = collect({ days });
+  const found = await collect({ days });
   return render(found, summarize(found.turns));
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  try { console.log(main()); } catch (error) { console.error(error.message); process.exitCode = 1; }
+if (isMainThread && process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  main().then(text => console.log(text), error => { console.error(error.message); process.exitCode = 1; });
 }

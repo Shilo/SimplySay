@@ -91,7 +91,7 @@ A chat counts as "with SimplySay" only by evidence in the log, not by date:
 
 A SimplySay text is found by the first line of every released text (see [versions](versions.md)), plus the first line of the text in this package, so a new release is found without a code change.
 
-Left out: subagent chats, Codex `exec` and SDK runs, prompts the same person sent more than three times (scripts and tests), and prompts that are not from the person (tool results, compaction summaries, command output). Resumed Claude Code sessions copy old rows into a new file, so rows are counted once by their id.
+Left out: subagent chats; automated chats, which the result counts (SDK and `claude -p` runs, `codex exec` runs, and chats whose working folder is inside a system temp folder: `os.tmpdir()`, `TMPDIR`, `TEMP`, `TMP`, `%LOCALAPPDATA%\\Temp`, `%SystemRoot%\\Temp`, `/tmp`, `/var/tmp`, `/private/tmp`, `/var/folders`, `/private/var/folders`, `/dev/shm`); prompts the same person sent more than three times (scripts and tests), and prompts that are not from the person (tool results, compaction summaries, command output). Resumed Claude Code sessions copy old rows into a new file, so rows are counted once by their id.
 
 Known blind spots:
 
@@ -118,9 +118,29 @@ Known blind spots:
 Run once on the owner's own logs (results not recorded here, by rule):
 
 - `/simplysay-stats` and `/simplysay:simplysay-stats` both ran in Claude Code 2.1.353 on Windows from `--plugin-dir`, also in the default permission mode. The script ran before the model, and the model only repeated the result.
-- About 30 seconds on 8 GB of Claude Code logs. Most of the time is reading the files. A pre-check skips tool results and other rows that cannot hold a reply before parsing them; that cut the time from 78 to 27 seconds.
+- About 4 to 5 seconds on about 11 GB of Claude Code and Codex logs (one example machine, 24 cores, files in the disk cache). It was 78 seconds in the first version and about 40 seconds before the speed work.
 - Chats that another agent started (T3 Code delegated tasks and follow-ups) were a large share of all "with" prompts on both hosts. Their replies go to an agent, not a person, so they are now left out, together with host messages such as "[T3 Code: the agent …]" and "Background command …". The saving changed by only a few points, so the estimate is stable, but the counts are now honest.
 - The owner's private report also leaves out the SimplySay repository and temp folders. This command does not, because those are owner-specific.
+
+## Speed
+
+General techniques, not tuned to one machine:
+
+- Files are skipped by modified time before they are opened (`--days`).
+- Files are read in 4 MB pieces with bounded memory, and each line stays as bytes until it is needed.
+- Most bytes are tool output. Each line is classified from its first 4 KB as bytes (tool result, tool call, reply text), so only the few lines that can hold a prompt or a reply are decoded and parsed. A tool call only sets a flag.
+- Automated chats stop at their first row that names an SDK entry point or a temp folder.
+- With 16 or more files and more than two cores, files are read in parallel worker threads (at most 8). Results are replayed in a fixed order, so the result is the same as a single-thread read.
+- A test reads a synthetic 200 MB history and checks the result and the time.
+
+### Why there is no sample cap
+
+Idea: read the newest files first, and stop when each side has a few hundred prompts. It does not hold:
+
+- "With" prompts are the newest and "without" prompts are mostly older, from before the install. Most people have only a few hundred "with" prompts, so the cap is not reached and every file is read anyway.
+- When the cap does stop early, it keeps only the "without" prompts just before the install. On a synthetic history where replies slowly got shorter as the work changed, the full estimate was 57% and caps of 100 to 300 prompts per side gave 45% to 49%. On one real history, the full estimate was 50% and a 200-prompt cap gave 42%.
+- The minutes saved would cover only the sample, not all the prompts.
+- With the speed work above, a full read is already a few seconds.
 
 ## Owner's private tracking, compared
 
