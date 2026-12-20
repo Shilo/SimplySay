@@ -13,8 +13,6 @@ In our tests, agents with SimplySay wrote **about half as many words** and kept 
 
 ## Before and after
 
-An agent checks if an app is ready to release.
-
 <details>
 <summary><b>Without SimplySay</b> (337 words)</summary>
 
@@ -54,11 +52,11 @@ An agent checks if an app is ready to release.
 
 </details>
 
-Both say no, name the same four problems and give the email deadline. The short one leaves out the step-by-step plan and adds a check on the date. <sub>Claude Opus 5.5, on a made-up test project. [More examples](docs/examples.md)</sub>
+Same 4 problems and deadline in about half the words. <sub>Claude Opus 5.5, on a made-up test project. [More examples](docs/examples.md)</sub>
 
 ## How it compares
 
-We gave 18 made-up work tasks to three AI models: Claude Opus, Claude Sonnet and GPT Sol. Each ran with SimplySay, with four other ways to make replies short, and with no instructions. Another AI scored the replies without knowing which was which.
+18 test tasks on Claude Opus, Claude Sonnet and GPT Sol. Another AI scored the replies without seeing the names.
 
 | Instructions | Words | Key facts kept | Easy to read<br>(1 to 5) | Mistakes<br>per task |
 | --- | ---: | ---: | ---: | ---: |
@@ -78,7 +76,7 @@ Key facts are what you must do, decide or watch out for. <ins>**Underlined**</in
 
 ## Install
 
-**Paste this into a coding agent on your computer**, such as Claude Code or Codex. Then start a new session.
+**Paste this into your coding agent**, then start a new session.
 
 ```text
 Set up SimplySay so it loads in every new session of the AI agents on this computer.
