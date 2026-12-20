@@ -5,11 +5,11 @@
   </picture>
 </h1>
 
-<p align="center"><b>Half the reading. The facts you act on.</b><br>SimplySay makes AI agents reply in short, plain messages: the answer first, then what you must do.</p>
+<p align="center"><b>Less to read, everything you need.</b><br>It makes AI agents answer in short, plain messages, with the answer first and only what you need.</p>
 
 <p align="center"><a href="#install">Install</a> · <a href="#use-it">Use it</a> · <a href="#how-it-compares">How it compares</a> · <a href="#limits">Limits</a> · <a href="docs/install.md">Setup guide</a></p>
 
-On 18 tool-heavy test tasks, Claude Opus, Claude Sonnet and GPT Sol replies with SimplySay had **46% of the words** of replies with no instructions. They kept **83% of the practical facts**, the same as no instructions (84%), and they read more clearly. [Results](#how-it-compares)
+On 18 test tasks, Claude Opus, Claude Sonnet and GPT Sol replies had **about half the words** (46%) and kept **the same practical facts** (83% against 84% with no instructions).
 
 ## Before and after
 
@@ -50,6 +50,27 @@ On 18 tool-heavy test tasks, Claude Opus, Claude Sonnet and GPT Sol replies with
 </details>
 
 Both replies give the leak, the lockout risk, the insurance deadline and the two actions. The short one leaves out the reasoning and the causes. [More examples](docs/examples.md)
+
+## How it compares
+
+Average of Claude Opus, Claude Sonnet and GPT Sol on 18 tool-heavy test tasks, 2 runs each, graded blind by Claude Opus. <ins>**Bold and underlined**</ins> marks the best, or a tie for the best.
+
+| Instructions | Words to read | Practical facts<br>kept | Clear on first read<br>(1 to 5) | Wrong claims<br>per task |
+| --- | ---: | ---: | ---: | ---: |
+| **SimplySay** | 46% | <ins>**83%**</ins> | <ins>**4.5**</ins> | <ins>**0.29**</ins> |
+| [TLDR](https://github.com/0p9b/TLDR) | <ins>**41%**</ins> | 67% | <ins>**4.5**</ins> | 0.49 |
+| [concise-mode](https://github.com/YahyaZekry/agent-skills) | 57% | 75% | <ins>**4.5**</ins> | 0.42 |
+| [Caveman](https://github.com/JuliusBrussee/caveman) | 76% | 77% | 4.1 | 0.56 |
+| "Be brief." | 72% | 77% | 4.2 | 0.52 |
+| None | 100% | <ins>**84%**</ins> | 4.0 | 0.38 |
+
+Practical facts are the actions, decisions, deadlines, risks and commands you need. A gap of 1 point is noise.
+
+- TLDR is shorter, but it keeps 16 points fewer practical facts.
+- With no instructions, Claude Opus alone keeps more facts (95% against 92%).
+- A second judge, DeepSeek V4.1 Flash, gave the same result.
+
+[Results for each model](docs/rival-comparison.md)
 
 ## Install
 
@@ -125,49 +146,23 @@ It rewrites one reply that is still too long, much shorter and in plain words.
 It comes with the Claude Code plugin. For other agents, run `npx skills add Shilo/SimplySay --skill shorter`. In Codex, type `$shorter`. [Results](docs/shorter.md)
 
 **`/simplysay-stats`**\
-It estimates how much less you read with SimplySay, as a range of words and reading time. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats` in a terminal. It needs about 20 prompts in 5 chats with SimplySay, and chats from before you installed it. Claude Code deletes chats after 30 days by default. It reads only your local chat history, and no model reads your chats. [How it works](docs/stats-command.md)
+It estimates how much less you read, as a range of words and reading time. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats`. It needs about 20 prompts in 5 chats with SimplySay, plus chats from before you installed it. It reads only your local chat history. [How it works](docs/stats-command.md)
 
-## How it compares
+## Is it for you?
 
-The average for Claude Opus 5.5, Claude Sonnet 5.5 and GPT-6.2 Sol, with 2 runs each, on 18 invented tool-heavy tasks. A Claude Opus judge graded the replies without seeing the names. **Bold** marks the best result, or a tie for the best.
-
-| Instructions | Words to read<br>(none = 100%) | Practical facts<br>kept | Clear on first read<br>(1 to 5) | Wrong claims<br>per task |
-| --- | ---: | ---: | ---: | ---: |
-| [TLDR](https://github.com/0p9b/TLDR) | **41%** | 67% | **4.5** | 0.49 |
-| **SimplySay** | 46% | **83%** | **4.5** | **0.29** |
-| [concise-mode](https://github.com/YahyaZekry/agent-skills) | 57% | 75% | **4.5** | 0.42 |
-| "Be brief." | 72% | 77% | 4.2 | 0.52 |
-| [Caveman](https://github.com/JuliusBrussee/caveman) | 76% | 77% | 4.1 | 0.56 |
-| None | 100% | **84%** | 4.0 | 0.38 |
-
-Practical facts are what you must do, decide or watch for: actions, deadlines, risks, failures and exact commands. A gap of 1 point is within noise.
-
-- TLDR is 5 points shorter than SimplySay, but it keeps 16 points fewer practical facts.
-- concise-mode and TLDR are as clear as SimplySay.
-- On Claude Opus alone, no instructions keep more facts (95% against 92%). On GPT Sol alone, Caveman keeps as many facts as SimplySay, with more words.
-
-A second judge, DeepSeek V4.1 Flash, gave the same result: SimplySay and no instructions kept 85% of practical facts, and the rivals kept 68% to 79%. [Results for each model, and the old chat test](docs/rival-comparison.md)
-
-## When to use it
-
-- You read agent replies all day, and you want less to read.
-- You want the answer and the actions first.
-- You want the facts kept, not only fewer words.
-
-## When not to
-
-- You want long explanations that teach a topic.
-- You want logs, reports or files word for word. SimplySay leaves those unchanged anyway.
-- You care only about token cost. Caveman-style rules target that.
-- You accept losing some facts for the shortest replies. TLDR is shorter.
-- You want short replies only sometimes. Install only `/shorter` and type it when you need it.
+| Use it if you | Skip it if you |
+| --- | --- |
+| read agent replies all day | want long lessons that teach a topic |
+| want the answer and the actions first | care only about token cost (try Caveman) |
+| want the facts kept, not only fewer words | accept lost facts for the shortest replies (try TLDR) |
+| | want short replies only sometimes (install only `/shorter`) |
 
 ## Limits
 
-AI models graded every test. No people were timed or asked, so the tests do not prove faster reading. The tasks are invented, with read-only tools. A trial on one person's own work is still running. On Claude Haiku and DeepSeek Flash, SimplySay was also short and kept facts, but those models got only 1 run.
+AI models graded every test, on invented tasks. No people were timed. A trial on real work is still running. Claude Haiku and DeepSeek Flash got only 1 run.
 
 ## More
 
-[Full results](docs/real-use-results.md) · [Rival comparison](docs/rival-comparison.md) · [Versions](docs/versions.md) · [All benchmarks](docs/benchmarks/README.md) · [Research](docs/research-short-practical-plain.md) · [Setup guide](docs/install.md) · [CI and local checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand.md)
+[Full results](docs/real-use-results.md) · [Rival comparison](docs/rival-comparison.md) · [Versions](docs/versions.md) · [All benchmarks](docs/benchmarks/README.md) · [Research](docs/research-short-practical-plain.md) · [Setup guide](docs/install.md) · [Checks](docs/checks.md) · [Design](docs/design.md) · [Brand assets](docs/brand.md)
 
 [MIT License](LICENSE) © 2026 Shilo · [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md)
