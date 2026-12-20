@@ -9,9 +9,11 @@ node --test site/check.test.mjs
 npx serve dist
 ```
 
-The build reads the install prompt from the first fenced block under Install in the root README. It sanitizes the 12 documents listed in guides.json and builds a text index for search. Include new guide paths in the Showcase workflow too. Other repository links open on GitHub.
+The build reads the install prompt from the first fenced block under Install in the root README. It sanitizes the 13 documents listed in guides.json and builds a text index for search. Include new guide paths in the Showcase workflow too. Other repository links open on GitHub.
 
-The stats replay uses the maintainer's unedited Markdown output from `node skills/simplysay-stats/stats.mjs --format md`. To refresh it, review the output for privacy, save it as site/stats-YYYY-MM-DD.md and update statsDate in build.mjs. No visitor chats are accessed.
+The README badge and the command replay use one measurement of the maintainer’s local history. From the repository root, run `node tools/update-stats-badge.mjs` or `.\tools\update-stats-badge.ps1` to refresh the SVGs, README, results notes and site/stats.md together. Review the diff before publishing. The replay file stores a capture date and the command’s Markdown report, without chat text. Building the site reads that file and never scans chat history.
+
+On a clean main branch matching origin/main, `.\tools\update-stats-badge.ps1 -Publish` takes a fresh measurement and asks before committing and pushing. To keep an already reviewed local measurement, commit those files instead of rerunning the updater.
 
 GitHub Pages uses Actions. The Showcase workflow checks site changes on pull requests and deploys on pushes to main that change a site input. The manual trigger can redeploy main. No model credentials are used in CI.
 

@@ -1,4 +1,12 @@
-# Reading-saved stats command
+# /simplysay-stats — Estimate reading time saved
+
+Type `/simplysay-stats` to compare similar prompts with and without SimplySay. The report uses local chat history. It needs older chats from before setup and enough comparable prompts across at least five chats with SimplySay.
+
+The percentage shows how much reading time **remains**. For example, 60% reading time means about 40% less reading. The estimate assumes you read every word at 238 words per minute.
+
+[How SimplySay works](simplysay.md) · [How results are calculated](real-use-results.md#how-we-counted)
+
+## Command reference
 
 Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/stats.mjs), Claude Code command: [SKILL.md](../skills/simplysay-stats/SKILL.md), tests: [stats.test.mjs](../tests/stats/stats.test.mjs). The first draft of this page was an open idea. This version records what was challenged, what research found and what was chosen.
 

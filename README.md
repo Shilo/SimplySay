@@ -9,7 +9,7 @@
   <a href="docs/real-use-results.md#how-we-counted">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/brand/shilo-stats-dark.svg">
-      <img src="docs/brand/shilo-stats-light.svg" width="380" alt="Shilo&apos;s SimplySay stats, Dec 20: 61% reading time (50–83% estimated), 2 hours 50 minutes saved, 42,600 fewer words.">
+      <img src="docs/brand/shilo-stats-light.svg" width="380" alt="Shilo&apos;s SimplySay stats, Dec 20: 61% reading time (50–78% estimated), 3 hours 20 minutes saved, 49,100 fewer words.">
     </picture>
   </a>
 </p>
@@ -151,7 +151,7 @@ More ways to install are in the [setup guide](docs/install.md).
 - In OpenCode 2.2.6, use `/skills` and select the skill by name. For example, selecting `expand` inserts `@expand`.
 - Stats reads the chat history your agents keep on this computer ([which agents](docs/stats-command.md#how-it-finds-the-replies)). It needs chats from before SimplySay, and at least 5 chats after it. Your chats stay on your computer.
 
-[`/shorter` results](docs/shorter.md) · [`/expand` guide and tests](docs/expand.md) · [How stats works](docs/stats-command.md)
+[SimplySay](docs/simplysay.md) · [`/shorter`](docs/shorter.md) · [`/expand`](docs/expand.md) · [`/simplysay-stats`](docs/stats-command.md)
 
 ## Is it for you?
 

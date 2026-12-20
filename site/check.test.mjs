@@ -50,12 +50,35 @@ test("search covers all documents and the stats replay preserves the command out
   const search = json("../dist/search");
   for (const file of json("../dist/files"))
     assert.ok(search[file].trim(), file);
-  const raw = readFileSync(
-    new URL("stats-" + data.statsDate + ".md", import.meta.url),
-    "utf8",
-  );
-  const lines = raw.split(/\r?\n/).filter((x) => x && !x.startsWith("```"));
+  const raw = readFileSync(new URL("stats.md", import.meta.url), "utf8");
+  assert.ok(raw.startsWith(`<!-- captured ${data.statsDate} -->`));
+  const lines = raw
+    .replace(/^<!--.*-->/, "")
+    .split(/\r?\n/)
+    .filter((x) => x && !x.startsWith("```"));
   for (const line of lines)
     for (const part of line.replace(/^- /, "").split(/\*+/).filter(Boolean))
       assert.ok(data.stats.includes(part.trim()), part);
+});
+test("the skill guides identify the automatic skill and each command", () => {
+  const names = data.sections.learn.map((file) => {
+    const [name, description] = data.titles[file].split(" — ");
+    assert.ok(description, file);
+    return name;
+  });
+  assert.deepEqual(names, [
+    "SimplySay",
+    "/shorter",
+    "/expand",
+    "/simplysay-stats",
+  ]);
+});
+test("the install dialog uses the first prompt in the README install section", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const prompt = readme
+    .split("## Install")[1]
+    .split("\x60\x60\x60")[1]
+    .replace(/^[^\n]*\n/, "")
+    .trim();
+  assert.equal(data.install.replaceAll("\r", ""), prompt.replaceAll("\r", ""));
 });

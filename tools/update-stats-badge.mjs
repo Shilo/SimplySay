@@ -7,10 +7,11 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   collect, duration, matchGroups, MIN_SESSIONS, MIN_WITH, percentText, READING_RATE,
-  shownMinutes, shownWords, summarize, timeComparison,
+  shownMinutes, shownWords, summarize, render, timeComparison,
 } from '../skills/simplysay-stats/stats.mjs';
 
 const root = new URL('../', import.meta.url);
+const replayPath = 'site/stats.md';
 const notesPath = 'docs/real-use-results.md';
 const badgePath = theme => `docs/brand/shilo-stats-${theme}.svg`;
 const mainRef = 'refs/heads/main';
@@ -75,8 +76,7 @@ function concernsAgent(issue, agents) {
   return agents.some(agent => issue.agent === agent || issue.agent.startsWith(`${agent} `));
 }
 
-export function badgeData(found, previousAgents = []) {
-  const summary = summarize(found.turns);
+export function badgeData(found, previousAgents = [], summary = summarize(found.turns)) {
   const agents = summary.hosts.filter(host => host.count > 0).map(host => host.host);
   const included = [...new Set([...agents, ...previousAgents])];
   const blockers = readIssues(found).filter(issue => !issue.skipped && concernsAgent(issue, included));
@@ -328,7 +328,7 @@ export async function main(args = process.argv.slice(2)) {
   const head = publish ? publishBase() : null;
 
   const now = Date.now();
-  const before = new Map(['README.md', notesPath, ...Object.keys(themes).map(badgePath)].map(path => [path, readFileSync(local(path), 'utf8')]));
+  const before = new Map(['README.md', notesPath, replayPath, ...Object.keys(themes).map(badgePath)].map(path => [path, readFileSync(local(path), 'utf8')]));
   const oldNotes = before.get(notesPath);
   const snapshot = /<!-- stats-badge:begin -->[\s\S]*?<!-- stats-badge:end -->/;
   const previous = oldNotes.match(snapshot)?.[0];
@@ -336,7 +336,8 @@ export async function main(args = process.argv.slice(2)) {
   const previousAgents = previous.match(/Agents counted: ([^.]+)\./)?.[1].split(', ') ?? ['Claude Code', 'Codex'];
   process.stdout.write('Reading local chat history and matching comparable prompts.\n');
   const found = await collect({ now });
-  const data = badgeData(found, previousAgents);
+  const summary = summarize(found.turns);
+  const data = badgeData(found, previousAgents, summary);
   process.stdout.write(badgeRefreshReport(found, data, now));
   const output = new Map(Object.entries(themes).map(([theme, colors]) => {
     const symbol = readFileSync(local(`docs/brand/artwork/${colors.mark}`), 'utf8');
@@ -344,6 +345,12 @@ export async function main(args = process.argv.slice(2)) {
     if (!mark) throw new Error('The SimplySay mark is missing.');
     return [badgePath(theme), renderBadge(data, theme, now, mark)];
   }));
+  // Use the same matched prompts and confidence intervals for both displays.
+  const captured = date(now, { year: 'numeric', month: '2-digit', day: '2-digit' });
+  const [month, day, year] = captured.split('/');
+  const report = render(found, summary, { format: 'md', unicode: true });
+  const newline = before.get(replayPath).includes('\r\n') ? '\r\n' : '\n';
+  output.set(replayPath, `<!-- captured ${year}-${month}-${day} -->\n\n${report}\n`.replaceAll('\n', newline));
   output.set('README.md', updateBadgeAlt(before.get('README.md'), data, now));
   const scope = data.agents.map(agent => agent === 'Claude' ? 'Claude Code' : agent).join(', ');
   output.set(notesPath, oldNotes.replace(snapshot, () => [

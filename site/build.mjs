@@ -83,8 +83,10 @@ for (const item of data.results) {
   item.code = item.replies.map((r) => measure(r).code);
   item.replies = item.replies.map(render);
 }
-const statsDate = "2026-12-20";
-const stats = render(read("stats-" + statsDate + ".md"));
+const replay = read("stats.md");
+const statsDate = replay.match(/^<!-- captured (\d{4}-\d{2}-\d{2}) -->/)?.[1];
+if (!statsDate) throw new Error("Missing capture date in site/stats.md");
+const stats = render(replay);
 const setup = read("../README.md")
   .split(/^## Install\s*$/m)[1]
   ?.split(/^## /m)[0];

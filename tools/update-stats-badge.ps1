@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-Refreshes the SimplySay README badge and pauses so you can read the output.
+Refreshes the SimplySay README badge and demo stats and pauses so you can read the output.
 
 .DESCRIPTION
 Runs the Node.js updater and displays its output in this window. The default
 refresh changes local files only. From File Explorer, choose Run with PowerShell.
 
 .PARAMETER Publish
-From a clean main branch, refresh the badge, show the Git diff, and ask
+From a clean main branch, refresh the badge and demo stats, show the Git diff, and ask
 before committing and pushing.
 
 .EXAMPLE
@@ -27,9 +27,9 @@ try {
     if ($Publish) { $updaterArgs += '--publish' }
 
     if ($Publish) {
-        Write-Host 'Refreshing the badge for review before publishing.'
+        Write-Host 'Refreshing the badge and demo stats for review before publishing.'
     } else {
-        Write-Host 'Refreshing the badge locally.'
+        Write-Host 'Refreshing the badge and demo stats locally.'
     }
     & $node.Source $updater @updaterArgs
     $exitCode = $LASTEXITCODE

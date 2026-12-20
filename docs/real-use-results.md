@@ -9,9 +9,9 @@ December 19, 2026 · [Invented test cases, replies and grades](../tests/realuse/
 ## How we counted
 
 <!-- stats-badge:begin -->
-Updated December 20, 2026. Matched prompts with SimplySay span December 12, 2026 to December 20, 2026. Agents counted: Claude Code, Codex.
+Updated December 20, 2026. Matched prompts with SimplySay span December 12, 2026 to December 20, 2026. Agents counted: Claude Code, Codex, OpenCode.
 
-519 prompts with SimplySay and 4,474 without it. 61% reading time (50–83% estimated range). About 2 hours 50 minutes saved. 42,600 fewer words.
+598 prompts with SimplySay and 4,833 without it. 61% reading time (50–78% estimated range). About 3 hours 20 minutes saved. 49,100 fewer words.
 <!-- stats-badge:end -->
 
 The badge compares the maintainer’s chats with and without SimplySay. Stats matches prompts by agent, model and kind of work. The period covers matched prompts with SimplySay. Codex recorded an early copy of the SimplySay instructions on December 12, 2026, before the December 17 installation in the study below.
@@ -22,7 +22,9 @@ To refresh Shilo’s badge on the maintainer’s machine, run `node tools/update
 
 The updater reads stats locally. It prints the dates, agents, prompt counts, and estimates used for the badge, then lists the files it will update. It groups agents outside the estimate and explains any warnings that affect the result. It keeps the previous badge if too few chats match, the scan stops early, or an agent in the estimate could not be read.
 
-To publish, start from a clean `main` that matches `origin/main`. Run `node tools/update-stats-badge.mjs --publish` or `.\tools\update-stats-badge.ps1 -Publish`. The updater shows the proposed diff. It writes, commits and pushes the badge files after you confirm. Only the displayed totals are published.
+The same scan supplies the website’s `/simplysay-stats` replay in [site/stats.md](../site/stats.md). The file contains the capture date and the command’s report, including agent names and any warnings. It contains no chat text.
+
+To publish, start from a clean `main` that matches `origin/main`. Run `node tools/update-stats-badge.mjs --publish` or `.\tools\update-stats-badge.ps1 -Publish`. The updater shows the proposed diff. It writes, commits and pushes the badge and replay files after you confirm.
 
 ## Method
 

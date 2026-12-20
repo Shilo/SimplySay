@@ -1,6 +1,14 @@
 <a href="../README.md"><img src="brand/favicon.svg" align="right" width="40" height="40" alt="SimplySay home"></a>
 
-# A /shorter command, and shorter end-of-task reports
+# /shorter — Get a shorter version of the last reply
+
+Type `/shorter` after a long answer. The agent rewrites it once, starting with the answer and keeping essential actions, deadlines and risks. The next reply uses your usual settings.
+
+Try `/shorter next steps` to focus on what to do, or `/shorter for my boss` for a message you can send. Check important details against the original.
+
+[Install this skill](install.md#install-one-rewrite-skill) · [Get more detail](expand.md) · [Automatic replies](simplysay.md)
+
+## Test history
 
 December 19, 2026 · [Invented cases, replies and grades](../tests/realuse/README.md#shorter-and-end-of-task-reports)
 

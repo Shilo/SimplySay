@@ -324,18 +324,13 @@ function localize() {
     for (const command of commands) {
       const button = $("#" + command.id);
       const active = mode === command.replies[baseline];
-      const label = active
-        ? t("undo", { command: command.name })
-        : command.name;
+      const undo = t("undo", { command: command.name });
+      const label = active ? undo : command.name;
       button.setAttribute("aria-pressed", active);
       button.title = button.ariaLabel = label;
       button.innerHTML =
         icon(active ? Undo2 : command.symbol) +
-        "<span>" +
-        label +
-        '</span><span class="compact-label">' +
-        command.name +
-        "</span>";
+        `<span class="command-label"><span>${command.name}</span><span>${undo}</span></span>`;
     }
     $("#answer").classList.toggle("stats", stats);
     $("#answer").innerHTML = stats ? data.stats : current.replies[mode];
@@ -407,7 +402,7 @@ function localize() {
   async function library() {
     const groups = {
       start: [BookOpen, t("start")],
-      learn: [ChevronsDown, t("learn")],
+      learn: [Sparkles, t("learn")],
       evidence: [ChartNoAxesColumn, t("evidence")],
       project: [FolderOpen, t("project")],
     };
@@ -455,9 +450,18 @@ function localize() {
           const a = document.createElement("a");
           a.href = docUrl(f);
           a.lang = "en";
-          a.innerHTML = icon(FileText);
           const caption = document.createElement("span");
-          caption.textContent = data.titles[f];
+          if (name === "learn") {
+            const [skill, description] = data.titles[f].split(" — ");
+            const label = document.createElement("code");
+            label.textContent = skill;
+            a.className = "skill";
+            a.append(label);
+            caption.textContent = description;
+          } else {
+            a.innerHTML = icon(FileText);
+            caption.textContent = data.titles[f];
+          }
           const at = search[f].toLowerCase().indexOf(term);
           if (term && at >= 0) {
             const snippet = document.createElement("small"),
@@ -471,6 +475,8 @@ function localize() {
             caption.append(snippet);
           }
           a.append(caption);
+          if (name === "learn")
+            a.insertAdjacentHTML("beforeend", icon(ChevronRight));
           section.append(a);
         }
         container.append(section);

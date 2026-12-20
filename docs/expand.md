@@ -1,6 +1,6 @@
 <a href="../README.md"><img src="brand/favicon.svg" align="right" width="40" height="40" alt="SimplySay home"></a>
 
-# Expand the last reply
+# /expand — Get more detail on the last reply
 
 Type `/expand` after an answer to get a fuller version. Use `/expand why` for the reasons or `/expand test results` for the checks behind that answer. The words after the command select part of the last reply. Ask a new question separately.
 
