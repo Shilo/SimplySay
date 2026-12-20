@@ -20,6 +20,7 @@ import {
   Blocks,
   ChartNoAxesColumn,
   Info,
+  Scale,
   Copy,
   X,
   ChevronRight,
@@ -176,8 +177,9 @@ function localize() {
   $("#examples").innerHTML = examples
     .map((e) => link(e.id, ...labels[e.id]))
     .join("");
-  $("footer").innerHTML =
-    '<button id="about">' + icon(Info) + "" + t("about") + "</button>";
+  $("#about").innerHTML = icon(Info) + t("about");
+  $("#terms").textContent = t("terms");
+  $("#terms").insertAdjacentHTML("afterbegin", icon(Scale));
   $("#menu").innerHTML = icon(PanelLeft);
   $("#installButton").insertAdjacentHTML("afterbegin", icon(ArrowDownToLine));
   $("dialog button").innerHTML = icon(X);

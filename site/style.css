@@ -180,6 +180,11 @@ footer {
   margin-top: auto;
   padding-top: 20px;
 }
+footer a {
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .compact {
   --rail: 76px;
 }
