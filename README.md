@@ -14,9 +14,15 @@
   </a>
 </p>
 
-**Less to read, everything you need.** AI agents reply in short, plain messages, with the answer first.
+**Less to read, everything you need.** SimplySay gives you short, plain AI replies so you can keep up with fast-moving work. Read less, understand the answer on the first pass, and act sooner.
 
 **[Install](#install)** · [Use it](#use-it) · [How it compares](#how-it-compares) · [Setup guide](docs/install.md) · [Brand assets](docs/brand.md)
+
+## Goals
+
+- Cut as much text as possible while keeping the practical facts. Keep a fact if it changes what you do, decide, or watch for.
+- Put the answer first. Use short, complete sentences, active voice, and consistent terms. These choices draw on [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/about_STE.html) and adapt it for chat.
+- Measure words to read, facts kept, clarity, and errors. Compare against no instructions and other brevity skills on the same tasks. [Results](#how-it-compares)
 
 ## Before and after
 

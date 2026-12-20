@@ -1,6 +1,13 @@
 # SimplySay
 
-SimplySay is an open-source set of agent skills that makes human-facing replies shorter and easier to act on. It leads with the answer and preserves facts, actions, risks, and uncertainty. The Node.js CLI installs and removes the default instructions and on-demand skills across supported hosts. Shorter and Expand rewrite a single reply, Stats estimates reading savings from local chat history, and the static showcase demonstrates the skills with saved examples.
+SimplySay is an open-source set of agent skills that reduces how much people have to read and process while AI agents work. The Node.js CLI installs and removes the default instructions and on-demand skills across supported hosts. Shorter and Expand rewrite a single reply, Stats estimates reading savings from local chat history, and the static showcase demonstrates the skills with saved examples.
+
+## Product goals
+
+- Make replies as short and plain as possible so people can understand the answer and act quickly. Lead with what matters.
+- Keep facts that change what the reader would do, decide, or watch for. Preserve actions, deadlines, failures, risks, meaningful uncertainty, and exact commands when they matter.
+- Adapt ASD-STE100 Simplified Technical English for chat. Use short, complete sentences, active voice, consistent terms, and one instruction per sentence.
+- Judge changes by words to read, practical facts kept, clarity, and wrong claims. Compare with no instructions and other brevity skills on fresh tasks. [Priorities](docs/priorities.md#goal) · [Rival results](docs/rival-comparison.md)
 
 ## Working rules
 

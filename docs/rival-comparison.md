@@ -4,7 +4,7 @@
 
 December 20, 2026 · [Replies and grades](../tests/realuse/README.md) · [Current skill](../skills/simplysay/SKILL.md)
 
-**On real tool-heavy tasks, the current text (`n6s`) used 46% of the words of no instructions and kept the same practical facts (83% against 84%).** Every rival kept fewer practical facts. TLDR was shorter (41%) but kept 67%. Averages are for Claude Opus, Claude Sonnet and GPT Sol.
+**SimplySay used 46% of the words and kept 83% of practical facts, compared with 84% with no instructions.** TLDR used 41% of the words and kept 67% of practical facts. The averages cover Claude Opus, Claude Sonnet, and GPT Sol. The tests measure how much people have to read and what they still have available to act on.
 
 ## Current text on tool-heavy tasks
 

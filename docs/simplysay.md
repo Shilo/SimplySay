@@ -8,7 +8,9 @@ Installing a skill alone can leave it available only on request. If replies do n
 
 ## What changes
 
-The agent puts the answer first. It aims for about 50 words and keeps the actions, deadlines and risks that affect your decision. It gives more detail when you ask. The instructions apply to messages you read. They leave code, documents and quoted text in the format you requested.
+The agent puts the answer first so you can understand it quickly and get back to work. It aims for about 50 words and uses more when you need them. It keeps the facts that change what you do, decide, or watch for, such as deadlines, failures, risks, and exact commands.
+
+The writing style draws on [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/about_STE.html). For chat, this means short, complete sentences, familiar words, active voice, and one instruction per sentence. SimplySay keeps technical terms when they add precision. Code, documents, and quoted text keep the format you requested.
 
 For example, if you ask “Can we release today?”, a reply might say:
 

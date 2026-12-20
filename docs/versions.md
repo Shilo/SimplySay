@@ -4,7 +4,7 @@
 
 What each version of the skill told the agent, what it did to replies, and how to offer a choice of length later.
 
-**Current: `j1`, since December 19, 2026.** It replaced `i1`, which left out 10 to 17 of every 100 needed facts on new tool-heavy tasks. `j1` was not run on the 18 conversations below. Its results are in [real-use results](real-use-results.md#fixing-the-lost-facts-j1).
+**Current: `n6s`.** See the [latest evaluation](real-use-results.md#half-the-words-n6s) for the trade-off between words to read, practical facts kept, and clarity. The table below records earlier versions.
 
 | Version | Words | Needed facts kept | Clear (1 to 5) | Follow-up questions |
 | --- | ---: | ---: | ---: | ---: |

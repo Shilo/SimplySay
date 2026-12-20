@@ -1,20 +1,18 @@
 # Direction and priorities
 
-December 19, 2026. This page sets the direction for the next changes to SimplySay and to a possible `/shorter` command. Read it before you plan new tests.
+Read the goal and ship rule before planning tests for SimplySay or `/shorter`. The findings below record the December 2026 trials.
 
 ## Goal
 
-**In one line:** the person gets every practical fact in the fewest, simplest words, so they can understand and act as fast as possible with the least mental effort. Every rule, format and test serves this line.
+Give the reader every practical fact in the fewest, simplest words. AI agents can work faster than people can read their replies. Reduce the attention and time it takes to understand the answer, make a decision, and continue with the work.
 
-In this order, for both SimplySay and `/shorter`:
+For SimplySay and `/shorter`, keep facts that change what the reader would do, decide, or watch for. This includes deadlines, failures, risks, and exact commands when they matter. Cut repeated context and routine narration. Give more detail when the reader asks or needs it.
 
-1. Simple, short replies.
-2. Practical facts kept: what the person must do, decide or watch out for, deadlines, failures and risks that affect them, and exact commands. Reasons, passed checks, how sure the agent is, how the work was done and background count only when they change an action.
-3. Replies that read like ASD-STE100 Simplified Technical English. This is measured in the replies (words per sentence, share of sentences over 20 words, passive voice, labels, and the judges' clarity score). The instructions do not have to name STE.
+Evaluate the replies on word count, practical facts kept, clarity on the first read, and wrong claims. Compare with no instructions and with other brevity skills. A smaller word count alone cannot show that a reply is easier to use. [Rival comparison](rival-comparison.md)
 
 Length target: on each big model, a reply should have at most half the words of the same reply with no skill. Above that, the reader still finds it too long. A reply that keeps every fact but is too long still fails the goal. A reply that is short but drops a needed fact also fails it.
 
-"Plain" means the style of ASD-STE100 Simplified Technical English, adapted for chat: one idea per sentence, short sentences, active voice, common words, the same word for the same thing, complete sentences, and the action first.
+For chat, adapt selected rules from [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/about_STE.html). Use short, complete sentences, active voice, familiar words, consistent terms, and one instruction per sentence. Keep precise technical names. Sentence length and passive voice help explain readability scores. They do not establish conformance with the standard.
 
 ## Ship rule
 
