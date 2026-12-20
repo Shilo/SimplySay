@@ -16,7 +16,7 @@ The script prints one top line (the reading time in bold, the time saved in brac
 
 **Reading time**
 - All agents: **46%** (40–55%)
-- Claude Code: **50%** (41–60%)
+- Claude: **50%** (41–60%)
 - Codex: **37%** (28–49%)
 
 **Data**
@@ -29,7 +29,7 @@ What the lines mean:
 - The time saved follows in brackets, not bold. It replaced a "SimplySay" title. It is the words saved read at 238 words per minute, the adult mean for English non-fiction (see "Reading rate"), as one number in full words: to the nearest minute below an hour ("45 minutes saved"), to the nearest 10 minutes above ("2 hours 20 minutes saved", "1 hour saved"). It assumes the person reads every word. With clearly more words, it is "**112% reading time** (20 minutes more reading)". The brackets are left out when the change is not clear ("**No clear change in reading time**"), and the time is left out when most words are in Chinese, Japanese, Thai or similar scripts. With no range, the brackets say it: "(2 hours 20 minutes saved, estimate)", or "(estimate)" when there is no time. With too little data, there is no bar: "Not enough data yet" comes first, followed by the reason.
 - The bar comes after the top line, in a code block, with no label. It is 40 cells in brackets, 2.5% each, so the line is 42 characters. Its filled part is the reading time that remains: round(40 × remaining ÷ 100) cells, at most 40, of `█`, where remaining = 100 − the percent of words saved. The rest are spaces, which keep the width of a full cell in every monospace font. With more words than before, the bar is full. With no clear change, it still shows the point estimate. Without UTF-8, the fill is `#`.
 - The percent comes from words per answer. "Words per answer" is all the words the agent wrote for one prompt, including its progress messages before the final reply and its code blocks. Tool output and subagents are not counted.
-- Every line in the two lists is "Label: value", with no final period.
+- Every line in the two lists is "Label: value", with no final period. Claude Code is shown as "Claude".
 - "Reading time" uses the same measure as the top line and the bar, so nothing switches between "fewer words" and "reading time". Each line is the point value, then the 95% range from the session bootstrap in brackets, both as reading time: 100 − the saving, and 100 − the upper and lower bounds of the saving, lowest first. "All agents: 46% (40–55%)" shows only with two or more agents; with one agent, only its own line shows. With more words, the numbers go above 100%: "Codex: 108% (92–118%)".
 - Each agent's range uses exactly the same bootstrap as the total (the same function: same seed, 400 rounds, 95%, whole chats resampled), over that agent's own groups. There is no weaker method: when the bootstrap returns no range (fewer than half the rounds usable), when the agent has fewer than 5 chats with SimplySay, or when every chat gives the same number, the line shows only the point value. "Other agents" merges agents after the fifth and shows only the point value. Label the result as an estimate: the ranges do it, or "estimate" in the top line's brackets when there is no range (every chat gives the same number): "**60% reading time** (4 minutes saved, estimate)".
 - "Prompts calculated: N with SimplySay + M without SimplySay" counts the matched prompts with SimplySay and the baseline: prompts without SimplySay from the same agent, model and kind of work (tool-call count), mostly from the 30 days before the first prompt with it, plus any later ones. See "Baseline window".

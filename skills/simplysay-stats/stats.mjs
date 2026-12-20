@@ -757,6 +757,8 @@ export const unicodeOutput = (env = process.env, platform = process.platform) =>
   return platform === 'win32' || !locale || /utf-?8/i.test(locale);
 };
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+// The name shown for an agent: "Claude" for Claude Code. Only the output changes.
+const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // The lists use the summary's measure: the reading time that remains, 100 − the percent of words saved.
 
 // The layout: the reading time that remains in bold with the time saved in brackets, then a bar without a label,
@@ -778,7 +780,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
   const details = []; // "Data": what was counted, what was not, and warnings
   const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
 
-  if (!read.length) parts.push(bold('No chat history found for Claude Code or Codex'));
+  if (!read.length) parts.push(bold('No chat history found for Claude or Codex'));
   else if (!summary.total) parts.push(bold(`No chats to count yet${inDays}`));
   else if (!enough) {
     parts.push(bold('Not enough data yet'));
@@ -822,7 +824,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     };
     // With one agent, only its line. With more: "All agents", then one line per agent, most prompts with SimplySay
     // first, at most 5 (the rest merge into "Other agents", which shows no range).
-    if (summary.hosts.length === 1) reading.push(`${summary.hosts[0].host}: ${withRange(overall)}`);
+    if (summary.hosts.length === 1) reading.push(`${shown(summary.hosts[0].host)}: ${withRange(overall)}`);
     else if (summary.hosts.length > 1) {
       reading.push(`All agents: ${withRange(overall)}`);
       const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
@@ -834,7 +836,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
         const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      for (const host of rows) reading.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : withRange(host)}`);
+      for (const host of rows) reading.push(`${shown(host.host)}: ${host.count < MIN_WITH ? 'too few prompts yet' : withRange(host)}`);
     }
     details.push(`Prompts calculated: ${bold(number(count))} with SimplySay + ${bold(number(withoutCount))} without SimplySay`);
     if (summary.changing) details.push('Warning: replies were already changing before SimplySay, so treat the result with care');

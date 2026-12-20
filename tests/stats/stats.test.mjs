@@ -86,7 +86,7 @@ test('Claude Code: compares chats with and without SimplySay and shows the savin
       `[${'█'.repeat(16)}${' '.repeat(24)}]`,
       '',
       'Reading time',
-      '- Claude Code: 40%', // one agent: only its line; every chat gives the same number, so no range
+      '- Claude: 40%', // one agent: only its line; every chat gives the same number, so no range
       '',
       'Data',
       '- Prompts calculated: 20 with SimplySay + 30 without SimplySay',
@@ -182,7 +182,7 @@ test('Only the same agent, model and kind of work are compared', async () => {
 test('Messages for no history, no SimplySay chats, nothing to compare and more reading', async () => {
   const b = box();
   try {
-    assert.equal((await report(b.home)), 'No chat history found for Claude Code or Codex');
+    assert.equal((await report(b.home)), 'No chat history found for Claude or Codex');
     b.write(['.claude', 'projects', 'p', 'off.jsonl'], claudeSession(false, 3, 100));
     assert.match((await report(b.home)), /So far: 0 comparable prompts in 0 chats/);
     rmSync(join(b.home, '.claude', 'projects', 'p', 'off.jsonl'));
@@ -480,7 +480,7 @@ test('Template: by agent, sorted, merged after five, "too few prompts yet", and 
   for (const [host, withCount] of agents) turns.push(...many(20, () => turn(host, false, 200)), ...many(withCount, () => turn(host, true, 100)));
   const text = render({ read: ['Claude Code', 'Codex'], unsupported: [] }, summarize(turns), { unicode: true });
   // Five, Six and Seven merge into "Other agents".
-  assert.match(text, /\n\nReading time\n- All agents: 50%\n- Claude Code: 50%\n- Codex: 50%\n- A very long agent name: 50%\n- Four: 50%\n- Other agents: 50%\n\nData\n/);
+  assert.match(text, /\n\nReading time\n- All agents: 50%\n- Claude: 50%\n- Codex: 50%\n- A very long agent name: 50%\n- Four: 50%\n- Other agents: 50%\n\nData\n/);
   assert.ok(text.split('\n').every(line => [...line].length <= 72), 'every line fits in 72 characters');
   const few = render({ read: ['Codex'], unsupported: [] }, summarize(turns.filter(t => !['Four', 'Five', 'Six'].includes(t.host))), { unicode: false });
   assert.match(few, /\n- Seven: too few prompts yet(\n|$)/);
@@ -516,7 +516,7 @@ test('Each agent gets its own range, from its own chats; fewer than 5 chats or n
   const text = render({ read: ['Claude Code', 'Codex'], unsupported: [] }, summary, { unicode: true });
   const fmt = row => `${100 - Math.round(row.percent)}% \\(${100 - Math.round(row.high)}–${100 - Math.round(row.low)}%\\)`;
   const [cc, cx] = ['Claude Code', 'Codex'].map(name => summary.hosts.find(h => h.host === name));
-  assert.match(text, new RegExp(`\\nReading time\\n- All agents: ${fmt(summary.overall)}\\n- Claude Code: ${fmt(cc)}\\n- Codex: ${fmt(cx)}\\n- Grok: 50%\\n\\n`));
+  assert.match(text, new RegExp(`\\nReading time\\n- All agents: ${fmt(summary.overall)}\\n- Claude: ${fmt(cc)}\\n- Codex: ${fmt(cx)}\\n- Grok: 50%\\n\\n`));
 });
 
 test('Markdown mode: bold title, list titles and every number in the lists, and the bar in a code block', async () => {
@@ -534,7 +534,7 @@ test('Markdown mode: bold title, list titles and every number in the lists, and 
     '',
     '**Reading time**',
     '- All agents: **42%** (38–45%)', // the mix of the two agents varies between resampled chats
-    '- Claude Code: **50%**',
+    '- Claude: **50%**',
     '- Codex: **25%**',
     '',
     '**Data**',
@@ -555,8 +555,8 @@ test('The --format flag and the Claude Code skill', async () => {
     claudeChats(b, false, 6, 5, 100);
     claudeChats(b, true, 5, 4, 40);
     const markdown = execFileSync(process.execPath, [script, '--format', 'md', '--days', '3650'], { encoding: 'utf8', env });
-    assert.match(markdown, /^\*\*40% reading time\*\* \(5 minutes saved, estimate\)\n\n```\n\[█{16} {24}\]\n```\n\n\*\*Reading time\*\*\n- Claude Code: \*\*40%\*\*\n\n\*\*Data\*\*\n- Prompts calculated: \*\*20\*\* with SimplySay \+ \*\*30\*\* without SimplySay\n/);
-    assert.match(execFileSync(process.execPath, [script], { encoding: 'utf8', env }), /^40% reading time \(5 minutes saved, estimate\)\n\n\[█{16} {24}\]\n\nReading time\n- Claude Code: 40%\n\nData\n/);
+    assert.match(markdown, /^\*\*40% reading time\*\* \(5 minutes saved, estimate\)\n\n```\n\[█{16} {24}\]\n```\n\n\*\*Reading time\*\*\n- Claude: \*\*40%\*\*\n\n\*\*Data\*\*\n- Prompts calculated: \*\*20\*\* with SimplySay \+ \*\*30\*\* without SimplySay\n/);
+    assert.match(execFileSync(process.execPath, [script], { encoding: 'utf8', env }), /^40% reading time \(5 minutes saved, estimate\)\n\n\[█{16} {24}\]\n\nReading time\n- Claude: 40%\n\nData\n/);
     assert.throws(() => execFileSync(process.execPath, [script, '--format', 'html'], { encoding: 'utf8', env, stdio: 'pipe' }), /Usage: stats/);
   } finally { b.done(); }
   const skill = readFileSync(new URL('../../skills/simplysay-stats/SKILL.md', import.meta.url), 'utf8');
