@@ -543,7 +543,7 @@ export function installWindows({ file, hasMark }) {
   }
   return out;
 }
-function replayEvents(host, events, since, turns, session, decision) {
+export function replayEvents(host, events, since, turns, session, decision) {
   const chat = new Chat(host, turns, since, session);
   chat.on = decision.on;
   chat.estimated = !!decision.estimated;
@@ -552,6 +552,7 @@ function replayEvents(host, events, since, turns, session, decision) {
     else if (event.k === 'tool') { if (chat.turn) chat.turn.tools += event.count ?? 1; }
     else if (event.k === 'prompt') chat.prompt(event.text, event.at, event.sig);
     else if (event.k === 'reply') chat.say(event.id, event.words);
+    else if (event.k === 'end') chat.close(); // host text in the person's place: the open turn ends
   }
   chat.close();
 }
@@ -1057,6 +1058,219 @@ export function readVsCodeCopilot({ folders, since, roots, skip = new Set() }) {
   return out;
 }
 
+const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
+const subfolders = folder => { try { return readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(folder, entry.name)); } catch { return []; } };
+
+// Grok Build keeps each chat in <GROK_HOME or ~/.grok>/sessions/<URL-encoded folder>/<id>/ (a long folder name is a
+// slug plus a hash, with the real path in .cwd). summary.json has created_at and parent_session_id (a fork or restore);
+// system_prompt.txt is the rendered system prompt, which includes the rule files ($GROK_HOME/rules, where setup adds
+// SimplySay), so it is recorded evidence. updates.jsonl is the conversation, read the way Grok's own session search
+// reads it: each line is { method, params } or bare params; params.update.sessionUpdate is user_message_chunk (one
+// prompt can come in several chunks: a new _meta.promptIndex, or a chunk after other updates, starts a new prompt;
+// _meta.hostTurn or content._meta.bashCommand is not the person), agent_message_chunk (visible text), tool_call, or
+// others. A "_x.ai/session/update" line with rewind_marker drops every prompt from target_prompt_index on. Lines have
+// no times, so turns take the chat's start time. Child sessions listed in a chat's subagents/ folder are left out.
+export function readGrok({ home, since, list, roots, windows }) {
+  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const sessions = subfolders(join(home, 'sessions')).flatMap(group => subfolders(group).map(folder => ({ group, folder })));
+  if (!sessions.length) return out;
+  const children = new Set(sessions.flatMap(({ folder }) => subfolders(join(folder, 'subagents')).map(child => basename(child))));
+  const parentOf = new Map();
+  const found = [];
+  for (const { group, folder } of sessions) {
+    const id = basename(folder);
+    const updates = join(folder, 'updates.jsonl');
+    if (!existsSync(updates)) continue;
+    out.found = true;
+    const summary = readJson(join(folder, 'summary.json')) ?? {};
+    if (typeof summary.parent_session_id === 'string') parentOf.set(id, summary.parent_session_id);
+    found.push({ group, folder, id, updates, summary });
+  }
+  const root = id => { const seen = new Set(); while (parentOf.get(id) && !seen.has(id)) { seen.add(id); id = parentOf.get(id); } return id; };
+  for (const { group, folder, id, updates, summary } of found) {
+    if (children.has(id) || !(fileTime(updates).mtime >= since)) continue;
+    let cwd = null;
+    try { cwd = existsSync(join(group, '.cwd')) ? readFileSync(join(group, '.cwd'), 'utf8').trim() : decodeURIComponent(basename(group)); } catch {}
+    if (cwd && insideAny(cwd, roots)) { out.chats.push({ automated: true }); continue; }
+    let prompt;
+    try { prompt = readFileSync(join(folder, 'system_prompt.txt'), 'utf8'); } catch {}
+    const recorded = prompt === undefined ? undefined : list.some(marker => prompt.includes(marker));
+    const start = Date.parse(summary.created_at);
+    const decision = decideOn({ recorded, windows, at: start });
+    if (decision.on === null) { out.notSplit = true; continue; }
+    let lines;
+    try { lines = readFileSync(updates, 'utf8').split('\n'); } catch { out.failed = true; continue; }
+    // Classify each line, then drop rewound prompts.
+    const items = [];
+    const starts = [];
+    let lastIndex, afterOther = true;
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let value;
+      try { value = JSON.parse(line); } catch { continue; }
+      const xai = value?.method === '_x.ai/session/update';
+      const update = (value?.method !== undefined ? value.params : value)?.update;
+      const tag = update?.sessionUpdate;
+      if (xai && tag === 'rewind_marker' && Number.isInteger(update.target_prompt_index)) {
+        const cut = starts[update.target_prompt_index] ?? items.length;
+        items.length = Math.min(items.length, cut);
+        starts.length = Math.min(starts.length, update.target_prompt_index);
+        afterOther = true;
+        continue;
+      }
+      if (!xai && tag === 'user_message_chunk' && !update._meta?.hostTurn) {
+        const index = update._meta?.promptIndex;
+        const opens = index != null ? index !== lastIndex || afterOther : afterOther;
+        lastIndex = index;
+        afterOther = false;
+        if (opens) starts.push(items.length);
+        items.push({ kind: 'user', opens, text: update.content?.type === 'text' && !update.content?._meta?.bashCommand ? String(update.content.text ?? '') : null });
+        continue;
+      }
+      afterOther = true;
+      if (xai) continue;
+      if (tag === 'agent_message_chunk') items.push({ kind: 'text', text: update.content?.type === 'text' ? String(update.content.text ?? '') : '' });
+      else if (tag === 'tool_call') items.push({ kind: 'tool' });
+      else items.push({ kind: 'other' });
+    }
+    const events = [];
+    let n = 0, reply = '', replies = 0, prompt_ = null;
+    const flushReply = () => { if (reply.trim()) events.push({ k: 'reply', id: `${id}:${replies++}`, words: wordsOf(reply) }); reply = ''; };
+    const flushPrompt = () => { if (prompt_ !== null) { if (prompt_.trim()) events.push({ k: 'prompt', text: prompt_.slice(0, PROMPT_CHARS), sig: fingerprint(prompt_), at: start + n++ }); else events.push({ k: 'end' }); prompt_ = null; } };
+    for (const item of items) {
+      if (item.kind === 'user') {
+        flushReply();
+        if (item.opens) { flushPrompt(); prompt_ = ''; }
+        if (item.text !== null && prompt_ !== null) prompt_ += item.text;
+        continue;
+      }
+      flushPrompt();
+      if (item.kind === 'text') reply += item.text;
+      else { flushReply(); if (item.kind === 'tool') events.push({ k: 'tool', count: 1 }); }
+    }
+    flushPrompt();
+    flushReply();
+    if (typeof summary.current_model_id === 'string') events.unshift({ k: 'model', model: summary.current_model_id });
+    out.chats.push({ session: `grok:${root(id)}`, events, decision });
+  }
+  return out;
+}
+
+// Antigravity keeps chats in ~/.gemini/antigravity, antigravity-cli and antigravity-ide (and a backup copy). The
+// conversation files are encrypted (.pb) or undocumented protobuf in SQLite (.db); the readable copy is
+// brain/<id>/.system_generated/logs/transcript_full.jsonl: { type, source, created_at, content, tool_calls }.
+// A prompt is type USER_INPUT, the text inside <USER_REQUEST>; replies are PLANNER_RESPONSE content; tool_calls are tool
+// calls. The same chat id in two folders is read once. The applied rules (GEMINI.md, where setup adds SimplySay) are not
+// in the transcript and no model is recorded, so chats split only by install times.
+export function readAntigravity({ home, since, windows }) {
+  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const best = new Map();
+  for (const name of ['antigravity', 'antigravity-cli', 'antigravity-ide', 'antigravity-backup']) {
+    for (const folder of subfolders(join(home, '.gemini', name, 'brain'))) {
+      const file = join(folder, '.system_generated', 'logs', 'transcript_full.jsonl');
+      const time = fileTime(file);
+      if (!time.size) continue;
+      out.found = true;
+      const known = best.get(basename(folder));
+      if (!known || time.size > known.size) best.set(basename(folder), { file, ...time });
+    }
+  }
+  for (const [id, { file, mtime }] of best) {
+    if (!(mtime >= since)) continue;
+    let rows;
+    try { rows = readFileSync(file, 'utf8').split('\n').filter(line => line.trim()).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean); } catch { out.failed = true; continue; }
+    const first = rows.find(row => row.type === 'USER_INPUT');
+    const decision = decideOn({ recorded: undefined, windows, at: Date.parse(first?.created_at ?? rows[0]?.created_at) });
+    if (decision.on === null) { out.notSplit = true; continue; }
+    const events = [];
+    for (const row of rows) {
+      if (row.type === 'USER_INPUT') {
+        const text = String(row.content ?? '');
+        const request = text.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/);
+        const prompt = (request ? request[1] : text).trim();
+        events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at: Date.parse(row.created_at) });
+      } else if (row.type === 'PLANNER_RESPONSE' && row.source === 'MODEL') {
+        if (Array.isArray(row.tool_calls) && row.tool_calls.length) events.push({ k: 'tool', count: row.tool_calls.length });
+        events.push({ k: 'reply', id: `${id}:${row.step_index}`, words: typeof row.content === 'string' ? wordsOf(row.content) : null });
+      }
+    }
+    out.chats.push({ session: `antigravity:${id}`, events, decision });
+  }
+  return out;
+}
+
+// Cline 4 and later keeps each chat in <CLINE_SESSION_DATA_DIR, or CLINE_DATA_DIR/sessions, or CLINE_DIR/data/sessions,
+// or ~/.cline/data/sessions>/<id>/<id>.messages.json (Cline's "messages.json contract v1"): { version, agent (lead,
+// subagent or teammate), messages[] (role, content blocks text, thinking, tool_use, tool_result; assistant ts and
+// modelInfo.id), system_prompt (optional) }. Only "lead" chats are read. A prompt is a user message's text (inside
+// <user_input> when present); a user message with only tool results is not a prompt. Older Cline (before 4) kept
+// <editor>/User/globalStorage/saoudrizwan.claude-dev/tasks/<id>/ui_messages.json: say "task" and "user_feedback" are the
+// person, say "text" and "completion_result" the agent's visible text, "tool" and "command" tool calls, "subagent"
+// rows a subagent. A chat in both is read once, from the newer file. Rule files are added when Cline sends a request,
+// so the saved system prompt may not hold them: the marker there means on, its absence proves nothing.
+export function readCline({ sessionsDir, legacyDirs, since, list, windows }) {
+  const out = { chats: [], notSplit: false, failed: false, found: false };
+  const seen = new Set();
+  const textOf = content => typeof content === 'string' ? content : Array.isArray(content) ? content.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n') : '';
+  for (const folder of subfolders(sessionsDir)) {
+    const file = join(folder, `${basename(folder)}.messages.json`);
+    if (!existsSync(file)) continue;
+    out.found = true;
+    seen.add(basename(folder));
+    if (!(fileTime(file).mtime >= since)) continue;
+    const chat = readJson(file);
+    if (!chat || !Array.isArray(chat.messages)) { out.failed = true; continue; }
+    if (chat.agent && chat.agent !== 'lead') continue;
+    const times = chat.messages.map(message => Number(message?.ts)).filter(Number.isFinite);
+    const recorded = typeof chat.system_prompt === 'string' && list.some(marker => chat.system_prompt.includes(marker)) ? true : undefined;
+    const decision = decideOn({ recorded, windows, at: times[0] ?? fileTime(file).mtime, recordedMayMiss: true });
+    if (decision.on === null) { out.notSplit = true; continue; }
+    const events = [];
+    chat.messages.forEach((message, index) => {
+      if (message?.role === 'user') {
+        const text = textOf(message.content);
+        if (!text.trim()) return;
+        const input = text.match(/<user_input\b[^>]*>([\s\S]*?)<\/user_input>/);
+        const prompt = (input ? input[1] : text).trim();
+        const at = chat.messages.slice(index).map(next => Number(next?.ts)).find(Number.isFinite) ?? times.at(-1);
+        events.push({ k: 'prompt', text: prompt.slice(0, PROMPT_CHARS), sig: fingerprint(prompt), at });
+      } else if (message?.role === 'assistant') {
+        if (typeof message.modelInfo?.id === 'string') events.push({ k: 'model', model: message.modelInfo.id });
+        const tools = Array.isArray(message.content) ? message.content.filter(block => block?.type === 'tool_use').length : 0;
+        if (tools) events.push({ k: 'tool', count: tools });
+        events.push({ k: 'reply', id: message.id ?? `${basename(folder)}:${index}`, words: wordsOf(textOf(message.content)) });
+      }
+    });
+    out.chats.push({ session: `cline:${basename(folder)}`, events, decision });
+  }
+  for (const tasks of legacyDirs) {
+    for (const folder of subfolders(tasks)) {
+      const file = join(folder, 'ui_messages.json');
+      if (!existsSync(file) || seen.has(basename(folder))) continue;
+      out.found = true;
+      seen.add(basename(folder));
+      if (!(fileTime(file).mtime >= since)) continue;
+      const rows = readJson(file);
+      if (!Array.isArray(rows)) { out.failed = true; continue; }
+      const decision = decideOn({ recorded: undefined, windows, at: Number(rows[0]?.ts) });
+      if (decision.on === null) { out.notSplit = true; continue; }
+      const events = [];
+      rows.forEach((row, index) => {
+        const kind = row?.type === 'say' ? row.say : row?.ask;
+        if (row?.say === 'task' || row?.say === 'user_feedback') {
+          const text = String(row.text ?? '');
+          events.push({ k: 'prompt', text: text.slice(0, PROMPT_CHARS), sig: fingerprint(text), at: Number(row.ts) });
+        } else if (row?.say === 'text' || row?.say === 'completion_result') {
+          if (typeof row.modelInfo?.modelId === 'string') events.push({ k: 'model', model: row.modelInfo.modelId });
+          events.push({ k: 'reply', id: `${basename(folder)}:${index}`, words: wordsOf(String(row.text ?? '')) });
+        } else if (kind === 'tool' || kind === 'command') events.push({ k: 'tool', count: 1 });
+      });
+      out.chats.push({ session: `cline:${basename(folder)}`, events, decision });
+    }
+  }
+  return out;
+}
+
 export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp } = {}) {
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -1099,6 +1313,12 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     })(),
     Cursor: joinResults(readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }),
       cursorIde ? readCursorIde({ file: cursorIde, Database, since, list, roots, windows: windows.get('cursor'), pluginDir: join(home, '.cursor', 'plugins', 'local', 'simplysay') }) : null),
+    Grok: readGrok({ home: env.GROK_HOME || join(home, '.grok'), since, list, roots, windows: windows.get('grok') }),
+    Antigravity: readAntigravity({ home, since, windows: windows.get('antigravity') }),
+    Cline: readCline({
+      sessionsDir: env.CLINE_SESSION_DATA_DIR || join(env.CLINE_DATA_DIR || join(env.CLINE_DIR || join(home, '.cline'), 'data'), 'sessions'),
+      legacyDirs: ['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf'].flatMap(name => editorUserFolders(home, env, name)).map(folder => join(folder, 'globalStorage', 'saoudrizwan.claude-dev', 'tasks')),
+      since, list, windows: windows.get('cline') }),
     'Gemini CLI': readGemini({ home: env.GEMINI_CLI_HOME || home, since, list, roots, windows: windows.get('gemini') }),
   });
 
@@ -1231,7 +1451,11 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     ['Grok', env.GROK_HOME || join(home, '.grok')],
     ['Cline', env.CLINE_DIR || join(home, '.cline')],
     ['Amp', join(env.XDG_CONFIG_HOME || join(home, '.config'), 'amp')],
-  ].filter(([, path]) => existsSync(path)).map(([name]) => name);
+    ['Kiro', env.KIRO_HOME || join(home, '.kiro')],
+    ['Devin', join(env.APPDATA || join(home, 'AppData', 'Roaming'), 'devin', 'cli', 'sessions.db')],
+    ['Devin', join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'devin', 'cli', 'sessions.db')],
+    ['Devin', join(home, 'Library', 'Application Support', 'devin', 'cli', 'sessions.db')],
+  ].filter(([, path]) => existsSync(path)).map(([name]) => name).filter((name, index, all) => all.indexOf(name) === index);
 
   // The other agents' chats, replayed after Claude Code and Codex.
   const otherTurns = [];

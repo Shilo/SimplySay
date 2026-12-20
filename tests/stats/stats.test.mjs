@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readVsCodeCopilot, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
+import { canReadZstd, collect, decideOn, installWindows, loadSqlite, readCopilot, readCursorCli, readCursorIde, readVsCodeCopilot, readGrok, readAntigravity, readCline, replayEvents, readGemini, readOpenCode, countWords, duration, measure, READING_RATE, firstSentence, insideAny, lastRun, releasedMarkers, render, summarize, tempRoots, unicodeOutput } from '../../skills/simplysay-stats/stats.mjs';
 import { availableParallelism } from 'node:os';
 
 const script = fileURLToPath(new URL('../../skills/simplysay-stats/stats.mjs', import.meta.url));
@@ -1165,5 +1165,103 @@ test('Copilot in VS Code: replays .jsonl logs, keeps one copy per chat, a Simply
     assert.deepEqual(events.filter(e => e.k === 'reply').map(e => e.words.words), [40, 20]); // thinking is not read
     assert.equal(events.filter(e => e.k === 'tool').length, 1);
     assert.ok(events.some(e => e.k === 'model' && e.model === 'gpt-6-luna'));
+  } finally { b.done(); }
+});
+
+// Grok Build: sessions/<encoded folder>/<id>/ with summary.json, system_prompt.txt and updates.jsonl.
+const kUser = (text, promptIndex, meta = {}) => ({ sessionId: 's', update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text, ...(meta.bash ? { _meta: { bashCommand: 'ls' } } : {}) }, _meta: { promptIndex, ...(meta.host ? { hostTurn: true } : {}) } } });
+const kText = text => ({ method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+const kTool = () => ({ sessionId: 's', update: { sessionUpdate: 'tool_call', toolCallId: `t${uid++}`, title: 'run' } });
+const kRewind = target => ({ method: '_x.ai/session/update', params: { sessionId: 's', update: { sessionUpdate: 'rewind_marker', target_prompt_index: target, created_at: '' } } });
+test('Grok Build: chunks join into prompts, rewinds drop prompts, host turns end a turn, the system prompt decides, subagents are left out', () => {
+  const b = box();
+  try {
+    const group = ['.grok', 'sessions', encodeURIComponent('/work/app')];
+    const chat = (id, { system, lines, parent, created = '2026-12-01T10:00:00Z', groupPath = group }) => {
+      b.write([...groupPath, id, 'summary.json'], [{ created_at: created, updated_at: created, current_model_id: 'grok-5', ...(parent ? { parent_session_id: parent } : {}) }]);
+      if (system !== undefined) b.write([...groupPath, id, 'system_prompt.txt'], [system]);
+      b.write([...groupPath, id, 'updates.jsonl'], lines);
+    };
+    chat('on', { system: `You are Grok.\n${MARK}`, lines: [
+      kUser('Fix ', 0), kUser('the bug.', 0), kTool(), kText(words(10)), kText(' ' + words(10)),
+      kUser('Wrong.', 1), kText(words(999)), kRewind(1),
+      kUser('Test it.', 1), kText(words(30)),
+      kUser('ls', 2, { bash: true }), kUser('', 2, { host: true }), kText(words(500)),
+    ] });
+    chat('off', { system: 'You are Grok.', lines: [kUser('Explain.', 0), kText(words(80))] });
+    chat('fork', { system: 'You are Grok.', parent: 'off', lines: [kUser('More.', 0), kText(words(5))] });
+    chat('child', { system: MARK, lines: [kUser('Sub task.', 0), kText(words(5))] });
+    mkdirSync(join(b.home, ...group, 'on', 'subagents', 'child'), { recursive: true });
+    chat('none', { lines: [kUser('Old.', 0), kText(words(5))] });
+    chat('tmp', { system: MARK, lines: [kUser('Job.', 0), kText(words(5))], groupPath: ['.grok', 'sessions', encodeURIComponent('/tmp/job')] });
+    const found = readGrok({ home: join(b.home, '.grok'), since: -Infinity, list: [MARK], roots: ['/tmp'] });
+    assert.equal(found.found, true);
+    assert.equal(found.notSplit, true); // "none" has no system prompt
+    assert.equal(found.chats.filter(chat => chat.automated).length, 1);
+    const chats = found.chats.filter(chat => !chat.automated);
+    assert.deepEqual(chats.map(chat => chat.session).sort(), ['grok:off', 'grok:off', 'grok:on']); // the fork joins its source
+    const on = chats.find(chat => chat.session === 'grok:on');
+    assert.deepEqual(on.decision, { on: true });
+    assert.deepEqual(on.events.filter(e => e.k === 'prompt').map(e => e.text), ['Fix the bug.', 'Test it.']);
+    assert.deepEqual(on.events.filter(e => e.k === 'reply').map(e => e.words.words), [20, 30, 500]);
+    // Replayed, the host turn ends the open turn, so its reply is not added to "Test it."
+    const turns = [];
+    replayEvents('Grok', on.events, -Infinity, turns, on.session, on.decision);
+    assert.deepEqual(turns.map(turn => turn.read), [20, 30]);
+  } finally { b.done(); }
+});
+
+// Antigravity: brain/<id>/.system_generated/logs/transcript_full.jsonl, in several folders.
+test('Antigravity: transcripts split only by install times; one copy per chat id', () => {
+  const b = box();
+  try {
+    const row = (type, extra = {}) => ({ type, source: type === 'USER_INPUT' ? 'USER_EXPLICIT' : type === 'PLANNER_RESPONSE' ? 'MODEL' : 'SYSTEM', status: 'DONE', step_index: uid++, created_at: at(), ...extra });
+    const lines = [row('USER_INPUT', { content: '<USER_REQUEST>\nBuild it.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>' }), row('EPHEMERAL_MESSAGE', { content: words(300) }),
+      row('PLANNER_RESPONSE', { tool_calls: [{ name: 'run', args: {} }] }), row('RUN_COMMAND'), row('PLANNER_RESPONSE', { content: words(25), thinking: words(200) }), 'not json'];
+    b.write(['.gemini', 'antigravity', 'brain', 'c1', '.system_generated', 'logs', 'transcript_full.jsonl'], lines);
+    b.write(['.gemini', 'antigravity-backup', 'brain', 'c1', '.system_generated', 'logs', 'transcript_full.jsonl'], lines.slice(0, 2));
+    assert.equal(readAntigravity({ home: b.home, since: -Infinity }).notSplit, true);
+    const found = readAntigravity({ home: b.home, since: -Infinity, windows: { periods: [{ from: day, to: null }] } });
+    assert.equal(found.chats.length, 1);
+    const events = found.chats[0].events;
+    assert.deepEqual(found.chats[0].decision, { on: true, estimated: true });
+    assert.deepEqual(events.filter(e => e.k === 'prompt').map(e => e.text), ['Build it.']);
+    assert.deepEqual(events.filter(e => e.k === 'reply').map(e => e.words?.words ?? null), [null, 25]);
+    assert.equal(events.filter(e => e.k === 'tool').length, 1);
+  } finally { b.done(); }
+});
+
+// Cline: messages.json contract v1, and the older ui_messages.json tasks.
+test('Cline: reads lead chats from messages.json and older tasks, once per id; split by install times or a recorded marker', () => {
+  const b = box();
+  try {
+    const t0 = day;
+    const contract = (id, agent, systemPrompt) => b.write(['.cline', 'data', 'sessions', id, `${id}.messages.json`], [{ version: 1, agent, sessionId: id, ...(systemPrompt ? { system_prompt: systemPrompt } : {}), messages: [
+      { id: 'u1', role: 'user', content: [{ type: 'text', text: '<user_input mode="act">Fix it.</user_input>' }] },
+      { id: 'a1', role: 'assistant', ts: t0 + 1000, modelInfo: { id: 'claude-sonnet-5-5', provider: 'anthropic' }, content: [{ type: 'thinking', thinking: words(300) }, { type: 'tool_use', id: 't1', name: 'read', input: {} }] },
+      { id: 'u2', role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: words(400) }] },
+      { id: 'a2', role: 'assistant', ts: t0 + 2000, modelInfo: { id: 'claude-sonnet-5-5', provider: 'anthropic' }, content: [{ type: 'text', text: words(45) }] },
+    ] }]);
+    contract('s1', 'lead');
+    contract('s2', 'subagent');
+    contract('s3', 'lead', `Rules:\n${MARK}`);
+    const legacy = ['Roaming', 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev', 'tasks'];
+    b.write([...legacy, 's1', 'ui_messages.json'], [[{ ts: t0, type: 'say', say: 'task', text: 'Copy of s1.' }]]);
+    b.write([...legacy, 'old', 'ui_messages.json'], [[{ ts: t0, type: 'say', say: 'task', text: 'Old task.' }, { ts: t0 + 1, type: 'ask', ask: 'tool', text: '{}' },
+      { ts: t0 + 2, type: 'say', say: 'text', text: words(12), modelInfo: { modelId: 'm1' } }, { ts: t0 + 3, type: 'say', say: 'user_feedback', text: 'And more.' }, { ts: t0 + 4, type: 'say', say: 'completion_result', text: words(8) }]]);
+    const args = { sessionsDir: join(b.home, '.cline', 'data', 'sessions'), legacyDirs: [join(b.home, ...legacy)], since: -Infinity, list: [MARK] };
+    const none = readCline(args);
+    assert.equal(none.notSplit, true);
+    assert.deepEqual(none.chats.map(chat => chat.session), ['cline:s3']); // the recorded marker shows on
+    const found = readCline({ ...args, windows: { periods: [{ from: t0 - 1, to: null }] } });
+    const chats = Object.fromEntries(found.chats.map(chat => [chat.session, chat]));
+    assert.deepEqual(Object.keys(chats).sort(), ['cline:old', 'cline:s1', 'cline:s3']);
+    const s1 = chats['cline:s1'].events;
+    assert.deepEqual(s1.filter(e => e.k === 'prompt').map(e => e.text), ['Fix it.']);
+    assert.deepEqual(s1.filter(e => e.k === 'reply').map(e => e.words?.words ?? null), [null, 45]);
+    assert.equal(s1.filter(e => e.k === 'tool').length, 1);
+    const old = chats['cline:old'].events;
+    assert.deepEqual(old.filter(e => e.k === 'prompt').map(e => e.text), ['Old task.', 'And more.']);
+    assert.deepEqual(old.filter(e => e.k === 'reply').map(e => e.words.words), [12, 8]);
   } finally { b.done(); }
 });
