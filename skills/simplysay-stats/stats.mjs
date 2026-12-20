@@ -1678,6 +1678,8 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     if (!firstSession.has(key)) firstSession.set(key, turn.session);
     return firstSession.get(key) === turn.session;
   });
+  const order = name => { const i = OTHER_NAMES.indexOf(name); return i < 0 ? 99 : i; };
+  notSplit.sort((x, y) => order(x) - order(y)); // threads finish in any order; the output must not
   const notRead = unsupported.filter(name => !read.includes(name) && !sqliteMissing.includes(name) && !problems.some(([agent]) => agent === name) && !late.includes(name));
   const all = [...kept, ...uniqueOthers.map(({ text, sig, ...turn }) => turn)];
   const hidden = kept.filter(turn => turn.on === null).length;
@@ -1855,31 +1857,58 @@ const percentText = value => {
 const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // The lists use the summary's measure: the reading time that remains, 100 − the percent of words saved.
 
-// The layout: the reading time that remains in bold with the time saved in brackets, then a bar without a label,
-// then two short lists, "Reading time" (the ranges) and "Data" (what was counted, agents with no data, warnings). Each line
-// shows only when it applies, as "Label: value" with no final period. Blank lines keep each part on its own line in
-// every Markdown renderer. --format md makes the title and list titles bold and fences the bar; plain text is the
-// same without them, wrapped at 72 characters.
+// The layout the owner approved: the bar first, then two short lists.
+//   [████████████████████████                ]
+//   **62% reading time** (51–84%)          the reading time that remains, and its 95% range
+//   - Time saved: **2 hours 30 minutes**
+//   - Claude: **66%** (59–84%)             one line per agent, only with 2 or more agents
+//   **Prompts calculated**
+//   - With SimplySay: **432**
+//   - Without SimplySay: **2,737**
+//   - *Not included: OpenCode, Devin*      every agent left out, whatever the reason (the reasons are in the docs)
+// Other notes use the same italic line, only when they apply. Every number is bold, ranges never. --format md fences
+// the bar and adds the bold and italics; plain text is the same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported, notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
+  const note = text => md ? `*${text}*` : text;
   const dash = unicode ? '–' : '-';
   const cell = unicode ? '█' : '#';
   const overall = summary.overall;
   const enough = overall && overall.count >= MIN_WITH && overall.sessions >= MIN_SESSIONS;
-  const parts = [];
-  const reading = []; // "Reading time": the range and one line per agent
-  const details = []; // "Data": what was counted, what was not, and warnings
   const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
+  const blocks = []; // each block: a title line and its bullets, or a bar
 
-  if (!read.length) parts.push(bold('No chat history found'));
-  else if (!summary.total) parts.push(bold(`No chats to count yet${inDays}`));
+  // Notes, in one italic line each. Agents left out entirely are listed once, in "Not included".
+  const notes = [];
+  const left = [...new Set([...notSplit, ...unsupported, ...sqliteMissing, ...problems.map(([agent]) => agent), ...late])];
+  if (left.length) notes.push(`Not included: ${left.join(', ')}`);
+  if (summary.changing) notes.push('Replies were already changing before SimplySay, so treat this with care');
+  const notCounted = [];
+  if (hidden) notCounted.push(`${bold(number(hidden))} ${hidden === 1 ? 'prompt' : 'prompts'} with SimplySay in CLAUDE.md`);
+  if (badTimes) notCounted.push(`${bold(number(badTimes))} ${badTimes === 1 ? 'prompt' : 'prompts'} with a missing or future time`);
+  if (notCounted.length) notes.push(`Not counted: ${list(notCounted)}`);
+  // Agents already in "Not included" need no other note about what was not read.
+  const skippedParts = skipped ? skipped.filter(([agent]) => !left.includes(agent)).map(([agent, count, unit]) => `${bold(number(count))} ${shown(agent)} ${unit}${count === 1 ? '' : 's'}`) : failed ? [`${bold(number(failed))} ${failed === 1 ? 'file' : 'files'}`] : [];
+  if (skippedParts.length) notes.push(`Skipped: ${list(skippedParts)} that could not be read`);
+  const locked = problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent);
+  if (locked.length) notes.push(`${list(locked)} ${locked.length === 1 ? 'was' : 'were'} busy; try again later`);
+  if (late.length) notes.push(`${list(late)} took too long; try again later`);
+  if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.13 or later`);
+  if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
+  walUnread = walUnread.filter(agent => !left.includes(agent));
+  if (walUnread.length) notes.push(`Newest ${list(walUnread)} changes are read after the agent closes`);
+  if (receiptDamaged) notes.push('Setup record damaged, so install times were not used');
+  const notesBullets = notes.map(note);
+
+  if (!read.length) blocks.push([bold('No chat history found'), ...notesBullets]);
+  else if (!summary.total) blocks.push([bold(`No chats to count yet${inDays}`), ...notesBullets]);
   else if (!enough) {
-    parts.push(bold('Not enough data yet'));
-    if (summary.withCount && !summary.withoutCount) parts.push('There are no chats without SimplySay left to compare with.');
-    else parts.push(`So far${inDays}: ${plural(overall?.count ?? 0, 'comparable prompt')} in ${plural(overall?.sessions ?? 0, 'chat')} with SimplySay. It needs ${MIN_WITH} prompts in ${MIN_SESSIONS} chats.`);
+    const why = summary.withCount && !summary.withoutCount ? 'There are no chats without SimplySay left to compare with'
+      : `So far${inDays}: ${bold(number(overall?.count ?? 0))} comparable ${(overall?.count ?? 0) === 1 ? 'prompt' : 'prompts'} in ${bold(number(overall?.sessions ?? 0))} ${(overall?.sessions ?? 0) === 1 ? 'chat' : 'chats'} with SimplySay. It needs ${bold(MIN_WITH)} prompts in ${bold(MIN_SESSIONS)} chats`;
+    blocks.push([bold('Not enough data yet'), why, ...notesBullets]);
   } else {
     const { count, withWords, withoutWords, withoutCount, low, high } = overall;
     // Decisions use the raw numbers; only the display rounds.
@@ -1887,41 +1916,37 @@ export function render({ read, unsupported, notSplit = [], sqliteMissing = [], p
     const clear = ranged ? low > 0 || high < 0 : true;
     const saving = clear && Number.isFinite(overall.percent) && overall.percent > 0;
     const remaining = withoutWords > 0 ? 100 - overall.percent : withWords > 0 ? Infinity : 100;
-    // The top line: the reading time that remains in bold, or "No clear change", then in brackets the time saved (or
-    // the extra time), read at 238 words a minute (see the docs). No time when the change is unclear, or for chats
-    // mostly in Chinese, Japanese or Thai, because the reading rate is for English. Then the bar.
-    const saved = (withoutWords - withWords) * count;
-    const time = duration(Math.abs(saved) / READING_RATE).replace(/^./, c => c.toUpperCase());
-    const english = summary.cjkShare < 0.5;
-    const head = !clear ? 'No clear change in reading time' : Number.isFinite(remaining) ? `${percentText(remaining)}% reading time` : 'More reading time';
-    const note = [];
-    if (clear && english && saving) note.push(`${time} saved`);
-    else if (clear && english && saved < 0 && remaining > 100) note.push(`${time} more reading`);
-    // The ranges label the result as an estimate; with no range, the brackets say it.
-    if (!ranged) note.push('estimate');
-    parts.push(bold(head) + (note.length ? ` (${note.join(', ')})` : ''));
-    // The bar shows the reading time that remains: round(40 × remaining ÷ 100) cells (2.5% each), the rest spaces, which keep the
-    // width of a full cell in every monospace font. With more words it is full; line 1 keeps the true percent.
+    // The bar shows the reading time that remains: round(40 × remaining ÷ 100) cells (2.5% each), the rest spaces, which
+    // keep the width of a full cell in every monospace font. With more words it is full; the header keeps the true percent.
     const filled = Math.max(0, Math.min(BAR, Math.round(BAR * remaining / 100)));
     const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}]`;
-    parts.push(md ? ['```', bar, '```'].join('\n') : bar);
-
-    // The point value, then the 95% range in brackets, both as reading time, from the same bootstrap as the total (range():
-    // same seed, rounds and session resampling). No range when it is null or the agent has fewer than 5 chats.
-    // In Markdown, every number in the lists is bold, except the range in brackets.
-    // An unbounded range (a resampled baseline with no words) shows only the point value.
-    const withRange = row => {
-      const point = Number.isFinite(row.percent) ? bold(`${percentText(100 - row.percent)}%`) : 'more';
-      if (!Number.isFinite(row.percent) || !Number.isFinite(row.low) || !Number.isFinite(row.high) || !(row.sessions >= MIN_SESSIONS)) return point;
-      const a = Math.round(100 - row.high), b = Math.round(100 - row.low);
-      return a === b ? point : `${point} (${a}${dash}${b}%)`;
+    blocks.push(md ? ['```', bar, '```'] : [bar]);
+    // The 95% range in brackets, as reading time, from the same session bootstrap for the total and each agent. No range
+    // when it is null, unbounded, or the agent has fewer than 5 chats. Estimated turns add ", estimated".
+    const bracket = (row, estimated) => {
+      const parts = [];
+      if (Number.isFinite(row.percent) && Number.isFinite(row.low) && Number.isFinite(row.high) && row.sessions >= MIN_SESSIONS) {
+        const from = Math.round(100 - row.high), to = Math.round(100 - row.low);
+        if (from !== to) parts.push(`${from}${dash}${to}%`);
+      }
+      if (estimated) parts.push(parts.length ? 'estimated' : 'estimate');
+      return parts.length ? ` (${parts.join(', ')})` : '';
     };
-    // With one agent, only its line. With more: "All agents", then one line per agent, most prompts with SimplySay
-    // first, at most 5 (the rest merge into "Other agents", which shows no range).
-    if (summary.hosts.length === 1) reading.push(`${shown(summary.hosts[0].host)}: ${withRange(overall)}${summary.hosts[0].estimated ? ' (estimated)' : ''}`);
-    else if (summary.hosts.length > 1) {
-      reading.push(`All agents: ${withRange(overall)}${overall.estimated ? ' (estimated)' : ''}`);
-      const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
+    const head = !clear ? 'No clear change in reading time' : Number.isFinite(remaining) ? `${percentText(remaining)}% reading time` : 'More reading time';
+    // With no range, the brackets still say it is an estimate.
+    const headBracket = bracket(overall, overall.estimated) || ' (estimate)';
+    const lines = [bold(head) + headBracket];
+    // The time saved (or the extra reading), read at 238 words a minute (see the docs). None when the change is unclear,
+    // or for chats mostly in Chinese, Japanese or Thai, because the reading rate is for English.
+    const saved = (withoutWords - withWords) * count;
+    const time = duration(Math.abs(saved) / READING_RATE);
+    const english = summary.cjkShare < 0.5;
+    if (clear && english && saving) lines.push(`Time saved: ${bold(time)}`);
+    else if (clear && english && saved < 0 && remaining > 100) lines.push(`Extra reading: ${bold(time)}`);
+    // One line per agent with 2 or more agents, most prompts with SimplySay first, at most 5 (the rest merge into
+    // "Other agents", which shows no range).
+    if (summary.hosts.length > 1) {
+      const hosts = [...summary.hosts].sort((x, y) => y.total - x.total);
       const rows = hosts.slice(0, 5);
       if (hosts.length > 5) {
         const rest = hosts.slice(4).filter(host => host.count);
@@ -1930,27 +1955,15 @@ export function render({ read, unsupported, notSplit = [], sqliteMissing = [], p
         const merged = total ? { count: total, withWords: weigh('withWords'), withoutWords: weigh('withoutWords') } : { count: 0 };
         rows.splice(4, 1, { host: 'Other agents', ...merged, percent: total ? percentLess(merged) : NaN });
       }
-      for (const host of rows) reading.push(`${shown(host.host)}: ${host.count < MIN_WITH ? 'too few prompts yet' : withRange(host)}${host.estimated ? ' (estimated)' : ''}`);
+      for (const host of rows) {
+        if (host.count < MIN_WITH) { lines.push(`${shown(host.host)}: too few prompts yet`); continue; }
+        const point = Number.isFinite(host.percent) ? bold(`${percentText(100 - host.percent)}%`) : 'more';
+        lines.push(`${shown(host.host)}: ${point}${Number.isFinite(host.percent) ? bracket(host, host.estimated) : ''}`);
+      }
     }
-    details.push(`Prompts calculated: ${bold(number(count))} with SimplySay + ${bold(number(withoutCount))} without SimplySay`);
-    if (summary.changing) details.push('Warning: replies were already changing before SimplySay, so treat the result with care');
+    blocks.push(lines);
+    blocks.push([bold('Prompts calculated'), `With SimplySay: ${bold(number(count))}`, `Without SimplySay: ${bold(number(withoutCount))}`, ...notesBullets]);
   }
-
-  const notCounted = [];
-  if (hidden) notCounted.push(`${bold(number(hidden))} ${hidden === 1 ? 'prompt' : 'prompts'} with SimplySay in CLAUDE.md`);
-  if (badTimes) notCounted.push(`${bold(number(badTimes))} ${badTimes === 1 ? 'prompt' : 'prompts'} with a missing or future time`);
-  if (notCounted.length) details.push(`Not counted: ${list(notCounted)}`);
-  // What could not be read, by agent: "Skipped, damaged or unreadable: 2 Claude Code files and 1 Cline chat".
-  const parts2 = skipped ? skipped.map(([agent, count, unit]) => `${bold(number(count))} ${agent} ${unit}${count === 1 ? '' : 's'}`) : failed ? [`${bold(number(failed))} ${failed === 1 ? 'file' : 'files'}`] : [];
-  if (parts2.length) details.push(`Skipped, damaged or unreadable: ${list(parts2)}`);
-  if (notSplit.length) details.push(`Not split: ${notSplit.join(', ')}`);
-  if (unsupported.length) details.push(`No data yet: ${unsupported.join(', ')}`);
-  if (sqliteMissing.length) details.push(`${sqliteMissing.join(' and ')} chats not read: needs Node 22.13 or later`);
-  for (const reason of [...new Set(problems.map(([, why]) => why))]) details.push(`${list(problems.filter(([, why]) => why === reason).map(([agent]) => agent))} chats not read: ${reason}`);
-  if (receiptDamaged) details.push('Setup record damaged: install times not used');
-  if (walUnread.length) details.push(`${list(walUnread)}: newest changes not read while the agent runs`);
-  if (late.length) details.push(`${list(late)} chats not read: took too long`);
-  if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later');
 
   // Plain text wraps at 72 characters, with wrapped list lines indented. Markdown is not wrapped: the reader wraps it.
   const wrap = (line, indent = '') => {
@@ -1962,9 +1975,8 @@ export function render({ read, unsupported, notSplit = [], sqliteMissing = [], p
     }
     return [...out, piece].join('\n');
   };
-  const out = parts.map(part => part.includes('\n') || part.startsWith('[') ? part : wrap(part));
-  for (const [title, lines] of [['Reading time', reading], ['Data', details]]) if (lines.length) out.push([bold(title), ...lines.map(line => wrap(`- ${line}`, '  '))].join('\n'));
-  return out.join('\n\n');
+  return blocks.map(([title, ...bullets]) => title.startsWith('```') || title.startsWith('[') ? [title, ...bullets].join('\n')
+    : [wrap(title), ...bullets.map(line => wrap(`- ${line}`, '  '))].join('\n')).join('\n\n');
 }
 
 export async function main(args = process.argv.slice(2)) {
