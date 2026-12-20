@@ -50,18 +50,7 @@ Both replies give the leak, the lockout risk, the insurance deadline and the two
 
 ## Install
 
-With Node.js and Git installed, run this once:
-
-```sh
-npx -y github:Shilo/SimplySay setup
-```
-
-Then start a new session. Setup finds the agents on your computer and loads SimplySay in each of them. It works with Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Grok, Cursor, Copilot, Devin, Kiro, Cline and Amp. It keeps your own instructions. Run `status` instead of `setup` to check it, or `remove` to undo it. [What is tested for each agent](docs/install.md#host-support)
-
-<details>
-<summary>Let your agent install it</summary>
-
-Paste this into a coding agent on your computer, such as Claude Code or Codex.
+Paste this into a coding agent on your computer, such as Claude Code or Codex. The agent does the rest.
 
 ```text
 Set up SimplySay so it loads in every new session of the AI agents on this computer.
@@ -71,6 +60,19 @@ Set up SimplySay so it loads in every new session of the AI agents on this compu
 3. Finish every line marked "needs an action" that you can. Ask me before changing anything I wrote or installing other software.
 4. Tell me which agents are ready, what I still need to do and what to restart.
 ```
+
+Then start a new session. Setup finds the agents on your computer and loads SimplySay in each of them. It works with Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Grok, Cursor, Copilot, Devin, Kiro, Cline and Amp. It keeps your own instructions. To undo it, ask your agent to run `npx -y github:Shilo/SimplySay remove`. [What is tested for each agent](docs/install.md#host-support)
+
+<details>
+<summary>Run the command yourself</summary>
+
+With Node.js and Git installed, run this once:
+
+```sh
+npx -y github:Shilo/SimplySay setup
+```
+
+Run `status` instead of `setup` to check it, or `remove` to undo it.
 
 </details>
 
