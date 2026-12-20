@@ -767,16 +767,12 @@ const fewer = percent => {
   const p = Math.round(percent);
   return p >= 1 ? `${p}% fewer` : p <= -1 ? `${-p}% more` : 'about the same';
 };
-const change = percent => {
-  if (!Number.isFinite(percent)) return 'more';
-  const p = Math.round(percent);
-  return p >= 1 ? `${p}% less` : p <= -1 ? `${-p}% more` : 'about the same';
-};
 
-// The layout: the conclusion (the first line names the measure), the time, the two overall bars in a small code block
-// so they line up, then "Details" as a short list where each line shows only when it applies. --format md makes the
-// headline and "Details" bold and fences the bars; plain text is the same without them, wrapped at 72 characters.
-// The "Before" bar is 20 cells; "SimplySay" is in proportion, at least 1 cell.
+// The layout: a title, one bar for the share of words saved, the headline with the time, then "Details" as a short
+// list where each line shows only when it applies. Blank lines keep each part on its own line in every Markdown
+// renderer. --format md makes the title, headline and "Details" bold and fences the bar; plain text is the same
+// without them, wrapped at 72 characters. The bar is 20 cells in brackets: round(20 × saved ÷ 100) filled, the rest
+// spaces, which keep the width of a full cell in every monospace font. More words, or no clear saving, is an empty bar.
 const BAR = 20;
 const WIDTH = 72;
 export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
@@ -786,48 +782,46 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
   const cell = unicode ? '█' : '#';
   const overall = summary.overall;
   const enough = overall && overall.count >= MIN_WITH && overall.sessions >= MIN_SESSIONS;
-  const head = [];
-  let bars = null;
+  const parts = [bold('SimplySay')];
   const details = [];
   const inDays = days ? ` in the last ${plural(days, 'day')}` : '';
 
-  if (!read.length) head.push(`${bold('No chat history found')} for Claude Code or Codex.`);
-  else if (!summary.total) head.push(`${bold('No chats to count yet')}${inDays}.`);
+  if (!read.length) parts.push('No chat history found for Claude Code or Codex.');
+  else if (!summary.total) parts.push(`No chats to count yet${inDays}.`);
   else if (!enough) {
-    head.push(`${bold('Not enough data yet')} for a SimplySay estimate${inDays}.`);
-    if (summary.withCount && !summary.withoutCount) head.push('There are no chats without SimplySay left to compare with.');
-    else head.push(`So far: ${plural(overall?.count ?? 0, 'comparable prompt')} in ${plural(overall?.sessions ?? 0, 'chat')} with SimplySay. It needs ${MIN_WITH} prompts in ${MIN_SESSIONS} chats.`);
+    parts.push(`${bold('Not enough data yet')} for an estimate${inDays}.`);
+    if (summary.withCount && !summary.withoutCount) parts.push('There are no chats without SimplySay left to compare with.');
+    else parts.push(`So far: ${plural(overall?.count ?? 0, 'comparable prompt')} in ${plural(overall?.sessions ?? 0, 'chat')} with SimplySay. It needs ${MIN_WITH} prompts in ${MIN_SESSIONS} chats.`);
   } else {
     const { count, withWords, withoutWords, withoutCount, low, high } = overall;
     const ranged = low != null && high != null && Math.round(low) !== Math.round(high);
     const point = Math.round(overall.percent);
     const lo = Math.round(low), hi = Math.round(high);
     const clear = ranged ? lo >= 1 || hi <= -1 : true;
-    // The point value leads, so it agrees with the SimplySay bar. The 95% range is the first detail.
+    const saving = clear && Number.isFinite(overall.percent) && point >= 1;
+    const filled = saving ? Math.min(BAR, Math.round(BAR * point / 100)) : 0;
+    const bar = `[${cell.repeat(filled)}${' '.repeat(BAR - filled)}]`;
+    parts.push(md ? ['```', bar, '```'].join('\n') : bar);
+    // The headline is the point estimate. The time assumes every word is read (see the docs).
     let headline;
-    if (!clear) headline = 'No clear change in words per answer with SimplySay';
-    else if (!Number.isFinite(overall.percent)) headline = 'More words per answer with SimplySay';
-    else headline = point >= 1 ? `${point}% fewer words per answer with SimplySay` : point <= -1 ? `${-point}% more words per answer with SimplySay` : 'About the same words per answer with SimplySay';
-    head.push(bold(headline) + (ranged ? '' : ' (estimate)'));
+    if (!clear) headline = 'No clear change in words';
+    else if (!Number.isFinite(overall.percent)) headline = 'More words';
+    else headline = point >= 1 ? `${point}% fewer words` : point <= -1 ? `${-point}% more words` : 'About the same number of words';
+    const notes = [];
     // Time only when the saving is clear, and not for chats mostly in Chinese, Japanese or Thai: the reading rates are for English.
     const saved = (withoutWords - withWords) * count;
-    if (clear && point >= 1 && summary.cjkShare < 0.5) {
-      head.push(`${timeRange(saved / READING_RATE.high, saved / READING_RATE.low, dash)} saved over ${plural(count, 'prompt')}.`);
-    }
+    if (saving && summary.cjkShare < 0.5) notes.push(`${timeRange(saved / READING_RATE.high, saved / READING_RATE.low, dash)} saved`);
+    // "likely" in the range line labels the result as an estimate; with no range, the headline says it.
+    if (!ranged) notes.push('estimate');
+    parts.push(bold(headline) + (notes.length ? ` (${notes.join(', ')})` : ''));
 
-    const withCells = withoutWords > 0 ? Math.min(BAR * 3, Math.max(1, Math.round(BAR * withWords / withoutWords))) : BAR;
-    const barWidth = Math.max(BAR, withCells);
-    const width = Math.max(number(withoutWords).length, number(withWords).length);
-    bars = [`Before     ${cell.repeat(BAR).padEnd(barWidth)}  ${number(withoutWords).padStart(width)}`,
-      `SimplySay  ${cell.repeat(withCells).padEnd(barWidth)}  ${number(withWords).padStart(width)}  ${change(overall.percent)}`];
-
+    details.push(`${plural(count, 'prompt')}, compared with ${number(withoutCount)} before SimplySay.`);
     if (ranged) {
-      // "Likely between" labels the result as an estimate.
-      if (lo >= 1) details.push(`The true saving is likely between ${lo}% and ${hi}% fewer words.`);
-      else if (hi <= -1) details.push(`The true change is likely between ${-hi}% and ${-lo}% more words.`);
-      else details.push(`The true change is likely between ${lo < 0 ? `${-lo}% more` : 'no change'} and ${hi}% fewer words.`);
+      if (lo >= 1) details.push(`Real saving: likely ${lo}${dash}${hi}% fewer words.`);
+      else if (hi <= -1) details.push(`Real change: likely ${-hi}${dash}${-lo}% more words.`);
+      else details.push(`Real change: likely between ${lo < 0 ? `${-lo}% more` : 'no change'} and ${hi}% fewer words.`);
     }
-    // One entry per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
+    // One line per agent, most prompts with SimplySay first, at most 5 (the rest merge into "Other agents").
     if (summary.hosts.length > 1) {
       const hosts = [...summary.hosts].sort((a, b) => b.total - a.total);
       const rows = hosts.slice(0, 5);
@@ -840,7 +834,6 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
       }
       for (const host of rows) details.push(`${host.host}: ${host.count < MIN_WITH ? 'too few prompts yet' : Math.round(host.percent) === 0 ? 'about the same' : `${fewer(host.percent)} words`}.`);
     }
-    details.push(`Compared with ${number(withoutCount)} similar answer${Math.round(withoutCount) === 1 ? '' : 's'} before SimplySay.`);
     if (overall.withoutCode > 0 && overall.withCode > 0) {
       const share = (codeWords, words) => Math.round(100 * codeWords / (codeWords + words));
       details.push(`Code blocks not counted (${share(overall.withoutCode, overall.withoutWords)}% before, ${share(overall.withCode, overall.withWords)}% after).`);
@@ -852,7 +845,7 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
   if (hidden) notCounted.push(`${plural(hidden, 'prompt')} with SimplySay in CLAUDE.md`);
   if (failed) notCounted.push(plural(failed, 'unreadable file'));
   if (notCounted.length) details.push(`Not counted: ${list(notCounted)}.`);
-  if (unsupported.length) details.push(`Not read yet: ${unsupported.join(', ')}.`);
+  if (unsupported.length) details.push(`No data yet from ${unsupported.length < 2 ? unsupported[0] : `${unsupported.slice(0, -1).join(', ')} or ${unsupported.at(-1)}`}.`);
   if (zstSkipped) details.push('Older Codex chats not read: needs Node 22.15 or later.');
 
   // Plain text wraps at 72 characters, with wrapped list lines indented. Markdown is not wrapped: the reader wraps it.
@@ -865,11 +858,9 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     }
     return [...out, piece].join('\n');
   };
-  // The headline is its own paragraph, and so is each line after it.
-  const parts = head.map(line => wrap(line));
-  if (bars) parts.push(md ? ['```text', ...bars, '```'].join('\n') : bars.join('\n'));
-  if (details.length) parts.push([bold('Details'), ...details.map(line => wrap(`- ${line}`, '  '))].join('\n'));
-  return parts.join('\n\n');
+  const out = parts.map(part => part.includes('\n') || part.startsWith('[') ? part : wrap(part));
+  if (details.length) out.push([bold('Details'), ...details.map(line => wrap(`- ${line}`, '  '))].join('\n'));
+  return out.join('\n\n');
 }
 
 export async function main(args = process.argv.slice(2)) {
