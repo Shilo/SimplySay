@@ -15,8 +15,8 @@
 
 **Stats and badge, December 20, 2026.**
 
-- [ ] `/simplysay-stats` counts no OpenCode chat: it finds them but cannot tell which had SimplySay, so OpenCode shows as "Not included". This includes OpenCode run from T3 Code, the owner's main DeepSeek use. Fix it from the evidence each chat records. Prove it on real T3 OpenCode chats from after setup, and add a fixture test with the same store shape. In progress.
-- [ ] Check that the global OpenCode setup (the `instructions` file in `opencode.jsonc`) loads in T3 Code's OpenCode chats in a project without a SimplySay AGENTS.md. If it does not load, fix setup.
+- [x] `/simplysay-stats` counts no OpenCode chat: it finds them but cannot tell which had SimplySay, so OpenCode shows as "Not included". This includes OpenCode run from T3 Code, the owner's main DeepSeek use. Fix it from the evidence each chat records. Prove it on real T3 OpenCode chats from after setup, and add a fixture test with the same store shape. Fixed December 20 (`645c1c3`): OpenCode chats now count; a per-agent line needs 20 prompts in 5 chats.
+- [x] Check that the global OpenCode setup (the `instructions` file in `opencode.jsonc`) loads in T3 Code's OpenCode chats in a project without a SimplySay AGENTS.md. If it does not load, fix setup. Checked December 20: it loads.
 - [ ] After the OpenCode fix, run `node tools/update-stats-badge.mjs` and push the new badge.
 - [ ] Deferred indefinitely: real use of Cursor and Antigravity, so stats can count them. Gemini CLI (blocked by Google for the owner's tier) and Copilot (CLI not installed) may never have enough chats to count.
 
