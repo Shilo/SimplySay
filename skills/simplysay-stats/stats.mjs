@@ -540,7 +540,6 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const pool = workerPool(list, roots);
   let results;
   let build;
-  let placeboIncomplete = false;
   try {
     // Pass 1: every plain file in full, and only the start of each compressed Codex chat. That start shows a subagent,
     // a script, a chat another agent started, or SimplySay; such chats are done. A compressed chat without SimplySay
@@ -579,7 +578,6 @@ export async function collect({ home = homedir(), env = process.env, days, now =
         await readFull(batch);
       }
     }
-    placeboIncomplete = deferred().length > 0 && placeboShort(build().turns);
   } finally { pool.close(); }
 
   function replayAll(jobs, results) {
@@ -654,7 +652,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   ].filter(([, path]) => existsSync(path)).map(([name]) => name);
 
   const hidden = kept.filter(turn => turn.on === null).length;
-  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated, failed, zstSkipped, placeboIncomplete };
+  return { turns: kept.filter(turn => turn.on !== null), read, unsupported, hidden, days, automated, failed, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -676,20 +674,6 @@ function needsOlder(turns, boundary) {
     else if (turn.at >= boundary) group.newer++;
   }
   return [...groups.values()].some(group => group.on >= MIN_GROUP_WITH && group.newer < BASE_TARGET);
-}
-// The placebo check compares the baseline with the prompts before it (older than 30 days before the first prompt
-// with SimplySay). Reading every old compressed chat for it takes too long, so when a Codex group has fewer than
-// 10 such prompts and older chats were left unread, the result says the check is incomplete.
-function placeboShort(turns) {
-  const groups = new Map();
-  for (const turn of turns) {
-    if (turn.host !== 'Codex' || turn.on === null) continue;
-    const key = [turn.model, workKind(turn.tools)].join('|');
-    if (!groups.has(key)) groups.set(key, { on: 0, first: Infinity, off: [] });
-    const group = groups.get(key);
-    if (turn.on) { group.on++; group.first = Math.min(group.first, turn.at); } else group.off.push(turn.at);
-  }
-  return [...groups.values()].some(group => group.on >= MIN_GROUP_WITH && group.off.filter(at => at < group.first - WINDOW_DAYS * DAY).length < MIN_WITHOUT);
 }
 function matchGroups(turns) {
   const groups = new Map();
@@ -836,7 +820,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0, placeboIncomplete = false }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const dash = unicode ? '–' : '-';
@@ -908,7 +892,6 @@ export function render({ read, unsupported, hidden = 0, days, failed = 0, zstSki
     }
     details.push(`Prompts calculated: ${bold(number(count))} with SimplySay + ${bold(number(withoutCount))} without SimplySay`);
     if (summary.changing) details.push('Warning: replies were already changing before SimplySay, so treat the result with care');
-    else if (placeboIncomplete) details.push('Change check: incomplete, older Codex chats not read');
   }
 
   const notCounted = [];

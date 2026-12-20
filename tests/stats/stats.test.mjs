@@ -743,7 +743,7 @@ test('Sol review 3: tool copies, Codex host messages, continued chats and late $
   } finally { b.done(); }
 });
 
-test('Sol review 3: a compressed chat that turns SimplySay on later is read when nothing else has it, and an incomplete change check is named', { skip: !canReadZstd && 'needs Node 22.15 or later' }, async () => {
+test('Sol review 3: a compressed chat that turns SimplySay on later is read when nothing else has it', { skip: !canReadZstd && 'needs Node 22.15 or later' }, async () => {
   const b = box();
   try {
     const zst = (id, rows) => {
@@ -756,9 +756,5 @@ test('Sol review 3: a compressed chat that turns SimplySay on later is read when
     const { turns } = await run(b.home);
     assert.ok(turns.some(t => t.on), 'the later $simplysay is found');
     assert.ok(turns.some(t => !t.on), 'and the prompt before it counts without');
-    // The change check needs 10 prompts from before the baseline. With an unread old compressed chat it is incomplete.
-    const found = { read: ['Codex'], unsupported: [], placeboIncomplete: true };
-    const steady = [...many(30, i => turn('Codex', false, 100, { session: `s${i % 10}` })), ...many(20, i => turn('Codex', true, 50, { session: `w${i % 5}` }))];
-    assert.match(render(found, summarize(steady)), /\n- Change check: incomplete, older Codex chats not read(\n|$)/);
   } finally { b.done(); }
 });
