@@ -1672,7 +1672,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
 }
 
 // budget: the most bytes of Claude Code files, and of Codex files, that are read, newest files first (Infinity: all).
-export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE, faults, budget = Infinity } = {}) {
+export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE, faults, budget = Infinity, othersAll = false } = {}) {
   // faults: test-only fault injection ({ worker: 'crash', others: 'crash' or 'crash-one', noSqlite, noZstd, slow: { name, ms }, crashOn, pause }).
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
@@ -1714,7 +1714,8 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     .filter(Boolean).map(folder => join(folder, 'data.sqlite3')).find(file => existsSync(file));
   const needsSqlite = [openCodeDb, cursorIde, kiroDb].some(file => file && existsSync(file)) || [join(home, '.cursor', 'chats'), join(home, '.cursor', 'acp-sessions')].some(folder => existsSync(folder));
   const windows = installWindows({ file: join(configHome, 'simplysay', 'setup.json'), list });
-  const othersOptions = { home, env: { ...env }, since, list, roots, windows: [...windows], faults, paths: { needsSqlite, openCodeDb, configHome, cursorIde, kiroDb,
+  // The default window applies to Claude Code and Codex only (othersAll): the other agents' stores are small.
+  const othersOptions = { home, env: { ...env }, since: othersAll ? -Infinity : since, list, roots, windows: [...windows], faults, paths: { needsSqlite, openCodeDb, configHome, cursorIde, kiroDb,
     clineSessions: env.CLINE_SESSION_DATA_DIR || join(env.CLINE_DATA_DIR || join(env.CLINE_DIR || join(home, '.cline'), 'data'), 'sessions'),
     clineLegacy: [...new Set(['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf'].flatMap(name => editorUserFolders(home, env, name)))].map(folder => join(folder, 'globalStorage', 'saoudrizwan.claude-dev', 'tasks')) } };
   // Project instruction files the other agents load but do not record. An estimated chat in a folder (or under a folder)
@@ -1763,6 +1764,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const dated = [...claudeJobs, ...codexFiles.map(file => ({ host: 'codex', file }))]
     .map(job => ({ ...job, ...fileTime(job.file), head: job.host === 'codex' && isZst(job.file) }))
     .filter(job => job.mtime >= since);
+  const windowCut = claudeJobs.length + codexFiles.length > dated.length; // files older than the window were not read
   // A very large history is read only up to the byte budget per agent, newest files first by their modified time, so a
   // run stays bounded on any machine. Older files are never opened; the result names the agent.
   const capped = [];
@@ -1990,7 +1992,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const counted = all.filter(turn => turn.on !== null);
   return { turns: counted.filter(timed), read, unsupported: notRead, notSplit, sqliteMissing, problems, late, hidden, days,
     automated: automated + otherAutomated, failed: failed + otherFailed, skipped: skipped.filter(([, count]) => count), badTimes: counted.filter(turn => !timed(turn)).length,
-    capped: capped.map(host => host === 'claude' ? 'Claude Code' : 'Codex'), receiptDamaged: !!windows.damaged, receiptHosts: (windows.badHosts ?? []).map(host => RECEIPT_NAMES[host] ?? host), partProblems, walUnread, zstSkipped };
+    windowCut, capped: capped.map(host => host === 'claude' ? 'Claude Code' : 'Codex'), receiptDamaged: !!windows.damaged, receiptHosts: (windows.badHosts ?? []).map(host => RECEIPT_NAMES[host] ?? host), partProblems, walUnread, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -2205,7 +2207,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // the bar and adds the bold and italics; plain text is the same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ capped = [], budget = Infinity, read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], partProblems = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ windowDays, capped = [], budget = Infinity, read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], partProblems = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const note = text => md ? `*${text}*` : text;
@@ -2243,6 +2245,7 @@ export function render({ capped = [], budget = Infinity, read, unsupported = [],
   if (late.length) notes.push(`${list(late)} ${late.length === 1 ? 'has' : 'have'} too many chats to read in time`);
   if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.15 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
+  if (windowDays) notes.push(`Covers the last ${windowDays} days. Run with --all for every chat.`);
   if (capped.length) notes.push(`Read the newest ${Math.round(budget / 2 ** 30)} GB of ${list(capped.map(shown))} chats. Run with --all to read everything.`);
   walUnread = walUnread.filter(agent => !leftNames.includes(agent));
   if (walUnread.length) notes.push(`Newest ${list(walUnread)} changes are read after the agent closes`);
@@ -2355,10 +2358,13 @@ export async function main(args = process.argv.slice(2)) {
     // when that window gives no result, or when a baseline could reach past it (see windowShort).
     const budget = all ? Infinity : BUDGET;
     const now = Date.now();
-    let found = await collect({ days: all ? undefined : days ?? DEFAULT_DAYS, budget, now });
+    let found = await collect({ days: all ? undefined : days ?? DEFAULT_DAYS, budget, now, othersAll: !days });
     let summary = summarize(found.turns);
-    if (!all && !days && windowShort(found.turns, summary, now - DEFAULT_DAYS * DAY)) { found = await collect({ budget, now }); summary = summarize(found.turns); }
-    return render({ ...found, days, budget }, summary, { format });
+    const windowed = !all && !days;
+    if (windowed && windowShort(found.turns, summary, now - DEFAULT_DAYS * DAY)) { found = await collect({ budget, now }); summary = summarize(found.turns); found.windowCut = false; }
+    // Chats with SimplySay older than the window, then a pause of more than 30 days, cannot be seen without reading
+    // the older files, so a windowed result that left files out says so: never a silent partial total.
+    return render({ ...found, days, budget, windowDays: windowed && found.windowCut ? DEFAULT_DAYS : undefined }, summary, { format });
   } catch (error) {
     if (process.env.SIMPLYSAY_STATS_DEBUG === '1') process.stderr.write(`simplysay-stats: ${error?.stack ?? error}\n`);
     process.exitCode = 1;

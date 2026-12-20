@@ -2297,6 +2297,12 @@ test('A byte budget reads the newest files only and names the agent', async () =
     assert.ok(some.turns.every(turn => turn.at >= Math.min(...all.turns.map(turn => turn.at))));
     assert.match(render({ ...some, budget: BUDGET }, summarize(some.turns), { format: 'md' }), /- \*Read the newest 30 GB of Claude chats\. Run with --all to read everything\.\*$/);
     assert.equal(DEFAULT_DAYS, 45);
+    // A window that leaves older files out says so; one that leaves none out does not.
+    assert.equal((await collect({ ...options, days: 27.5 })).windowCut, true);
+    assert.equal((await collect({ ...options, days: 40 })).windowCut, false);
+    assert.equal(all.windowCut, false);
+    assert.match(render({ ...all, windowDays: 45 }, summarize(all.turns), { format: 'md' }), /- \*Covers the last 45 days\. Run with --all for every chat\.\*$/);
+    assert.doesNotMatch(render(all, summarize(all.turns), { format: 'md' }), /Covers the last/);
   } finally { b.done(); }
 });
 
