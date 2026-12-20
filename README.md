@@ -117,7 +117,7 @@ Other ways, such as a skill you call only when you want it, a project default or
 
 It comes with the Claude Code plugin that setup installs. For Codex or other agents, run `npx skills add Shilo/SimplySay --skill shorter`. In Codex, type `$shorter` instead of `/shorter`. [Results](docs/shorter.md)
 
-**`/simplysay-stats`** estimates the words and minutes of reading you saved. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats` in any terminal. It reads the Claude Code and Codex chat history on your computer and compares your chats from before and after SimplySay. It sends nothing, and no model reads your chats. You need chats from before you installed SimplySay. Claude Code deletes chats after 30 days by default. [How it works](docs/stats-command.md)
+**`/simplysay-stats`** estimates how much less you read with SimplySay, as a range of words and reading time. Type it in Claude Code, or run `npx -y github:Shilo/SimplySay stats` in any terminal. It reads the Claude Code and Codex chat history on your computer. It compares chats from just before you installed SimplySay with chats that use it, for the same agent, model and kind of work. It sends nothing, and no model reads your chats. It needs at least 20 matching prompts in 5 chats with SimplySay, and chats from before the install. Claude Code deletes chats after 30 days by default. [How it works](docs/stats-command.md)
 
 ## How it compares
 
