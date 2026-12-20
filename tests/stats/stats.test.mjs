@@ -701,7 +701,7 @@ test('Sol review 3: raw values decide, the bar from the raw ratio, and the langu
   // A range that crosses zero is no clear change, even when both ends round to 0.
   assert.match(render(found, summary({ withWords: 99.99, withoutWords: 100, percent: 0.01, low: -0.05, high: 0.05 })), /\n\nNo clear change in reading time /);
   // A small clear saving keeps its time, and one decimal shows it.
-  assert.match(render(found, summary({ withWords: 996, withoutWords: 1000, percent: 0.4, low: 0.2, high: 0.6 })), /\n\n99\.6% reading time \(99–100%\)\n\nTime saved\n- 33 minutes\n- 8,000 fewer words\n- Enough time to take a power nap\.\n\n/);
+  assert.match(render(found, summary({ withWords: 996, withoutWords: 1000, percent: 0.4, low: 0.2, high: 0.6 })), /\n\n99\.6% reading time \(99–99\.8%\)\n\nTime saved\n- 33 minutes\n- 8,000 fewer words\n- Enough time to take a power nap\.\n\n/);
   // 1 word against 40: 2.5% remains, which fills 1 of 40 cells.
   assert.match(render(found, summary({ withWords: 1, withoutWords: 40, percent: 97.5, low: 97, high: 98 })), /^\[█ {39}\]\n\n3% reading time /);
   // Unmatched replies in Chinese do not hide the time for a matched sample in English.
@@ -2140,4 +2140,63 @@ test('Review 8: link targets in linear time; zip bombs are bounded; odd field ty
   const summary = { total: 300, withCount: 180, withoutCount: 100, cjkShare: 0, hosts: [host('A'), host('B'), host('C'), host('D'), host('E'), host('F', true)],
     overall: { count: 180, sessions: 12, withoutCount: 100, withWords: 50, withoutWords: 100, percent: 50, low: 45, high: 55 } };
   assert.match(render({ read: ['A'] }, summary, { unicode: true }), /\n- Other agents: 50% \(estimate\)\n/);
+});
+
+test('Review 8 (Opus): a shared GEMINI.md keeps a removed agent unknown; bounds near 100; a damaged Cursor IDE store is named; one thread that cannot run loses no agent; home rule folders are global', { skip: !Database && 'needs Node 22.13 or later' }, async () => {
+  const b = box();
+  try {
+    // U1. After "remove gemini", setup keeps ~/.gemini/GEMINI.md for Antigravity; Gemini CLI still loads it.
+    const shared = b.write(['.gemini', 'GEMINI.md'], ['<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']);
+    const from = Date.UTC(2026, 11, 1), to = Date.UTC(2026, 11, 5);
+    const receipt = b.write(['setup.json'], [{ version: 2, files: [{ path: shared, hosts: ['antigravity'], kept: ['gemini'], done: true }],
+      installs: { gemini: [{ enabled: new Date(from).toISOString(), removed: new Date(to).toISOString() }], antigravity: [{ enabled: new Date(from).toISOString(), removed: null }] } }]);
+    const windows = installWindows({ file: receipt, list: [MARK] });
+    assert.equal(windows.get('gemini').unknownFrom, to);
+    assert.deepEqual(decideOn({ windows: windows.get('gemini'), at: from + 1 }), { on: true, estimated: true });
+    assert.deepEqual(decideOn({ windows: windows.get('gemini'), at: to + 1 }), { on: null });
+    writeFileSync(shared, 'Be nice.\n'); // the file no longer holds SimplySay: after the removal is off again
+    assert.deepEqual(decideOn({ windows: installWindows({ file: receipt, list: [MARK] }).get('gemini'), at: to + 1 }), { on: false, estimated: true });
+
+    // U4. The Cursor CLI counts while the Cursor IDE store is damaged: Cursor is not "Not included", and the IDE is named.
+    cursorChat(b, 'on', { rules: MARK, prompts: ['One.', 'Two.'], replyWords: 30 });
+    cursorChat(b, 'off', { replyWords: 90 });
+    b.write(['AppData', 'Roaming', 'Cursor', 'User', 'globalStorage', 'state.vscdb'], ['not a database']);
+    const found = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [] });
+    assert.ok(found.read.includes('Cursor'));
+    assert.deepEqual(found.problems, []);
+    assert.deepEqual(found.partProblems, ['Cursor IDE']);
+    assert.match(render(found, { total: 0, hosts: [], overall: null }, { unicode: true }), /- Cursor IDE chats could not be read/);
+
+    // U5. One thread that cannot run does not lose the agent another thread is reading.
+    const crashed = await collect({ home: b.home, env: {}, now: day + 30 * 864e5, temp: [], faults: { others: 'crash-one', slow: { name: 'Cursor', ms: 1500 }, pause: 800 } });
+    assert.deepEqual(crashed.turns, found.turns);
+    assert.deepEqual(crashed.late, []);
+
+  } finally { b.done(); }
+
+  // Home-level rule folders are the agents' global settings (setup adds SimplySay to ~/.kiro/steering), not a project's:
+  // estimated chats in projects under home still count.
+  const h = box();
+  try {
+    const project = join(h.home, 'work', 'app');
+    const install = day + 10 * 864e5;
+    h.write(['.gemini', 'projects.json'], [{ projects: { [project]: 'app' } }]);
+    for (let i = 0; i < 2; i++) {
+      const start = install + (i + 1) * 36e5;
+      h.write(['.gemini', 'tmp', 'app', 'chats', `session-${i}.jsonl`], [{ sessionId: `s${i}`, projectHash: 'h', startTime: new Date(start).toISOString(), kind: 'main' },
+        { id: `u${i}`, timestamp: new Date(start).toISOString(), type: 'user', content: [{ text: `Question ${i}?` }] },
+        { id: `r${i}`, timestamp: new Date(start + 1000).toISOString(), type: 'gemini', content: words(50), model: 'gemini-3.5-pro' }]);
+    }
+    const rule = h.write(['.gemini', 'GEMINI.md'], ['<!-- simplysay:begin -->', MARK, '<!-- simplysay:end -->']);
+    h.write(['.config', 'simplysay', 'setup.json'], [{ version: 2, files: [{ path: rule, hosts: ['gemini'], done: true }], installs: { gemini: [{ enabled: new Date(install).toISOString(), removed: null, fresh: true }] } }]);
+    h.write(['.kiro', 'steering', 'simplysay.md'], [MARK]);
+    h.write(['.cursor', 'rules', 'simplysay.mdc'], [MARK]);
+    const homeRules = await collect({ home: h.home, env: {}, now: install + 30 * 864e5, temp: [] });
+    assert.equal(homeRules.turns.filter(turn => turn.host === 'Gemini CLI').length, 2);
+  } finally { h.done(); }
+
+  // U2. A bound just under 100 shows 99.9, never 100.
+  const summary = { total: 100, withCount: 50, withoutCount: 50, cjkShare: 0, hosts: [{ host: 'Codex', total: 50 }],
+    overall: { count: 2000, sessions: 10, withoutCount: 50, withWords: 99, withoutWords: 100, percent: 1, low: 0.04, high: 2 } };
+  assert.match(render({ read: ['Codex'] }, summary, { unicode: true }), /\n\n99% reading time \(98–99\.9%\)/);
 });

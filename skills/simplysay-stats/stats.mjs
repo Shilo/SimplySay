@@ -625,6 +625,7 @@ export function decideOn({ recorded, windows, at, recordedMayMiss = false }) {
   // Before the first recorded install, SimplySay may have been on from an older setup that kept no times, or from a
   // copy the person made. Only a first period that setup marked "fresh" (no SimplySay for that agent before it) says off.
   if (at < periods[0].from && !windows.fresh) return { on: null };
+  if (windows.unknownFrom != null && at >= windows.unknownFrom) return { on: null }; // a shared file still loads it
   return { on: false, estimated: true };
 }
 // skipped: chats or files of this agent that could not be read; problem: why the whole store could not be read.
@@ -690,7 +691,12 @@ export function installWindows({ file, list }) {
     periods.sort((a, b) => a.from - b.from);
     if (periods.slice(0, -1).some(period => period.to === null)) { out.badHosts.push(host); continue; } // only the newest period can be open
     if (periods.at(-1).to === null && !files.some(item => item.hosts.includes(host) && holds(item.path))) continue;
-    out.set(host, { periods: periods.map(({ from, to }) => ({ from, to })), fresh: periods[0].fresh });
+    // Gemini CLI and Antigravity share ~/.gemini/GEMINI.md. Removing one keeps the file for the other (setup lists the
+    // removed agent under "kept"), and the removed agent still loads SimplySay from it. So after its last closed
+    // period, while such a shared file still holds SimplySay, its chats are unknown, not "without".
+    const sharedGemini = item => ['gemini', 'antigravity'].includes(host) && /[\\/]\.gemini[\\/]GEMINI\.md$/i.test(item.path);
+    const stillLoaded = periods.at(-1).to !== null && files.some(item => (item.kept?.includes?.(host) || sharedGemini(item)) && holds(item.path));
+    out.set(host, { periods: periods.map(({ from, to }) => ({ from, to })), fresh: periods[0].fresh, ...(stillLoaded ? { unknownFrom: periods.at(-1).to } : {}) });
   }
   return out;
 }
@@ -734,6 +740,7 @@ export async function loadSqlite() {
 // and the open (https://www.sqlite.org/wal.html#readonly). The price: changes still in a -wal file (an agent that is
 // running, or did not close cleanly) are not seen, and the Data list says so.
 function openSqlite(Database, file) {
+  regularFile(file); // a pipe would block the open
   const url = pathToFileURL(file);
   url.search = '?immutable=1';
   return new Database(url, { readOnly: true });
@@ -1462,14 +1469,16 @@ async function otherReaders(options) {
   const windows = new Map(windowEntries);
   const Database = paths.needsSqlite && !options.faults?.noSqlite ? await loadSqlite() : null;
   const join2 = (a, b) => ({ chats: [...a.chats, ...b.chats], notSplit: a.notSplit || b.notSplit, skipped: a.skipped + b.skipped, found: a.found || b.found,
-    problem: a.problem ?? b.problem, walUnread: a.walUnread || b.walUnread, sqliteMissing: a.sqliteMissing || b.sqliteMissing });
+    // A part that could not be read while the other part was: the agent still counts, and the result names the part.
+    problem: [a, b].some(part => part.found && !part.problem) ? null : a.problem ?? b.problem,
+    partProblem: [a, b].some(part => part.found && !part.problem) ? [a, b].filter(part => part.problem).map(part => part.part) : [], walUnread: a.walUnread || b.walUnread, sqliteMissing: a.sqliteMissing || b.sqliteMissing });
   return [
     ['OpenCode', () => readOpenCode({ file: paths.openCodeDb, Database, since, list, roots, windows: windows.get('opencode'), configHome: paths.configHome })],
     ['Copilot', () => readCopilot({ home: env.COPILOT_HOME || join(home, '.copilot'), since, list, roots, windows: windows.get('copilot') })],
     ['Cursor', () => {
       const cli = readCursorCli({ home, Database, since, list, roots, windows: windows.get('cursor') });
       if (!paths.cursorIde) return cli;
-      return join2(cli, readCursorIde({ file: paths.cursorIde, Database, since, list, roots, windows: windows.get('cursor'), mayMiss: existsSync(join(home, '.cursor', 'plugins', 'local', 'simplysay')) }));
+      return join2({ ...cli, part: 'Cursor CLI' }, { part: 'Cursor IDE', ...readCursorIde({ file: paths.cursorIde, Database, since, list, roots, windows: windows.get('cursor'), mayMiss: existsSync(join(home, '.cursor', 'plugins', 'local', 'simplysay')) }) });
     }],
     ['Grok', () => readGrok({ home: env.GROK_HOME || join(home, '.grok'), since, list, roots, windows: windows.get('grok') })],
     ['Antigravity', () => readAntigravity({ home, since, windows: windows.get('antigravity') })],
@@ -1491,6 +1500,7 @@ export async function readOthers(options, only) {
 const OTHERS_FLAG = 'simplysay-stats-others';
 if (!isMainThread && workerData?.flag === OTHERS_FLAG) {
   if (workerData.options.faults?.others === 'crash') throw new Error('test fault: other agents thread crash');
+  if (workerData.options.faults?.others === 'crash-one' && workerData.index === 0) { const until = Date.now() + 200; while (Date.now() < until) { /* the others start first */ } throw new Error('test fault: one other agents thread crash'); }
   const readers = otherReaders(workerData.options).then(list => new Map(list));
   parentPort.on('message', async ({ name }) => {
     let result;
@@ -1516,12 +1526,13 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   const results = {}, here = [], workers = new Set();
   let finished = null, release = () => {}, broken = false;
   const retried = new Set();
+  let started = 0;
   const stop = late => { if (finished) return; finished = { late }; for (const worker of workers) worker.terminate().catch(() => {}); release(); };
   const settled = () => !queue.length && Object.keys(results).length + here.length === OTHER_NAMES.length;
   const start = () => {
     if (!queue.length || finished) return;
     let worker;
-    try { worker = new Worker(new URL(import.meta.url), { workerData: { flag: OTHERS_FLAG, options } }); } catch (error) { debug('other agents threads', error); broken = true; here.push(...queue.splice(0)); return; }
+    try { worker = new Worker(new URL(import.meta.url), { workerData: { flag: OTHERS_FLAG, options, index: started++ } }); } catch (error) { debug('other agents threads', error); broken = true; here.push(...queue.splice(0)); return; }
     workers.add(worker);
     let current = null, ready = false;
     const next = () => { current = queue.shift() ?? null; if (current) worker.postMessage({ name: current }); else { workers.delete(worker); worker.terminate().catch(() => {}); } };
@@ -1547,7 +1558,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
   if (settled()) stop(false);
   return {
     wait: async () => {
-      if (!finished && !broken) await new Promise(resolve => { release = resolve; const timer = setTimeout(() => stop(true), Math.max(0, end - Date.now())); timer.unref?.(); });
+      if (!finished) await new Promise(resolve => { release = resolve; const timer = setTimeout(() => stop(true), Math.max(0, end - Date.now())); timer.unref?.(); });
       stop(false);
       if (broken) here.push(...queue.splice(0));
       if (here.length) Object.assign(results, await readOthers(options, here.filter(name => !results[name])));
@@ -1557,7 +1568,7 @@ function readOthersAside(options, deadline = OTHERS_DEADLINE) {
 }
 
 export async function collect({ home = homedir(), env = process.env, days, now = Date.now(), markers, temp, othersDeadline = OTHERS_DEADLINE, faults } = {}) {
-  // faults: test-only fault injection ({ worker: 'crash', others: 'crash', noSqlite, noZstd, slow: { name, ms } }).
+  // faults: test-only fault injection ({ worker: 'crash', others: 'crash' or 'crash-one', noSqlite, noZstd, slow: { name, ms }, crashOn, pause }).
   const roots = temp ?? tempRoots({ home });
   const since = days ? now - days * 864e5 : -Infinity;
   const list = (markers ?? [...releasedMarkers, packageMarker()]).filter(Boolean);
@@ -1604,6 +1615,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   // Project instruction files the other agents load but do not record. An estimated chat in a folder (or under a folder)
   // whose file holds SimplySay may have had it on outside the receipt's times, so it is unknown.
   const projectChecked = new Map();
+  const homeFlat = home.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   // A rule file, or a folder of rule files (two levels, links not followed, at most 200 files).
   const holdsIn = path => {
     let entries;
@@ -1622,8 +1634,12 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     if (typeof cwd !== 'string' || !cwd) return false;
     if (!projectChecked.has(cwd)) {
       const parent = dirname(cwd);
+      // Rule folders in the home folder (or above it) are the agents' global settings (~/.kiro/steering is where setup
+      // adds SimplySay for Kiro), which the receipt's times already cover, so only project folders below home count.
+      const flat = cwd.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+      const atOrAboveHome = homeFlat === flat || homeFlat.startsWith(flat + '/');
       projectChecked.set(cwd, ['AGENTS.md', 'AGENTS.override.md', 'GEMINI.md', 'CLAUDE.md', join('.github', 'copilot-instructions.md')].some(name => holds(join(cwd, name))) ||
-        ['.clinerules', join('.kiro', 'steering'), join('.cursor', 'rules'), join('.github', 'instructions')].some(name => holdsIn(join(cwd, name))) || (parent !== cwd && projectHolds(parent)));
+        (!atOrAboveHome && ['.clinerules', join('.kiro', 'steering'), join('.cursor', 'rules'), join('.github', 'instructions')].some(name => holdsIn(join(cwd, name)))) || (parent !== cwd && projectHolds(parent)));
     }
     return projectChecked.get(cwd);
   };
@@ -1656,6 +1672,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
     const aside = readOthersAside(othersOptions, othersDeadline);
     const pass1 = pool.run(jobs);
     results = await pass1;
+    if (faults?.pause) await new Promise(resolve => setTimeout(resolve, faults.pause)); // test fault: Claude Code and Codex take this much longer
     ({ results: others, late: othersLate } = await aside.wait());
     build = () => replayAll(jobs, results);
     const deferred = () => jobs.map((job, index) => index).filter(index => results[index].deferred);
@@ -1778,7 +1795,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
 
   // The other agents' chats, replayed after Claude Code and Codex.
   const otherTurns = [];
-  const notSplit = [], problems = [], late = [], sqliteMissing = [], walUnread = [];
+  const notSplit = [], problems = [], late = [], sqliteMissing = [], walUnread = [], partProblems = [];
   const skipped = [['Claude Code', failedBy.claude, 'file'], ['Codex', failedBy.codex, 'file']];
   let otherAutomated = 0, otherFailed = 0;
   const present = OTHER_NAMES;
@@ -1790,6 +1807,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   for (const [name, result] of Object.entries(others).sort(([x], [y]) => fixed(x) - fixed(y))) {
     if (result.found && !read.includes(name)) read.push(name);
     if (result.problem) problems.push([name, result.problem]);
+    for (const part of result.partProblem ?? []) partProblems.push(part);
     if (result.walUnread) walUnread.push(name);
     if (result.sqliteMissing && !result.found) sqliteMissing.push(name);
     let split = !result.notSplit;
@@ -1825,7 +1843,7 @@ export async function collect({ home = homedir(), env = process.env, days, now =
   const counted = all.filter(turn => turn.on !== null);
   return { turns: counted.filter(timed), read, unsupported: notRead, notSplit, sqliteMissing, problems, late, hidden, days,
     automated: automated + otherAutomated, failed: failed + otherFailed, skipped: skipped.filter(([, count]) => count), badTimes: counted.filter(turn => !timed(turn)).length,
-    receiptDamaged: !!windows.damaged, receiptHosts: (windows.badHosts ?? []).map(host => RECEIPT_NAMES[host] ?? host), walUnread, zstSkipped };
+    receiptDamaged: !!windows.damaged, receiptHosts: (windows.badHosts ?? []).map(host => RECEIPT_NAMES[host] ?? host), partProblems, walUnread, zstSkipped };
 }
 
 // Compare like with like: with and without SimplySay on the same host, model and kind of work.
@@ -2038,7 +2056,7 @@ const shown = host => host === 'Claude Code' ? 'Claude' : host;
 // the bar and adds the bold and italics; plain text is the same without them, wrapped at 72 characters.
 const BAR = 40;
 const WIDTH = 72;
-export function render({ read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
+export function render({ read, unsupported = [], notSplit = [], sqliteMissing = [], problems = [], late = [], walUnread = [], hidden = 0, days, failed = 0, skipped, badTimes = 0, receiptDamaged = false, receiptHosts = [], partProblems = [], zstSkipped = 0 }, summary, { unicode = unicodeOutput(), format = 'text' } = {}) {
   const md = format === 'md';
   const bold = text => md ? `**${text}**` : text;
   const note = text => md ? `*${text}*` : text;
@@ -2070,6 +2088,7 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
   if (skippedParts.length) notes.push(`Skipped: ${list(skippedParts)} that could not be read`);
   const locked = problems.filter(([, why]) => why === 'database locked').map(([agent]) => agent);
   if (locked.length) notes.push(`${list(locked)} ${locked.length === 1 ? 'was' : 'were'} busy; try again later`);
+  if (partProblems.length) notes.push(`${list(partProblems)} chats could not be read`);
   if (late.length) notes.push(`${list(late)} took too long; try again later`);
   if (sqliteMissing.length) notes.push(`${list(sqliteMissing)} ${sqliteMissing.length === 1 ? 'needs' : 'need'} Node 22.15 or later`);
   if (zstSkipped) notes.push('Older Codex chats need Node 22.15 or later');
@@ -2102,7 +2121,8 @@ export function render({ read, unsupported = [], notSplit = [], sqliteMissing = 
     const bracket = (row, estimated) => {
       const parts = [];
       if (Number.isFinite(row.percent) && Number.isFinite(row.low) && Number.isFinite(row.high) && row.sessions >= MIN_SESSIONS) {
-        const from = Math.round(100 - row.high), to = Math.round(100 - row.low);
+        // The bounds round like the point: a bound just under or over 100 shows 99.9 or 100.1, never 100.
+        const from = percentText(100 - row.high), to = percentText(100 - row.low);
         if (from !== to) parts.push(`${from}${dash}${to}%`);
       }
       if (estimated) parts.push(parts.length ? 'estimated' : 'estimate');
