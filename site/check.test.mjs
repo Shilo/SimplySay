@@ -23,6 +23,14 @@ test("all reply counts come from the original recordings", () => {
   assert.ok(data.results.some((i) => i.id === "intro"));
   assert.equal(data.effort, "medium");
 });
+test("the page sets the saved theme before it loads styles", () => {
+  const html = readFileSync(
+    new URL("../dist/index.html", import.meta.url),
+    "utf8",
+  );
+  const script = html.indexOf('classList.add("night")');
+  assert.ok(script > 0 && script < html.indexOf('rel="stylesheet"'));
+});
 test("the library includes the selected guides and no executable markup", () => {
   const files = json("../dist/files");
   assert.deepEqual(files, Object.values(json("guides")).flat());

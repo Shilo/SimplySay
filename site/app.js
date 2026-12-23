@@ -194,11 +194,7 @@ function localize() {
     $("#theme").ariaLabel = dark ? t("light") : t("dark");
     $("#theme").title = $("#theme").ariaLabel;
   }
-  theme(
-    localStorage.theme
-      ? localStorage.theme === "dark"
-      : matchMedia("(prefers-color-scheme: dark)").matches,
-  );
+  theme(!!$(".night"));
   $("#theme").onclick = () => {
     theme(!$(".night"));
     localStorage.theme = $(".night") ? "dark" : "light";
