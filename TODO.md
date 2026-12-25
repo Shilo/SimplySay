@@ -3,6 +3,7 @@
 **Later, to discuss:** publish SimplySay in every marketplace and skill directory (for example Claude, Codex and Copilot), and decide where to advertise it.
 
 - [ ] List the marketplaces and directories, then add support for each one.
+- [x] npm: not for now (December 25). The GitHub command already runs the same installer. Reconsider if people without Git ask for it or the GitHub command stops working.
 
 **Direction, December 19, 2026.** Read [priorities](docs/priorities.md) first. Make replies as short and plain (ASD-STE100 style) as possible while keeping needed facts, within reason. Tune for the big models (Claude Opus, Claude Sonnet, GPT Sol). Small models are guards, not targets. The main open problem is length: with `j1`, Opus and Sonnet still write about 200 words. Next:
 
@@ -41,7 +42,7 @@
 - [ ] Get Haiku and DeepSeek to send a requested update between two file reads every time.
 - [ ] **Later, not started:** add a Strict level for people who want even shorter replies, chosen at setup (for example `setup --level strict`). Shrink the limits in the current text instead of restoring `bare`. Aim for about 20 words per reply and at least 95% of needed facts, tested on new questions. See the [plan](docs/versions.md#if-we-add-a-length-setting).
 - [ ] Test with people, in very long sessions, after compaction and in subagents.
-- [ ] After pushing, run `npx -y github:Shilo/SimplySay setup` on a clean computer and check the desktop apps, Antigravity and Cursor by hand.
+- [ ] After pushing, run `npx -y --allow-git=root github:Shilo/SimplySay setup` on a clean computer and check the desktop apps, Antigravity and Cursor by hand.
 
 **Next priority — check what readers lose.** Remove only unnecessary wording. A reader should still know what happened, what remains uncertain and exactly what to do next. Keep the goal of at least 75% fewer visible words and reference tokens consistently on every model, including progress and final replies.
 

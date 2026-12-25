@@ -1055,7 +1055,7 @@ const otherSkillPlaces = name => [
 // Windows shells (cmd.exe and PowerShell) get double quotes, so a path with $, `, %, ! or " is refused.
 const quote = path => {
   if (!windows) return `'${path.replaceAll("'", `'\\''`)}'`;
-  if (/[$`%"!]/.test(path)) throw new Error(`${path} has $, \`, %, ! or ", which Windows shells change. The stats skill cannot name this folder. Run "npx -y github:${repo} stats" instead.`);
+  if (/[$`%"!]/.test(path)) throw new Error(`${path} has $, \`, %, ! or ", which Windows shells change. The stats skill cannot name this folder. Run "npx -y --allow-git=root github:${repo} stats" instead.`);
   return `"${path}"`;
 };
 // The Claude Code stats skill runs its script before the model answers. No other host can, so the
@@ -1070,7 +1070,7 @@ Run this command, then show its output to the person exactly as it is, as Markdo
 
 node ${quote(join(folder, 'stats.mjs'))} --format md
 
-The script reads only the chat history that your agents keep on this computer. It saves nothing and sends nothing. If node is not found, tell the person to run "npx -y github:Shilo/SimplySay stats" in a terminal.
+The script reads only the chat history that your agents keep on this computer. It saves nothing and sends nothing. If node is not found, tell the person to run "npx -y --allow-git=root github:Shilo/SimplySay stats" in a terminal.
 `;
 // Every file ends with the hash of the text above it, except LICENSE, which must match exactly.
 // agents/openai.yaml stops Codex from running the skill unless the person types it.
@@ -1248,7 +1248,7 @@ function runSkills(action, names, found) {
 }
 
 const pasteHelp = `
-These have no local setup. Run "npx -y github:${repo} print" and paste the text once:
+These have no local setup. Run "npx -y --allow-git=root github:${repo} print" and paste the text once:
   Claude chat: Settings > Profile > instructions for Claude
   Claude Cowork: Settings > Cowork > Global instructions
   ChatGPT: Settings > Personalization > Custom instructions

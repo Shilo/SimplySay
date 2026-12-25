@@ -17,7 +17,7 @@ test("all reply counts come from the original recordings", () => {
     assert.deepEqual(data.results[i].words, r.replies.map(countWords));
     assert.ok(data.results[i].words.every((n) => n > 0));
   }
-  assert.match(data.install, /npx -y github:Shilo\/SimplySay setup/);
+  assert.match(data.install, /npx -y --allow-git=root github:Shilo\/SimplySay setup/);
   assert.match(data.stats, /<strong>\d+%<\/strong> shorter/);
   assert.match(data.stats, /<pre><code>Original +\[█/);
   assert.ok(data.results.some((i) => i.id === "intro"));

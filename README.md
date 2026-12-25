@@ -95,14 +95,14 @@ Key facts are what you must do, decide or watch out for. <ins>**Underlined**</in
 Set up SimplySay so it loads in every new session of the AI agents on this computer.
 
 1. Read the steps for agents at https://github.com/Shilo/SimplySay/blob/main/docs/install.md#steps-for-agents
-2. Run: npx -y github:Shilo/SimplySay setup
+2. Run: npx -y --allow-git=root github:Shilo/SimplySay setup
 3. Finish every line marked "needs an action" that you can. Ask me before changing anything I wrote or installing other software.
 4. Tell me which agents are ready, what I still need to do and what to restart.
 ```
 
 - **Works with** Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Grok, Cursor, Copilot, Devin, Kiro, Cline and Amp. [What is tested](docs/install.md#host-support)
 - **Keeps** your own instructions.
-- **To undo it**, ask your agent to run `npx -y github:Shilo/SimplySay remove`.
+- **To undo it**, ask your agent to run `npx -y --allow-git=root github:Shilo/SimplySay remove`.
 
 <details>
 <summary>Run the command yourself</summary>
@@ -110,7 +110,7 @@ Set up SimplySay so it loads in every new session of the AI agents on this compu
 With Node.js and Git installed, run this once, then start a new session:
 
 ```sh
-npx -y github:Shilo/SimplySay setup
+npx -y --allow-git=root github:Shilo/SimplySay setup
 ```
 
 To check it, use `status`. To undo it, use `remove`.

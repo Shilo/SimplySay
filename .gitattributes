@@ -29,3 +29,7 @@
 /tests/compression/*.jsonl text eol=lf
 /tests/rivals/*.json text eol=lf
 /tests/rivals/*.jsonl text eol=lf
+# npx clones this repository and also downloads GitHub's archive of it. Leave the saved test evidence
+# out of the archive. This also applies to "Download ZIP". Git clones keep everything.
+/experiments export-ignore
+/tests export-ignore

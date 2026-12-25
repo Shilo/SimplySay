@@ -12,7 +12,7 @@ Status: built, December 19, 2026. Code: [stats.mjs](../skills/simplysay-stats/st
 
 ## What it is
 
-A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
+A command the person runs: `/simplysay-stats` in Claude Code, or `npx -y --allow-git=root github:Shilo/SimplySay stats` in any terminal. `npx` downloads SimplySay first; offline, run `node simplysay.mjs stats` in a local copy. In Claude Code, the short result (not the chats) goes to the model, which repeats it. It shows an estimate of how much less they read with SimplySay, from the chat history their agents already keep on the computer.
 
 The report shows two bars, the change in reply length, the estimated time saved and the prompts it compared. Markdown puts the bars in a code block to keep the spaces and labels aligned. Plain text wraps at 72 characters.
 
@@ -113,7 +113,7 @@ Left out. Output tokens mostly measure the agent's work (tool calls, thinking), 
 
 - The skill sets `allowed-tools: Bash(node:*)`, or Claude Code asks for approval and `-p` runs fail in the default permission mode.
 - Claude Code skills can run a command before the model sees the skill (`` !`command` ``), and `disable-model-invocation: true` keeps the skill out of the model's context until the person types it. So `/simplysay-stats` adds no text to normal sessions, and the model only sees the short result.
-- Other hosts have no such command form yet. Their users run `npx -y github:Shilo/SimplySay stats` or ask their agent to run it.
+- Other hosts have no such command form yet. Their users run `npx -y --allow-git=root github:Shilo/SimplySay stats` or ask their agent to run it.
 
 ## How it finds the replies
 
